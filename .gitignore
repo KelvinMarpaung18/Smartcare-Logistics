@@ -10,6 +10,11 @@ wheels/
 # Virtual environments
 .venv/
 
+# Environment variables / API secrets
+.env
+.env.local
+.env.*.local
+
 # Large model weights (Hugging Face cache)
 knowledge_base/model_cache/
 
