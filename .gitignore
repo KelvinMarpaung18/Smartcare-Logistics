@@ -20,3 +20,6 @@ knowledge_base/processed/
 
 # Raw chunk dumps (only keep chunking_experiments_report.json)
 knowledge_base/chunks/chunks_*.json
+
+# Generated runtime operational SQLite databases (recreated idempotently via database.py)
+data/*.db
