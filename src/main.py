@@ -212,23 +212,23 @@ def run_milestone3_experiments():
     retriever = KnowledgeBaseRetriever()
     benchmark = RetrievalBenchmark(retriever=retriever)
 
-    print("Mengeksekusi pencarian pada 6 Business Queries resmi:\n")
+    print(f"Mengeksekusi pencarian pada {len(BENCHMARK_QUERIES)} Business & Robustness Queries:\n")
     for q_item in BENCHMARK_QUERIES:
         qid = q_item["query_id"]
         q_text = q_item["query"]
         cat = q_item["category"]
-        is_ood = q_item["is_ood"]
 
         res = retriever.search(q_text, mode="hybrid", top_k=3)
-        status_ood = "DITOLAK SEBAGAI OUT-OF-DOMAIN" if res["is_out_of_domain"] else "VALID (IN-DOMAIN)"
+        status_label = res.get("status", "OUT_OF_DOMAIN" if res["is_out_of_domain"] else "OK")
         
         print(f"[*] {qid} [{cat}]")
         print(f"   Query               : \"{q_text}\"")
-        print(f"   Status Klasifikasi  : {status_ood} (Top Similarity: {res['top_similarity']:.4f})")
+        print(f"   Status Klasifikasi  : {status_label} (Rejected: {res.get('rejected', res['is_out_of_domain'])}, Top Similarity: {res['top_similarity']:.4f})")
         print(f"   Response Latency    : {res['latency_ms']:.2f} ms")
         
-        if res["is_out_of_domain"]:
-            print(f"   Pesan Sistem        : {res['warning']}")
+        if res.get("rejected", res["is_out_of_domain"]):
+            print(f"   Pesan Sistem        : {res.get('rejection_reason') or res['warning']}")
+            print(f"   Dokumen Dikembalikan: {len(res['results'])}")
         else:
             print("   Top Dokumen Terkait :")
             for r in res["results"][:2]:
@@ -243,7 +243,7 @@ def run_milestone3_experiments():
     print("\n [STATUS MILESTONE 3] VECTOR KNOWLEDGE BASE & HYBRID RETRIEVAL BERJALAN SEMPURNA 100%\n")
 
 
-if __name__ == "__main__":
+def main(argv=None) -> None:
     import argparse
 
     parser = argparse.ArgumentParser(description="SmartCare Logistics - Sistem AI Cerdas Distribusi Medis Kabupaten Toba")
@@ -252,7 +252,7 @@ if __name__ == "__main__":
     parser.add_argument("--m3", action="store_true", help="Jalankan Milestone 3 (Vector Knowledge Base & Hybrid Search)")
     parser.add_argument("--all", action="store_true", help="Jalankan seluruh Milestone (M1, M2, dan M3)")
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     print_main_header()
 
@@ -267,3 +267,7 @@ if __name__ == "__main__":
     else:
         # Default fokus eksekusi tugas yang sedang aktif: Milestone 3
         run_milestone3_experiments()
+
+
+if __name__ == "__main__":
+    main()

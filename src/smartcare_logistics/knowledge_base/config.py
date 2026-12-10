@@ -46,10 +46,14 @@ RRF_K = 60
 WEIGHT_DENSE = 0.6
 WEIGHT_BM25 = 0.4
 
-# Threshold Cosine Distance untuk deteksi Out-of-Domain (OOD)
-# Berdasarkan kalibrasi empiris embedding E5: query in-domain > 0.81, query OOD <= 0.795
+# Threshold Cosine Distance / Similarity untuk deteksi Out-of-Domain (OOD) & bukti cukup (NO_EVIDENCE)
+# Berdasarkan kalibrasi empiris pada korpus 758 chunk dengan intfloat/multilingual-e5-base:
+# - General OOD: 0.7434 - 0.7978 (< 0.80 -> OUT_OF_DOMAIN)
+# - Near-OOD & Ambigu underspecified: 0.8132 - 0.8382 (0.80 <= sim < 0.84 -> NO_EVIDENCE)
+# - In-Domain (Original, Sinonim, Parafrasa): 0.8422 - 0.9068 (>= 0.84 -> OK)
 OOD_DISTANCE_THRESHOLD = 0.20
 OOD_SIMILARITY_THRESHOLD = 0.80
+EVIDENCE_SIMILARITY_THRESHOLD = 0.84
 
 # Default retrieval limit
 DEFAULT_TOP_K = 5

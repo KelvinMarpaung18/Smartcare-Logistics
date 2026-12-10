@@ -16,6 +16,7 @@ from .config import (
     DEFAULT_CHUNK_SIZE,
     DEFAULT_CHUNK_OVERLAP,
     MAX_TOKEN_LENGTH,
+    PASSAGE_PREFIX,
 )
 from .pdf_extractor import PDFExtractor
 from .text_cleaner import TextCleaner
@@ -99,19 +100,22 @@ class KnowledgeBasePipeline:
         """
         Tahap 2: Pemotongan teks secara hierarkis (Recursive Word Chunking) dan token safety check.
         """
-        print(f"[2/5] Memulai chunking teks (size={self.chunk_size} kata, overlap={self.chunk_overlap} kata)...")
+        print(f"[2/5] Memulai chunking teks (size={self.chunk_size} kata, overlap={self.chunk_overlap} kata, max_tokens={MAX_TOKEN_LENGTH})...")
+        # Aktifkan penjagaan batas token aktual termasuk prefix 'passage: ' agar tidak ada silent truncation
+        self.chunker.max_tokens = MAX_TOKEN_LENGTH
+        self.chunker.token_counter = lambda txt: self.embedding_pipeline.count_tokens(f"{PASSAGE_PREFIX}{txt}")
         all_chunks = self.chunker.chunk_corpus(cleaned_corpus)
 
         CHUNKS_DIR.mkdir(parents=True, exist_ok=True)
         chunks_file = CHUNKS_DIR / f"chunks_{self.chunk_size}_{self.chunk_overlap}.json"
 
-        # Validasi token count pada setiap chunk menggunakan tokenizer
+        # Validasi token count pada setiap chunk menggunakan tokenizer (termasuk prefix passage:)
         print("[2/5] Memvalidasi batas token pada setiap chunk untuk mencegah silent truncation...")
         max_tokens_found = 0
         truncated_count = 0
 
         for chunk in all_chunks:
-            token_count = self.embedding_pipeline.count_tokens(chunk["text"])
+            token_count = self.embedding_pipeline.count_tokens(f"{PASSAGE_PREFIX}{chunk['text']}")
             chunk["metadata"]["token_count"] = token_count
             if token_count > max_tokens_found:
                 max_tokens_found = token_count

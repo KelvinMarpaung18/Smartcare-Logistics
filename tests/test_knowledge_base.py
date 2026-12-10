@@ -5,6 +5,7 @@ pembuatan embedding 768 dimensi, ChromaDB vector store, BM25, Hybrid RRF,
 serta deteksi dan penolakan query Out-of-Domain (OOD).
 """
 
+import json
 import pytest
 from pathlib import Path
 
@@ -16,11 +17,18 @@ from smartcare_logistics.knowledge_base.text_cleaner import TextCleaner
 from smartcare_logistics.knowledge_base.chunker import RecursiveWordChunker
 from smartcare_logistics.knowledge_base.hybrid_search import HybridSearchEngine
 from smartcare_logistics.knowledge_base.lexical_search import BM25SearchEngine
+from smartcare_logistics.knowledge_base.vector_store import ChromaVectorStore
+from smartcare_logistics.knowledge_base.retriever import KnowledgeBaseRetriever
 from smartcare_logistics.knowledge_base.config import (
     OOD_SIMILARITY_THRESHOLD,
+    EVIDENCE_SIMILARITY_THRESHOLD,
     EMBEDDING_DIMENSION,
     DEFAULT_CHUNK_SIZE,
     DEFAULT_CHUNK_OVERLAP,
+    MAX_TOKEN_LENGTH,
+    CHROMA_DB_DIR,
+    LEXICAL_INDEX_DIR,
+    CHUNKS_DIR,
 )
 
 
@@ -130,8 +138,281 @@ def test_bm25_tokenizer_and_search(tmp_path):
 def test_ood_threshold_logic():
     """Memverifikasi logika ambang batas cosine similarity untuk menolak query out-of-domain."""
     assert OOD_SIMILARITY_THRESHOLD == 0.80
-    # Jika similarity di bawah threshold, sistem menandai sebagai out of domain
+    assert EVIDENCE_SIMILARITY_THRESHOLD >= OOD_SIMILARITY_THRESHOLD
     sim_ood = 0.75
     assert sim_ood < OOD_SIMILARITY_THRESHOLD  # OOD harus tertolak
     sim_in_domain = 0.86
-    assert sim_in_domain >= OOD_SIMILARITY_THRESHOLD  # In-domain diterima
+    assert sim_in_domain >= EVIDENCE_SIMILARITY_THRESHOLD  # In-domain diterima
+
+
+def test_text_cleaner_dot_leaders_and_temperature():
+    """Memastikan dot-leader daftar isi diringkas tanpa merusak rentang suhu cold chain."""
+    cleaner = TextCleaner()
+    raw = "Daftar Isi ................................................ 12\nSuhu 2°C s/d 8°C."
+    cleaned = cleaner.clean_text(raw)
+    assert "........" not in cleaned
+    assert "2°C" in cleaned
+    assert "8°C" in cleaned
+
+
+def test_recursive_chunker_no_lost_trailing_words():
+    """Memastikan tidak ada kata di bagian akhir halaman yang terbuang saat chunking."""
+    chunker = RecursiveWordChunker(chunk_size=50, chunk_overlap=10)
+    words = [f"kata{i}" for i in range(105)]
+    page_data = {
+        "doc_id": "DOC_TRAIL",
+        "page_number": 7,
+        "clean_text": " ".join(words),
+        "metadata": {"document_id": "DOC_TRAIL", "file_name": "trail.pdf"},
+    }
+    chunks = chunker.chunk_page(page_data)
+    combined_words = set(" ".join(c["text"] for c in chunks).split())
+    assert "kata0" in combined_words
+    assert "kata104" in combined_words
+    assert len(combined_words) == 105
+    for idx, c in enumerate(chunks, start=1):
+        assert c["metadata"]["page_start"] == 7
+        assert c["metadata"]["page_end"] == 7
+        assert c["metadata"]["chunk_index"] == idx
+        assert c["metadata"]["total_page_chunks"] == len(chunks)
+
+
+def test_recursive_chunker_token_limit():
+    """Memastikan token_counter dan max_tokens mencegah chunk melebihi batas token."""
+    chunker = RecursiveWordChunker(
+        chunk_size=100,
+        chunk_overlap=10,
+        max_tokens=30,
+        token_counter=lambda txt: len(txt.split()) * 3,
+    )
+    words = [f"token{i}" for i in range(40)]
+    page_data = {
+        "doc_id": "DOC_TOK",
+        "page_number": 2,
+        "clean_text": " ".join(words),
+        "metadata": {"document_id": "DOC_TOK"},
+    }
+    chunks = chunker.chunk_page(page_data)
+    assert len(chunks) >= 4
+    for c in chunks:
+        assert len(c["text"].split()) * 3 <= 30
+
+
+def test_bm25_excludes_zero_score_and_supports_filter(tmp_path):
+    """Memastikan BM25 tidak mengembalikan hasil berskor 0.0 dan mendukung where_filter."""
+    bm25 = BM25SearchEngine(index_dir=tmp_path)
+    sample_chunks = [
+        {"chunk_id": "C1", "text": "Vaksin campak disimpan pada suhu dingin.", "metadata": {"document_id": "DOC06"}},
+        {"chunk_id": "C2", "text": "Distribusi sediaan farmasi rumah sakit.", "metadata": {"document_id": "DOC03"}},
+        {"chunk_id": "C3", "text": "Suhu penyimpanan vaksin polio di puskesmas.", "metadata": {"document_id": "DOC01"}},
+    ]
+    bm25.build_index(sample_chunks)
+
+    # Kata tidak ada sama sekali -> harus [] (bukan dokumen berskor 0.0)
+    assert bm25.search("rendangpadang", top_k=5) == []
+
+    # Filter metadata hanya ke DOC01
+    filtered = bm25.search("vaksin", top_k=5, where_filter={"document_id": "DOC01"})
+    assert len(filtered) == 1
+    assert filtered[0]["chunk_id"] == "C3"
+
+
+def test_retriever_ood_vs_no_evidence_deterministic(tmp_path):
+    """Menguji pemisahan deterministik OUT_OF_DOMAIN, NO_EVIDENCE, dan OK dengan results=[]."""
+
+    class FakeEmbedder:
+        def embed_query(self, q):
+            return [0.1, 0.2]
+
+    class FakeVectorStore:
+        def __init__(self, sim):
+            self.sim = sim
+
+        def query_similarity(self, query_embedding, top_k=5, where_filter=None):
+            if where_filter == {"document_id": "EMPTY"}:
+                return []
+            return [{
+                "chunk_id": "DOC06_P110_C001",
+                "text": "Suhu penyimpanan vaksin 2°C - 8°C.",
+                "metadata": {"document_id": "DOC06", "file_name": "DOC06.pdf", "page_start": 110},
+                "distance": 1.0 - self.sim,
+                "similarity": self.sim,
+            }]
+
+    bm25 = BM25SearchEngine(index_dir=tmp_path)
+    bm25.build_index([
+        {"chunk_id": "DOC06_P110_C001", "text": "Suhu penyimpanan vaksin 2°C - 8°C.", "metadata": {"document_id": "DOC06"}},
+    ])
+
+    # 1. OUT_OF_DOMAIN (sim < 0.80) -> results harus []
+    r_ood = KnowledgeBaseRetriever(
+        embedding_pipeline=FakeEmbedder(),
+        vector_store=FakeVectorStore(0.75),
+        bm25_engine=bm25,
+    )
+    res_ood = r_ood.search("resep rendang", mode="hybrid")
+    assert res_ood["status"] == "OUT_OF_DOMAIN"
+    assert res_ood["is_out_of_domain"] is True
+    assert res_ood["rejected"] is True
+    assert res_ood["has_sufficient_evidence"] is False
+    assert res_ood["results"] == []
+
+    # 2. NO_EVIDENCE (0.80 <= sim < 0.84) -> results harus []
+    r_no_ev = KnowledgeBaseRetriever(
+        embedding_pipeline=FakeEmbedder(),
+        vector_store=FakeVectorStore(0.83),
+        bm25_engine=bm25,
+    )
+    res_no_ev = r_no_ev.search("dosis parasetamol anak di puskesmas", mode="hybrid")
+    assert res_no_ev["status"] == "NO_EVIDENCE"
+    assert res_no_ev["is_out_of_domain"] is False
+    assert res_no_ev["rejected"] is True
+    assert res_no_ev["has_sufficient_evidence"] is False
+    assert res_no_ev["results"] == []
+
+    # 3. NO_EVIDENCE saat mode bm25 tidak menemukan kecocokan kata kunci -> results=[]
+    r_ok_dense = KnowledgeBaseRetriever(
+        embedding_pipeline=FakeEmbedder(),
+        vector_store=FakeVectorStore(0.88),
+        bm25_engine=bm25,
+    )
+    res_bm25_empty = r_ok_dense.search("istilahuniktanpakecocokan", mode="bm25")
+    assert res_bm25_empty["status"] == "NO_EVIDENCE"
+    assert res_bm25_empty["rejected"] is True
+    assert res_bm25_empty["results"] == []
+
+    # 4. OK (sim >= 0.84 dan hasil ada)
+    res_ok = r_ok_dense.search("suhu vaksin", mode="hybrid")
+    assert res_ok["status"] == "OK"
+    assert res_ok["rejected"] is False
+    assert res_ok["has_sufficient_evidence"] is True
+    assert len(res_ok["results"]) == 1
+
+
+@pytest.fixture(scope="module")
+def real_retriever():
+    """Memuat KnowledgeBaseRetriever nyata dari persistent ChromaDB & BM25."""
+    if not (CHROMA_DB_DIR.exists() and (LEXICAL_INDEX_DIR / "bm25_index.pkl").exists()):
+        pytest.skip("Indeks ChromaDB/BM25 lokal belum dibangun.")
+    return KnowledgeBaseRetriever()
+
+
+def test_e2e_persistent_storage_and_token_safety():
+    """Memastikan persistent ChromaDB & BM25 dimuat ulang dari disk dan semua chunk <= 512 token."""
+    if not (CHROMA_DB_DIR.exists() and (LEXICAL_INDEX_DIR / "bm25_index.pkl").exists()):
+        pytest.skip("Indeks ChromaDB/BM25 lokal belum dibangun.")
+
+    vs = ChromaVectorStore()
+    bm25 = BM25SearchEngine()
+    assert vs.count() >= 700
+    assert len(bm25.chunks) == vs.count()
+
+    chunks_file = CHUNKS_DIR / f"chunks_{DEFAULT_CHUNK_SIZE}_{DEFAULT_CHUNK_OVERLAP}.json"
+    assert chunks_file.exists()
+    chunks = json.loads(chunks_file.read_text(encoding="utf-8"))
+    assert len(chunks) == vs.count()
+    oversized = [c["chunk_id"] for c in chunks if c["metadata"].get("token_count", 0) > MAX_TOKEN_LENGTH]
+    assert oversized == [], f"Terdapat chunk melebihi batas {MAX_TOKEN_LENGTH} token: {oversized}"
+
+
+def test_e2e_relevant_query_returns_expected_docs(real_retriever):
+    """E2E: Kueri relevan istilah asli menghasilkan dokumen target beserta sitasi halaman."""
+    res_q01 = real_retriever.search(
+        "Berapa standar suhu penyimpanan cold chain vaksin sensitif beku di Puskesmas dan cold box?",
+        mode="hybrid",
+        top_k=5,
+    )
+    assert res_q01["status"] == "OK"
+    assert res_q01["rejected"] is False
+    assert res_q01["has_sufficient_evidence"] is True
+    assert len(res_q01["results"]) == 5
+    doc_ids = {r["metadata"]["document_id"] for r in res_q01["results"]}
+    assert "DOC06" in doc_ids
+    for r in res_q01["results"]:
+        assert r["metadata"].get("file_name")
+        assert r["metadata"].get("page_start", 0) >= 1
+
+    res_q03 = real_retriever.search(
+        "Apa saja perubahan regulasi standar pelayanan kefarmasian di Puskesmas menurut Permenkes 26 Tahun 2020?",
+        mode="hybrid",
+        top_k=5,
+    )
+    assert res_q03["status"] == "OK"
+    assert "DOC02" in {r["metadata"]["document_id"] for r in res_q03["results"]}
+
+
+def test_e2e_synonym_query_finds_target_docs(real_retriever):
+    """E2E: Kueri sinonim tetap menemukan dokumen target yang sesuai."""
+    res_syn1 = real_retriever.search(
+        "Berapa rentang temperatur ideal lemari es penyimpanan imunisasi yang rentan pembekuan pada fasilitas kesehatan tingkat pertama?",
+        mode="hybrid",
+        top_k=5,
+    )
+    assert res_syn1["status"] == "OK"
+    assert "DOC06" in {r["metadata"]["document_id"] for r in res_syn1["results"]}
+
+    res_syn2 = real_retriever.search(
+        "Bagaimana aturan penyiapan kantong pendingin dan pengepakan kotak insulasi termal sebelum pengiriman imunisasi?",
+        mode="hybrid",
+        top_k=5,
+    )
+    assert res_syn2["status"] == "OK"
+    assert "DOC06" in {r["metadata"]["document_id"] for r in res_syn2["results"]}
+
+
+@pytest.mark.parametrize(
+    "ood_query",
+    [
+        "Bagaimana resep bumbu memasak ikan mas arsik khas Balige Danau Toba?",
+        "Siapa pencetak gol terbanyak pada Piala Dunia FIFA tahun 2022?",
+        "Bagaimana cara membuat REST API menggunakan FastAPI dan Docker di Python?",
+        "Berapa tarif penyeberangan kapal feri dari Ajibata ke Ambarita di Danau Toba?",
+    ],
+)
+def test_e2e_ood_queries_return_empty_results(real_retriever, ood_query):
+    """E2E: Kueri OOD benar-benar ditolak dengan status OUT_OF_DOMAIN dan results=[]."""
+    for mode in ("hybrid", "dense", "bm25"):
+        res = real_retriever.search(ood_query, mode=mode, top_k=5)
+        assert res["status"] == "OUT_OF_DOMAIN"
+        assert res["is_out_of_domain"] is True
+        assert res["rejected"] is True
+        assert res["has_sufficient_evidence"] is False
+        assert res["results"] == []
+        assert res["total_results"] == 0
+
+
+@pytest.mark.parametrize(
+    "insufficient_query",
+    [
+        "Bagaimana standar penyimpanannya?",
+        "Bagaimana aturan prosedurnya untuk fasilitas tersebut?",
+        "Berapa dosis parasetamol yang aman untuk anak usia 5 tahun yang mengalami demam tinggi?",
+        "Bagaimana cara mendiagnosis penyakit demam berdarah dengue pada pasien IGD di RSUD Porsea?",
+        "Kapan jadwal praktik dokter spesialis penyakit dalam di RSUD dr. Hadrianus Sinaga Pangururan?",
+    ],
+)
+def test_e2e_no_evidence_queries_not_treated_as_valid(real_retriever, insufficient_query):
+    """E2E: Kueri ambigu/near-OOD tanpa bukti cukup ditolak dengan status NO_EVIDENCE dan results=[]."""
+    res = real_retriever.search(insufficient_query, mode="hybrid", top_k=5)
+    assert res["status"] == "NO_EVIDENCE"
+    assert res["is_out_of_domain"] is False
+    assert res["rejected"] is True
+    assert res["has_sufficient_evidence"] is False
+    assert res["results"] == []
+    assert res["total_results"] == 0
+
+
+def test_e2e_near_ood_above_threshold_demonstrates_false_acceptance_risk(real_retriever):
+    """
+    E2E: Mendemonstrasikan batas keterbatasan cosine similarity tunggal (false acceptance risk).
+    Kueri near-OOD yang memakai kata kunci regulasi resmi ('apoteker', 'Puskesmas', 'Permenkes 74/2016')
+    dapat melampaui ambang 0.84 meski substansi jawaban (gaji/tunjangan) tidak ada di korpus.
+    """
+    res = real_retriever.search(
+        "Berapa gaji dan tunjangan apoteker penanggung jawab di Puskesmas menurut Permenkes 74 Tahun 2016?",
+        mode="hybrid",
+        top_k=3,
+    )
+    assert res["top_similarity"] >= EVIDENCE_SIMILARITY_THRESHOLD
+    assert res["status"] == "OK"  # Bukti empiris false acceptance pada layer retriever tunggal
+    assert len(res["results"]) == 3

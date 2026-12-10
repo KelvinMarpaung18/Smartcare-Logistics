@@ -1,24 +1,35 @@
 """
-Skrip Eksekusi Benchmark Evaluasi Retrieval Milestone 3.
-Menjalankan pengujian 6 business queries pada mode Dense, BM25, dan Hybrid RRF.
-Menghasilkan metrik Precision@5, Recall@5, MRR, Latency, dan OOD Rejection Rate.
+Skrip Eksekusi Benchmark Evaluasi Retrieval Milestone 3 (Diperluas untuk T04).
+Menjalankan pengujian 24 queries (istilah asli, sinonim, parafrasa, ambigu, OOD umum, near-OOD)
+pada mode Dense, BM25, dan Hybrid RRF.
+Menghasilkan metrik Precision@5, Recall@5, MRR, Latency, OOD Rejection Rate, dan Zero-Leakage Check.
 """
 
-from .benchmark import RetrievalBenchmark
-from .retriever import KnowledgeBaseRetriever
 from tabulate import tabulate
-import json
+
+from .benchmark import BENCHMARK_QUERIES, RetrievalBenchmark
+from .retriever import KnowledgeBaseRetriever
 
 
 def main():
-    print("=== MEMULAI BENCHMARK EVALUASI RETRIEVAL (Q01 - Q06) ===")
+    print(f"=== MEMULAI BENCHMARK EVALUASI RETRIEVAL ({len(BENCHMARK_QUERIES)} QUERIES) ===")
     retriever = KnowledgeBaseRetriever()
     benchmark = RetrievalBenchmark(retriever=retriever)
 
     results = benchmark.run_benchmark(modes=["dense", "bm25", "hybrid"], top_k=5)
 
     print("\n--- RINGKASAN PERBANDINGAN PERFORMA RETRIEVAL ---")
-    headers = ["Metode Retrieval", "Mean Precision@5", "Mean Recall@5", "Mean MRR", "Avg Latency (ms)", "OOD Rejection (%)"]
+    headers = [
+        "Metode",
+        "Mean P@5",
+        "Mean R@5",
+        "Mean MRR",
+        "Avg Latency",
+        "OOD Rej (%)",
+        "All Safe Rej (%)",
+        "Status Acc (%)",
+        "Zero Leakage",
+    ]
     rows = []
 
     for mode in ["dense", "bm25", "hybrid"]:
@@ -30,19 +41,34 @@ def main():
             f"{s['mean_mrr']:.4f}",
             f"{s['average_latency_ms']:.2f} ms",
             f"{s['ood_rejection_rate_percent']:.1f}%",
+            f"{s['safe_rejection_rate_percent']:.1f}%",
+            f"{s['status_accuracy_percent']:.1f}%",
+            str(s["zero_leakage_verified"]),
         ])
 
     print(tabulate(rows, headers=headers, tablefmt="github"))
 
-    print("\n--- DETAIL HASIL PER QUERY ---")
-    for mode in ["dense", "bm25", "hybrid"]:
-        print(f"\n[Mode: {mode.upper()}]")
-        for q in results[mode]["queries_evaluated"]:
-            qid = q["query_id"]
-            if q.get("is_ood_expected"):
-                print(f"  {qid} (OOD): Rejection Success={q['correct_rejection']} (Sim={q['top_similarity']:.4f}, Latency={q['latency_ms']:.1f}ms)")
-            else:
-                print(f"  {qid}: P@5={q['precision_at_k']:.2f}, R@5={q['recall_at_k']:.2f}, MRR={q['mrr']:.2f}, Hits={q['relevant_hits']}, TopDocs={q['retrieved_doc_ids'][:3]}")
+    print("\n--- BREAKDOWN PER KATEGORI KUERI (HYBRID) ---")
+    hyb_types = results["hybrid"]["by_query_type"]
+    for qtype, metrics in hyb_types.items():
+        print(f"  * {qtype:<12}: {metrics}")
+
+    print("\n--- DETAIL HASIL PER QUERY (HYBRID) ---")
+    for q in results["hybrid"]["queries_evaluated"]:
+        qid = q["query_id"]
+        qtype = q["query_type"]
+        if q.get("expected_rejected"):
+            print(
+                f"  {qid} [{qtype}]: Status={q['actual_status']} (Exp={q['expected_status']}) | "
+                f"Rejected={q['correct_rejection']} | LeakedDocs={len(q['retrieved_doc_ids'])} | "
+                f"Sim={q['top_similarity']:.4f}"
+            )
+        else:
+            print(
+                f"  {qid} [{qtype}]: Status={q['actual_status']} | P@5={q['precision_at_k']:.2f}, "
+                f"R@5={q['recall_at_k']:.2f}, MRR={q['mrr']:.2f}, Sim={q['top_similarity']:.4f}, "
+                f"TopDocs={q['retrieved_doc_ids'][:3]}"
+            )
 
 
 if __name__ == "__main__":

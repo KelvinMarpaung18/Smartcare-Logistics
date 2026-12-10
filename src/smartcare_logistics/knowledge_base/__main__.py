@@ -21,22 +21,23 @@ def main():
 
     retriever = KnowledgeBaseRetriever()
 
-    print("Mengeksekusi pencarian pada 6 Business Queries resmi:\n")
+    print(f"Mengeksekusi pencarian pada {len(BENCHMARK_QUERIES)} Business & Robustness Queries:\n")
     for q_item in BENCHMARK_QUERIES:
         qid = q_item["query_id"]
         q_text = q_item["query"]
         cat = q_item["category"]
 
         res = retriever.search(q_text, mode="hybrid", top_k=3)
-        status_ood = "DITOLAK SEBAGAI OUT-OF-DOMAIN" if res["is_out_of_domain"] else "VALID (IN-DOMAIN)"
+        status_label = res.get("status", "OUT_OF_DOMAIN" if res["is_out_of_domain"] else "OK")
 
         print(f"[*] {qid} [{cat}]")
         print(f"   Query               : \"{q_text}\"")
-        print(f"   Status Klasifikasi  : {status_ood} (Top Similarity: {res['top_similarity']:.4f})")
+        print(f"   Status Klasifikasi  : {status_label} (Rejected: {res.get('rejected', res['is_out_of_domain'])}, Top Similarity: {res['top_similarity']:.4f})")
         print(f"   Response Latency    : {res['latency_ms']:.2f} ms")
 
-        if res["is_out_of_domain"]:
-            print(f"   Pesan Sistem        : {res['warning']}")
+        if res.get("rejected", res["is_out_of_domain"]):
+            print(f"   Pesan Sistem        : {res.get('rejection_reason') or res['warning']}")
+            print(f"   Dokumen Dikembalikan: {len(res['results'])} (Zero-Leakage)")
         else:
             print("   Top Dokumen Terkait :")
             for r in res["results"][:2]:
