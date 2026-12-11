@@ -30,6 +30,171 @@ SIMULATION_DATA_NOTICE = (
     "bukan data operasional fasilitas kesehatan yang sebenarnya."
 )
 
+ENTITY_ORIGIN_REAL_REFERENCE = "M1_M2_REAL_REFERENCE"
+ENTITY_ORIGIN_MODEL_HUB = "M1_M2_MODEL_HUB"
+VALID_ENTITY_ORIGINS = (ENTITY_ORIGIN_REAL_REFERENCE, ENTITY_ORIGIN_MODEL_HUB)
+DEFAULT_FACILITY_SOURCE_REFERENCE = "Data Simulasi Operasional T04"
+
+# Master seed fasilitas M1/M2 (13 baris) berikut metadata provenance masing-masing
+_FACILITIES_SEED: Tuple[Tuple[str, str, str, str, Optional[str], str, str, int, str, str], ...] = (
+    (
+        "FAC_S0_BALIGE",
+        "S0_Balige_Hub",
+        "Balige Medical Logistics Hub (S0)",
+        "DEPOT",
+        "S0",
+        "Kabupaten Toba",
+        "Balige, Kab. Toba (Simulasi)",
+        1,
+        ENTITY_ORIGIN_MODEL_HUB,
+        "Abstraksi titik distribusi model M1 (S0 - Balige) & M2 Revisi (Balige Medical Logistics Hub)",
+    ),
+    (
+        "FAC_S1_PORSEA",
+        "RSUD_Porsea",
+        "RSUD Porsea (S1)",
+        "HOSPITAL",
+        "S1",
+        "Kabupaten Toba",
+        "Porsea, Kab. Toba (Simulasi)",
+        1,
+        ENTITY_ORIGIN_REAL_REFERENCE,
+        "Graf M1 (S1 - RSUD Porsea), Baseline M2, & Revisi M2 Toba (rujukan BPS Kab. Toba Dalam Angka 2025)",
+    ),
+    (
+        "FAC_S2_SIBORONG",
+        "S2_SiborongBorong",
+        "Transit Hub Siborong-Borong (S2)",
+        "TRANSIT_HUB",
+        "S2",
+        "Kabupaten Tapanuli Utara",
+        "Siborong-Borong (Simulasi)",
+        0,
+        ENTITY_ORIGIN_MODEL_HUB,
+        "Abstraksi simpul transit graf M1 (S2 - Siborong-Borong, Kab. Tapanuli Utara)",
+    ),
+    (
+        "FAC_S3_TARUTUNG",
+        "S3_RSUD_Tarutung",
+        "RSUD Tarutung (S3)",
+        "HOSPITAL",
+        "S3",
+        "Kabupaten Tapanuli Utara",
+        "Tarutung (Simulasi)",
+        1,
+        ENTITY_ORIGIN_REAL_REFERENCE,
+        "Graf M1 (S3 - RSUD Tarutung) & Baseline M2 (Kab. Tapanuli Utara)",
+    ),
+    (
+        "FAC_S4_DOLOKSANGGUL",
+        "S4_RSUD_DolokSanggul",
+        "RSUD Dolok Sanggul (S4)",
+        "HOSPITAL",
+        "S4",
+        "Kabupaten Humbang Hasundutan",
+        "Dolok Sanggul (Simulasi)",
+        1,
+        ENTITY_ORIGIN_REAL_REFERENCE,
+        "Graf M1 (S4 - RSUD Dolok Sanggul) & Baseline M2 (Kab. Humbang Hasundutan)",
+    ),
+    (
+        "FAC_S5_TELE",
+        "S5_Tele",
+        "Transit Hub Tele (S5)",
+        "TRANSIT_HUB",
+        "S5",
+        "Kabupaten Samosir",
+        "Tele (Simulasi)",
+        0,
+        ENTITY_ORIGIN_MODEL_HUB,
+        "Abstraksi simpul transit graf M1 (S5 - Tele, Kab. Samosir)",
+    ),
+    (
+        "FAC_S6_PANGURURAN",
+        "S6_RSUD_Pangururan",
+        "RSUD dr. Hadrianus Sinaga Pangururan (S6)",
+        "HOSPITAL",
+        "S6",
+        "Kabupaten Samosir",
+        "Pangururan, Samosir (Simulasi)",
+        1,
+        ENTITY_ORIGIN_REAL_REFERENCE,
+        "Graf M1 (S6 - RSUD dr. Hadrianus Sinaga, Pangururan) & Baseline M2 (Kab. Samosir)",
+    ),
+    (
+        "FAC_S7_PARSOBURAN",
+        "Puskesmas_Parsoburan",
+        "Puskesmas & Titik Transit Parsoburan (S7)",
+        "PUSKESMAS",
+        "S7",
+        "Kabupaten Toba",
+        "Parsoburan, Habinsaran (Simulasi)",
+        1,
+        ENTITY_ORIGIN_REAL_REFERENCE,
+        "Revisi M2 Toba (Puskesmas_Parsoburan, rujukan BPS Kab. Toba Dalam Angka 2025) & Simpul Graf M1 (S7 - Parsoburan)",
+    ),
+    (
+        "FAC_HKBP_BALIGE",
+        "RSU_HKBP_Balige",
+        "RSU HKBP Balige",
+        "HOSPITAL",
+        "S0",
+        "Kabupaten Toba",
+        "Balige, Kab. Toba (Simulasi)",
+        1,
+        ENTITY_ORIGIN_REAL_REFERENCE,
+        "Revisi M2 Toba (faskes_toba_7: RSU_HKBP_Balige, rujukan BPS Kab. Toba Dalam Angka 2025)",
+    ),
+    (
+        "FAC_PKM_TANDANGBUHIT",
+        "Puskesmas_Tandang_Buhit",
+        "Puskesmas Tandang Buhit",
+        "PUSKESMAS",
+        "S0",
+        "Kabupaten Toba",
+        "Balige, Kab. Toba (Simulasi)",
+        1,
+        ENTITY_ORIGIN_REAL_REFERENCE,
+        "Revisi M2 Toba (faskes_toba_7: Puskesmas_Tandang_Buhit, rujukan BPS Kab. Toba Dalam Angka 2025)",
+    ),
+    (
+        "FAC_PKM_SOPOSURUNG",
+        "Puskesmas_Soposurung",
+        "Puskesmas Soposurung",
+        "PUSKESMAS",
+        "S0",
+        "Kabupaten Toba",
+        "Balige, Kab. Toba (Simulasi)",
+        1,
+        ENTITY_ORIGIN_REAL_REFERENCE,
+        "Revisi M2 Toba (faskes_toba_7: Puskesmas_Soposurung, rujukan BPS Kab. Toba Dalam Angka 2025)",
+    ),
+    (
+        "FAC_PKM_LAGUBOTI",
+        "Puskesmas_Laguboti",
+        "Puskesmas Laguboti",
+        "PUSKESMAS",
+        "S0",
+        "Kabupaten Toba",
+        "Laguboti, Kab. Toba (Simulasi)",
+        1,
+        ENTITY_ORIGIN_REAL_REFERENCE,
+        "Revisi M2 Toba (faskes_toba_7: Puskesmas_Laguboti, rujukan BPS Kab. Toba Dalam Angka 2025)",
+    ),
+    (
+        "FAC_PKM_PORSEA",
+        "Puskesmas_Porsea",
+        "Puskesmas Porsea",
+        "PUSKESMAS",
+        "S1",
+        "Kabupaten Toba",
+        "Porsea, Kab. Toba (Simulasi)",
+        1,
+        ENTITY_ORIGIN_REAL_REFERENCE,
+        "Revisi M2 Toba (faskes_toba_7: Puskesmas_Porsea, rujukan BPS Kab. Toba Dalam Angka 2025)",
+    ),
+)
+
 
 class DatabaseError(Exception):
     """Base exception untuk operasi database SmartCare Logistics."""
@@ -88,6 +253,8 @@ class OperationalDatabase:
             regency          TEXT NOT NULL,
             address          TEXT NOT NULL,
             has_cold_storage INTEGER NOT NULL DEFAULT 1 CHECK (has_cold_storage IN (0, 1)),
+            entity_origin    TEXT NOT NULL DEFAULT 'M1_M2_MODEL_HUB' CHECK (entity_origin IN ('M1_M2_REAL_REFERENCE', 'M1_M2_MODEL_HUB')),
+            source_reference TEXT NOT NULL DEFAULT 'Data Simulasi Operasional T04' CHECK (length(trim(source_reference)) > 0 AND length(trim(source_reference, ' ' || char(9) || char(10) || char(13))) > 0),
             is_simulation    INTEGER NOT NULL DEFAULT 1 CHECK (is_simulation = 1),
             created_at       TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
@@ -171,29 +338,74 @@ class OperationalDatabase:
         CREATE INDEX IF NOT EXISTS idx_shipment_items_shipment ON shipment_items(shipment_id);
         CREATE INDEX IF NOT EXISTS idx_cold_logs_shipment ON cold_chain_logs(shipment_id);
         """
-        with self.transaction() as conn:
+        # executescript() melakukan implicit COMMIT di sqlite3; pisahkan dari transaksi eksplisit migrasi
+        conn = self.get_connection()
+        try:
             conn.executescript("PRAGMA foreign_keys = ON;\n" + schema_sql)
+        finally:
+            conn.close()
+
+        with self.transaction() as mig_conn:
+            self._migrate_facilities_provenance(mig_conn)
+
+    def _migrate_facilities_provenance(self, conn: sqlite3.Connection) -> None:
+        """
+        Migrasi idempoten untuk menambahkan kolom provenance (`entity_origin`, `source_reference`)
+        pada database SQLite lama yang belum memilikinya, sekaligus mem-backfill hanya kolom
+        yang baru ditambahkan untuk fasilitas seed dalam satu transaksi atomik.
+        """
+        existing_cols = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(facilities);").fetchall()
+        }
+        added_entity_origin = False
+        added_source_reference = False
+
+        if "entity_origin" not in existing_cols:
+            conn.execute(
+                f"""
+                ALTER TABLE facilities
+                ADD COLUMN entity_origin TEXT NOT NULL DEFAULT '{ENTITY_ORIGIN_MODEL_HUB}'
+                CHECK (entity_origin IN ('{ENTITY_ORIGIN_REAL_REFERENCE}', '{ENTITY_ORIGIN_MODEL_HUB}'))
+                """
+            )
+            added_entity_origin = True
+        if "source_reference" not in existing_cols:
+            conn.execute(
+                f"""
+                ALTER TABLE facilities
+                ADD COLUMN source_reference TEXT NOT NULL DEFAULT '{DEFAULT_FACILITY_SOURCE_REFERENCE}'
+                CHECK (length(trim(source_reference)) > 0 AND length(trim(source_reference, ' ' || char(9) || char(10) || char(13))) > 0)
+                """
+            )
+            added_source_reference = True
+
+        # Backfill hanya untuk kolom yang benar-benar baru ditambahkan agar tidak menimpa kolom/nilai lama
+        if added_entity_origin:
+            conn.executemany(
+                """
+                UPDATE facilities
+                SET entity_origin = ?
+                WHERE facility_id = ? AND entity_origin = ?
+                """,
+                [(fac[8], fac[0], ENTITY_ORIGIN_MODEL_HUB) for fac in _FACILITIES_SEED],
+            )
+        if added_source_reference:
+            conn.executemany(
+                """
+                UPDATE facilities
+                SET source_reference = ?
+                WHERE facility_id = ? AND source_reference = ?
+                """,
+                [(fac[9], fac[0], DEFAULT_FACILITY_SOURCE_REFERENCE) for fac in _FACILITIES_SEED],
+            )
 
     def seed_simulation_data(self) -> Dict[str, int]:
         """
         Mengisi DATA SIMULASI awal secara idempoten (tanpa menggandakan data
-        bila dijalankan berulang kali). Konsisten dengan wilayah Toba (M1 & M2).
+        bila dijalankan berulang kali dan tanpa menimpa metadata fasilitas eksisting).
         """
-        facilities_seed = [
-            ("FAC_S0_BALIGE", "S0_Balige_Hub", "Balige Medical Logistics Hub (S0)", "DEPOT", "S0", "Kabupaten Toba", "Balige, Kab. Toba (Simulasi)", 1),
-            ("FAC_S1_PORSEA", "RSUD_Porsea", "RSUD Porsea (S1)", "HOSPITAL", "S1", "Kabupaten Toba", "Porsea, Kab. Toba (Simulasi)", 1),
-            ("FAC_S2_SIBORONG", "S2_SiborongBorong", "Transit Hub Siborong-Borong (S2)", "TRANSIT_HUB", "S2", "Kabupaten Tapanuli Utara", "Siborong-Borong (Simulasi)", 0),
-            ("FAC_S3_TARUTUNG", "S3_RSUD_Tarutung", "RSUD Tarutung (S3)", "HOSPITAL", "S3", "Kabupaten Tapanuli Utara", "Tarutung (Simulasi)", 1),
-            ("FAC_S4_DOLOKSANGGUL", "S4_RSUD_DolokSanggul", "RSUD Dolok Sanggul (S4)", "HOSPITAL", "S4", "Kabupaten Humbang Hasundutan", "Dolok Sanggul (Simulasi)", 1),
-            ("FAC_S5_TELE", "S5_Tele", "Transit Hub Tele (S5)", "TRANSIT_HUB", "S5", "Kabupaten Samosir", "Tele (Simulasi)", 0),
-            ("FAC_S6_PANGURURAN", "S6_RSUD_Pangururan", "RSUD dr. Hadrianus Sinaga Pangururan (S6)", "HOSPITAL", "S6", "Kabupaten Samosir", "Pangururan, Samosir (Simulasi)", 1),
-            ("FAC_S7_PARSOBURAN", "Puskesmas_Parsoburan", "Puskesmas & Titik Transit Parsoburan (S7)", "PUSKESMAS", "S7", "Kabupaten Toba", "Parsoburan, Habinsaran (Simulasi)", 1),
-            ("FAC_HKBP_BALIGE", "RSU_HKBP_Balige", "RSU HKBP Balige", "HOSPITAL", "S0", "Kabupaten Toba", "Balige, Kab. Toba (Simulasi)", 1),
-            ("FAC_PKM_TANDANGBUHIT", "Puskesmas_Tandang_Buhit", "Puskesmas Tandang Buhit", "PUSKESMAS", "S0", "Kabupaten Toba", "Balige, Kab. Toba (Simulasi)", 1),
-            ("FAC_PKM_SOPOSURUNG", "Puskesmas_Soposurung", "Puskesmas Soposurung", "PUSKESMAS", "S0", "Kabupaten Toba", "Balige, Kab. Toba (Simulasi)", 1),
-            ("FAC_PKM_LAGUBOTI", "Puskesmas_Laguboti", "Puskesmas Laguboti", "PUSKESMAS", "S0", "Kabupaten Toba", "Laguboti, Kab. Toba (Simulasi)", 1),
-            ("FAC_PKM_PORSEA", "Puskesmas_Porsea", "Puskesmas Porsea", "PUSKESMAS", "S1", "Kabupaten Toba", "Porsea, Kab. Toba (Simulasi)", 1),
-        ]
+        facilities_seed = list(_FACILITIES_SEED)
 
         vehicles_seed = [
             ("VEH_A1", "Ambulance_01 (ColdChain)", "COLD_CHAIN_AMBULANCE", 1, 2.0, 8.0, 450.0, "FAC_S0_BALIGE", "AVAILABLE"),
@@ -240,8 +452,9 @@ class OperationalDatabase:
                 """
                 INSERT OR IGNORE INTO facilities (
                     facility_id, facility_code, name, facility_type, graph_node,
-                    regency, address, has_cold_storage, is_simulation
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+                    regency, address, has_cold_storage, entity_origin, source_reference,
+                    is_simulation
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
                 """,
                 facilities_seed,
             )
@@ -371,17 +584,32 @@ class OperationalDatabase:
         finally:
             conn.close()
 
-    def list_facilities(self, facility_type: Optional[str] = None) -> List[Dict[str, Any]]:
-        """Mengembalikan daftar fasilitas, opsional difilter berdasarkan facility_type."""
+    def list_facilities(
+        self,
+        facility_type: Optional[str] = None,
+        entity_origin: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        """Mengembalikan daftar fasilitas, opsional difilter berdasarkan facility_type dan entity_origin."""
+        clauses: List[str] = []
+        params: List[Any] = []
+        if facility_type is not None:
+            clauses.append("facility_type = ?")
+            params.append(facility_type.strip().upper())
+        if entity_origin is not None:
+            origin_clean = entity_origin.strip().upper()
+            if origin_clean not in VALID_ENTITY_ORIGINS:
+                raise ValidationError(
+                    f"entity_origin tidak valid: '{entity_origin}'. Pilihan: {VALID_ENTITY_ORIGINS}."
+                )
+            clauses.append("entity_origin = ?")
+            params.append(origin_clean)
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         conn = self.get_connection()
         try:
-            if facility_type is not None:
-                rows = conn.execute(
-                    "SELECT * FROM facilities WHERE facility_type = ? ORDER BY facility_id",
-                    (facility_type.strip().upper(),),
-                ).fetchall()
-            else:
-                rows = conn.execute("SELECT * FROM facilities ORDER BY facility_id").fetchall()
+            rows = conn.execute(
+                f"SELECT * FROM facilities {where_sql} ORDER BY facility_id",
+                tuple(params),
+            ).fetchall()
             return [dict(r) for r in rows]
         finally:
             conn.close()
@@ -600,18 +828,29 @@ class OperationalDatabase:
         address: str,
         graph_node: Optional[str] = None,
         has_cold_storage: int = 1,
+        entity_origin: str = ENTITY_ORIGIN_MODEL_HUB,
+        source_reference: str = DEFAULT_FACILITY_SOURCE_REFERENCE,
     ) -> Dict[str, Any]:
         """Menambahkan fasilitas kesehatan baru secara tervalidasi."""
         if not facility_id.strip() or not facility_code.strip() or not name.strip():
             raise ValidationError("facility_id, facility_code, dan name wajib diisi.")
+        origin_clean = (entity_origin or "").strip().upper()
+        if origin_clean not in VALID_ENTITY_ORIGINS:
+            raise ValidationError(
+                f"entity_origin tidak valid: '{entity_origin}'. Pilihan: {VALID_ENTITY_ORIGINS}."
+            )
+        source_ref_clean = (source_reference or "").strip()
+        if not source_ref_clean:
+            raise ValidationError("source_reference tidak boleh kosong.")
         with self.transaction() as conn:
             try:
                 conn.execute(
                     """
                     INSERT INTO facilities (
                         facility_id, facility_code, name, facility_type, graph_node,
-                        regency, address, has_cold_storage, is_simulation
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+                        regency, address, has_cold_storage, entity_origin, source_reference,
+                        is_simulation
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
                     """,
                     (
                         facility_id.strip(),
@@ -622,6 +861,8 @@ class OperationalDatabase:
                         regency.strip(),
                         address.strip(),
                         int(has_cold_storage),
+                        origin_clean,
+                        source_ref_clean,
                     ),
                 )
             except sqlite3.IntegrityError as exc:
