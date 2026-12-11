@@ -31,7 +31,7 @@ from google.genai import errors as genai_errors
 from google.genai import types
 
 from smartcare_logistics.agent_config import AgentConfig
-from smartcare_logistics.agent_core import GeminiLLMProtocol, SmartCareReActAgent
+from smartcare_logistics.agent_core import GeminiLLMProtocol, STATUS_UNVERIFIED, SmartCareReActAgent
 from smartcare_logistics.database import OperationalDatabase
 from smartcare_logistics.grounding import (
     SOURCE_ALGORITHM,
@@ -659,3 +659,426 @@ async def test_agent_review_fixes_negated_order_filename_citation_mixed_rag_and_
     assert "Catatan Keterbatasan Knowledge Base" in res_mix.answer
     assert sentinel_secret not in res_mix.answer
     assert sentinel_secret not in str(res_mix.trace.to_dict())
+
+
+# ----------------------------------------------------------------------
+# 15. PENANGANAN ZERO-TOOL DIRECT ANSWER & MULTI-RAG GROUNDING GATE
+# ----------------------------------------------------------------------
+
+
+@pytest.mark.anyio
+async def test_agent_zero_tool_regulatory_answer_abstains_or_recovers_via_retrieval(
+    tmp_path, real_m3_retriever
+):
+    """
+    Jawaban langsung tanpa memanggil RAG untuk pertanyaan kebijakan/cold-chain:
+    (a) jika model tetap tidak memanggil tool setelah nudge -> ABSTAINED (INSUFFICIENT_EVIDENCE),
+    (b) jika model melakukan self-correction dan memanggil `search_policy_knowledge_base` -> GROUNDED.
+    """
+    # (a) Model mencoba menjawab langsung tanpa tool, lalu setelah nudge tetap mengabaikan retrieval -> ABSTAINED
+    adapter_stubborn = _ReplayGeminiAdapter([
+        lambda _i, _c: _resp_text("Menurut Permenkes, vaksin selalu disimpan pada 2°C s.d. 8°C."),
+        lambda _i, _c: _resp_text("Vaksin sensitif beku disimpan di 2°C s.d. 8°C tanpa perlu cek dokumen."),
+    ])
+    agent_abstain, bridge_abstain = _make_agent(
+        tmp_path / "zt_reg_abstain.db",
+        adapter_stubborn,
+        retriever=real_m3_retriever,
+    )
+    async with bridge_abstain:
+        res_abstain = await agent_abstain.run(
+            "Berapa standar suhu penyimpanan vaksin sensitif beku menurut pedoman imunisasi?"
+        )
+    assert res_abstain.status == "ABSTAINED"
+    assert res_abstain.grounding_status == STATUS_INSUFFICIENT_EVIDENCE
+    assert res_abstain.grounding_status != STATUS_GROUNDED
+    assert res_abstain.verified_citations == []
+    assert res_abstain.termination_reason == "MISSING_RAG_EVIDENCE"
+    assert any(s.observation_status == "MISSING_RAG_EVIDENCE" for s in res_abstain.trace.steps)
+
+    # (b) Model awalnya menjawab tanpa tool, lalu patuh terhadap grounding nudge dan memanggil RAG nyata -> GROUNDED
+    def step1_no_tool(_i, _c):
+        return _resp_text("Suhu penyimpanan vaksin sensitif beku berkisar 2°C s.d. 8°C.")
+
+    def step2_retrieve(_i, _c):
+        return _resp_fc(
+            "search_policy_knowledge_base",
+            {"query": "Berapa standar suhu penyimpanan cold chain vaksin sensitif beku di Puskesmas dan cold box?"},
+        )
+
+    def step3_grounded(_i, contents):
+        fr = contents[-1].parts[0].function_response.response
+        c0 = fr["data"]["citations"][0]
+        return _resp_text(
+            f"Vaksin sensitif beku disimpan pada 2°C s.d. 8°C [CIT:{c0['chunk_id']}|{c0['document_id']}|{c0['page_number']}]."
+        )
+
+    agent_rec, bridge_rec = _make_agent(
+        tmp_path / "zt_reg_recover.db",
+        _ReplayGeminiAdapter([step1_no_tool, step2_retrieve, step3_grounded]),
+        retriever=real_m3_retriever,
+    )
+    async with bridge_rec:
+        res_rec = await agent_rec.run(
+            "Berapa standar suhu penyimpanan cold chain vaksin sensitif beku di Puskesmas?"
+        )
+    assert res_rec.status == "SUCCESS"
+    assert res_rec.grounding_status == STATUS_GROUNDED
+    assert len(res_rec.verified_citations) >= 1
+    assert res_rec.trace.steps[0].observation_status == "MISSING_RAG_EVIDENCE"
+
+
+@pytest.mark.anyio
+async def test_agent_zero_tool_operational_answer_rejected_and_recovers_via_mcp(tmp_path):
+    """
+    Jawaban langsung tentang stok/operasional tanpa memanggil MCP tidak boleh dianggap grounded,
+    melainkan meminta pemanggilan MCP atau melakukan ABSTAINED.
+    """
+    # (a) Tanpa memanggil check_inventory_stock sama sekali -> ABSTAINED
+    adapter_no_ops = _ReplayGeminiAdapter([
+        lambda _i, _c: _resp_text("Stok vaksin DPT di Balige saat ini ada 999 vial."),
+        lambda _i, _c: _resp_text("Tersedia 999 vial DPT di Balige."),
+    ])
+    agent_no_ops, bridge_no_ops = _make_agent(tmp_path / "zt_ops_fail.db", adapter_no_ops)
+    async with bridge_no_ops:
+        res_fail = await agent_no_ops.run("Periksa berapa stok vaksin DPT di fasilitas Balige.")
+    assert res_fail.status == "ABSTAINED"
+    assert res_fail.grounding_status == STATUS_INSUFFICIENT_EVIDENCE
+    assert res_fail.grounding_status != STATUS_GROUNDED
+    assert "999 vial" not in res_fail.answer
+    assert res_fail.termination_reason == "MISSING_OPERATIONAL_EVIDENCE"
+
+    # (b) Nudge memicu pemanggilan check_inventory_stock -> STATUS_SIMULATION_DATA + label DATA SIMULASI
+    adapter_rec_ops = _ReplayGeminiAdapter([
+        lambda _i, _c: _resp_text("Stok vaksin DPT di Balige tersedia."),
+        lambda _i, _c: _resp_fc("check_inventory_stock", {"facility": "FAC_S0_BALIGE", "item_query": "DPT"}),
+        lambda _i, _c: _resp_text("Tersedia 320 vial vaksin DPT di Balige (FAC_S0_BALIGE)."),
+    ])
+    agent_rec_ops, bridge_rec_ops = _make_agent(tmp_path / "zt_ops_ok.db", adapter_rec_ops)
+    async with bridge_rec_ops:
+        res_ok = await agent_rec_ops.run("Periksa stok vaksin DPT di Balige.")
+    assert res_ok.status == "SUCCESS"
+    assert res_ok.grounding_status == STATUS_SIMULATION_DATA
+    assert SOURCE_OPERATIONAL_DB in res_ok.source_types
+    assert "DATA SIMULASI" in res_ok.answer
+
+
+@pytest.mark.anyio
+async def test_agent_general_non_corpus_question_succeeds_without_forced_rag_and_is_unverified(tmp_path):
+    """
+    Pertanyaan umum yang tidak memerlukan korpus/DB dapat dijawab langsung tanpa dipaksa memanggil RAG,
+    namun TIDAK boleh diberi `STATUS_GROUNDED` melainkan `STATUS_UNVERIFIED`.
+    """
+    adapter = _ReplayGeminiAdapter([
+        lambda _i, _c: _resp_text("Halo, saya asisten logistik SmartCare. Ada yang dapat saya bantu?"),
+    ])
+    agent, bridge = _make_agent(tmp_path / "zt_general.db", adapter)
+    async with bridge:
+        res = await agent.run("Halo, perkenalkan dirimu secara singkat.")
+
+    assert res.status == "SUCCESS"
+    assert res.grounding_status == STATUS_UNVERIFIED
+    assert res.grounding_status != STATUS_GROUNDED
+    assert res.verified_citations == []
+    assert res.source_types == []
+    assert res.simulation_labels == []
+    assert res.iterations_used == 1
+    assert res.termination_reason == "DIRECT_GENERAL_ANSWER"
+    assert len(res.trace.steps) == 1
+    assert res.trace.steps[0].action_type == "FINAL_ANSWER"
+
+
+@pytest.mark.anyio
+async def test_agent_zero_tool_with_forged_citation_and_repeated_rag_calls(
+    tmp_path, real_m3_retriever
+):
+    """
+    Memastikan:
+    1. Jawaban zero-tool yang memalsukan sitasi tetap ditolak `INVALID_CITATION`.
+    2. Pemanggilan RAG berulang (panggilan ke-1 berhasil masuk store, panggilan ke-2 NO_EVIDENCE)
+       tetap mempertahankan sitasi terverifikasi dari bukti yang sah.
+    """
+    # 1. Zero-tool + sitasi palsu -> ditolak INVALID_CITATION
+    adapter_forged = _ReplayGeminiAdapter([
+        lambda _i, _c: _resp_text("Halo, menurut [CIT:DOC99_P001_C001|DOC99|1] semua baik-baik saja."),
+        lambda _i, _c: _resp_text("Menurut DOC99 Hal. 1, semua baik-baik saja."),
+    ])
+    agent_f, bridge_f = _make_agent(tmp_path / "zt_forged.db", adapter_forged, max_iterations=2)
+    async with bridge_f:
+        res_f = await agent_f.run("Jelaskan secara umum maksud sapaan ini.")
+    assert res_f.status == "INVALID_CITATION"
+    assert res_f.grounding_status == STATUS_INVALID_CITATION
+    assert res_f.verified_citations == []
+
+    # 2. Multi-RAG: panggilan 1 berhasil, panggilan 2 NO_EVIDENCE -> sitasi panggilan 1 tetap dipertahankan
+    adapter_multi_rag = _ReplayGeminiAdapter([
+        lambda _i, _c: _resp_fc(
+            "search_policy_knowledge_base",
+            {"query": "Berapa standar suhu penyimpanan cold chain vaksin sensitif beku di Puskesmas dan cold box?"},
+        ),
+        lambda _i, _c: _resp_fc(
+            "search_policy_knowledge_base",
+            {"query": "Bagaimana standar penyimpanannya?"},
+        ),
+        lambda _i, _c: _resp_text(
+            "Vaksin sensitif beku disimpan pada suhu 2°C s.d. 8°C sesuai pedoman imunisasi."
+        ),
+    ])
+    agent_m, bridge_m = _make_agent(
+        tmp_path / "multi_rag.db",
+        adapter_multi_rag,
+        retriever=real_m3_retriever,
+    )
+    async with bridge_m:
+        res_m = await agent_m.run(
+            "Berapa standar suhu penyimpanan cold chain vaksin sensitif beku di Puskesmas?"
+        )
+    assert res_m.status == "SUCCESS"
+    assert res_m.grounding_status == STATUS_GROUNDED
+    assert len(res_m.verified_citations) >= 1
+    assert SOURCE_KNOWLEDGE_BASE in res_m.source_types
+
+
+# ----------------------------------------------------------------------
+# 16. REMEDIASI FINAL CODE REVIEW (MEDIUM-1, MEDIUM-2, MEDIUM-3)
+# ----------------------------------------------------------------------
+
+
+@pytest.mark.anyio
+async def test_agent_regulatory_s1_vehicle_route_policy_does_not_false_trigger_mcp(
+    tmp_path,
+):
+    """
+    Medium-1 (false positive):
+    1. Pertanyaan regulasi tentang apoteker S1 yang hanya memanggil RAG tidak memicu wajib MCP.
+    2. Pertanyaan regulasi tentang kendaraan & jalur distribusi menurut pedoman tidak memicu MCP.
+    """
+    class _PolicyRetriever:
+        def search(self, query: str, mode: str = "hybrid", top_k: int = 5, where_filter=None):
+            return {
+                "query": query,
+                "mode": mode,
+                "status": "OK",
+                "is_out_of_domain": False,
+                "rejected": False,
+                "has_sufficient_evidence": True,
+                "top_similarity": 0.90,
+                "latency_ms": 4.0,
+                "results": [
+                    {
+                        "chunk_id": "DOC01_P012_C001",
+                        "text": (
+                            "Penyelenggaraan pelayanan kefarmasian di Puskesmas dilaksanakan oleh "
+                            "apoteker lulusan S1 profesi. Jalur distribusi dan kendaraan pengangkut "
+                            "vaksin rantai dingin harus menjaga suhu 2°C s.d. 8°C sesuai pedoman."
+                        ),
+                        "rrf_score": 0.98,
+                        "dense_similarity": 0.90,
+                        "bm25_score": 29.0,
+                        "metadata": {
+                            "document_id": "DOC01",
+                            "file_name": "DOC01_Permenkes_74_2016.pdf",
+                            "title": "Permenkes 74 Tahun 2016",
+                            "page_start": 12,
+                        },
+                    }
+                ],
+            }
+
+    def _kb_reply(_i, contents):
+        fr = contents[-1].parts[0].function_response.response
+        c0 = fr["data"]["citations"][0]
+        return _resp_text(
+            f"Sesuai pedoman pelayanan kefarmasian, ketentuan tercantum pada [CIT:{c0['chunk_id']}|{c0['document_id']}|{c0['page_number']}]."
+        )
+
+    policy_ret = _PolicyRetriever()
+
+    # 1. Apoteker S1 menurut Permenkes -> cukup RAG, tidak boleh ditolak MISSING_OPERATIONAL_EVIDENCE
+    adapter_s1 = _ReplayGeminiAdapter([
+        lambda _i, _c: _resp_fc(
+            "search_policy_knowledge_base",
+            {"query": "Persyaratan apoteker lulusan S1 di Puskesmas Permenkes 74 2016"},
+        ),
+        _kb_reply,
+    ])
+    agent_s1, bridge_s1 = _make_agent(tmp_path / "m1_s1.db", adapter_s1, retriever=policy_ret)
+    async with bridge_s1:
+        res_s1 = await agent_s1.run(
+            "Apa persyaratan apoteker lulusan S1 di Puskesmas menurut Permenkes?"
+        )
+    assert res_s1.status == "SUCCESS"
+    assert res_s1.grounding_status == STATUS_GROUNDED
+    assert not any(s.observation_status == "MISSING_OPERATIONAL_EVIDENCE" for s in res_s1.trace.steps)
+
+    # 2. Kendaraan & jalur distribusi menurut pedoman -> cukup RAG, tidak otomatis memicu MCP
+    adapter_fleet_reg = _ReplayGeminiAdapter([
+        lambda _i, _c: _resp_fc(
+            "search_policy_knowledge_base",
+            {"query": "Aturan jalur distribusi dan kendaraan pendingin vaksin menurut pedoman imunisasi"},
+        ),
+        _kb_reply,
+    ])
+    agent_fr, bridge_fr = _make_agent(tmp_path / "m1_fleet_reg.db", adapter_fleet_reg, retriever=policy_ret)
+    async with bridge_fr:
+        res_fr = await agent_fr.run(
+            "Bagaimana aturan jalur distribusi dan kendaraan pendingin vaksin menurut pedoman imunisasi?"
+        )
+    assert res_fr.status == "SUCCESS"
+    assert res_fr.grounding_status == STATUS_GROUNDED
+    assert not any(s.observation_status == "MISSING_OPERATIONAL_EVIDENCE" for s in res_fr.trace.steps)
+
+
+@pytest.mark.anyio
+async def test_agent_kb_variations_temperature_storage_shelf_life_and_negation(
+    tmp_path, real_m3_retriever
+):
+    """
+    Medium-1 (false negative & negasi):
+    3. Pertanyaan tentang temperatur dan penyimpanan obat terdeteksi membutuhkan RAG.
+    4. Pertanyaan tentang masa simpan / kedaluwarsa regulasi terdeteksi membutuhkan RAG.
+    5. Negasi eksplisit ('Jangan cek stok atau rute dulu...') tidak memaksa pemanggilan MCP.
+    """
+    # 3. Temperatur & penyimpanan obat tanpa tool -> harus ditolak / diminta retrieval (bukan GROUNDED)
+    agent_temp, bridge_temp = _make_agent(
+        tmp_path / "m1_temp.db",
+        _ReplayGeminiAdapter([
+            lambda _i, _c: _resp_text("Temperatur penyimpanan obat biasanya sejuk."),
+            lambda _i, _c: _resp_text("Semua obat disimpan pada suhu ruangan."),
+        ]),
+        retriever=real_m3_retriever,
+    )
+    async with bridge_temp:
+        res_temp = await agent_temp.run("Berapa temperatur penyimpanan obat yang tepat di gudang farmasi?")
+    assert res_temp.status == "ABSTAINED"
+    assert res_temp.grounding_status == STATUS_INSUFFICIENT_EVIDENCE
+    assert res_temp.termination_reason == "MISSING_RAG_EVIDENCE"
+
+    # 4. Masa simpan / kedaluwarsa regulasi tanpa tool -> harus terdeteksi butuh RAG
+    agent_exp, bridge_exp = _make_agent(
+        tmp_path / "m1_exp.db",
+        _ReplayGeminiAdapter([
+            lambda _i, _c: _resp_text("Masa simpan vaksin selalu 28 hari."),
+            lambda _i, _c: _resp_text("Vaksin kedaluwarsa dibuang saja."),
+        ]),
+        retriever=real_m3_retriever,
+    )
+    async with bridge_exp:
+        res_exp = await agent_exp.run(
+            "Berapa masa simpan dan aturan kedaluwarsa vaksin yang sudah dibuka?"
+        )
+    assert res_exp.status == "ABSTAINED"
+    assert res_exp.grounding_status == STATUS_INSUFFICIENT_EVIDENCE
+    assert res_exp.termination_reason == "MISSING_RAG_EVIDENCE"
+
+    # 5. Negasi eksplisit tidak memaksa pemanggilan MCP; jawaban umum tetap SUCCESS + UNVERIFIED
+    agent_neg, bridge_neg = _make_agent(
+        tmp_path / "m1_neg.db",
+        _ReplayGeminiAdapter([
+            lambda _i, _c: _resp_text("Model Context Protocol (MCP) adalah protokol komunikasi standar antara LLM dan tool eksternal."),
+        ]),
+    )
+    async with bridge_neg:
+        res_neg = await agent_neg.run("Jangan cek stok atau rute dulu, jelaskan apa itu protokol MCP.")
+    assert res_neg.status == "SUCCESS"
+    assert res_neg.grounding_status == STATUS_UNVERIFIED
+    assert res_neg.iterations_used == 1
+    assert res_neg.termination_reason == "DIRECT_GENERAL_ANSWER"
+
+
+@pytest.mark.anyio
+async def test_agent_mixed_query_failed_rag_still_nudges_missing_mcp_and_abstains_if_ignored(
+    tmp_path, real_m3_retriever
+):
+    """
+    Medium-2: Pada kueri campuran (RAG + MCP), jika RAG dipanggil & menghasilkan INSUFFICIENT_EVIDENCE
+    sementara MCP belum dipanggil, agen tetap mendapat 1 kesempatan self-correction untuk memanggil MCP
+    sebelum melakukan abstention.
+    """
+    # (a) RAG gagal (gaji Permenkes 74/2016) -> LLM langsung jawab tanpa MCP -> nudge -> LLM panggil check_inventory_stock -> SUCCESS (SIMULATION_DATA)
+    adapter_recover = _ReplayGeminiAdapter([
+        lambda _i, _c: _resp_fc(
+            "search_policy_knowledge_base",
+            {"query": "Berapa gaji dan tunjangan apoteker penanggung jawab di Puskesmas menurut Permenkes 74 Tahun 2016?"},
+        ),
+        lambda _i, _c: _resp_text("Maaf info gaji tidak tersedia, namun stok vaksin di Balige banyak."),
+        lambda _i, _c: _resp_fc("check_inventory_stock", {"facility": "FAC_S0_BALIGE", "item_query": "DPT"}),
+        lambda _i, _c: _resp_text("Stok DPT di Balige tersedia 320 vial."),
+    ])
+    agent_rec, bridge_rec = _make_agent(
+        tmp_path / "m2_rec.db",
+        adapter_recover,
+        retriever=real_m3_retriever,
+        max_iterations=6,
+    )
+    async with bridge_rec:
+        res_rec = await agent_rec.run(
+            "Berapa gaji apoteker menurut Permenkes 74 Tahun 2016 dan periksa stok vaksin DPT di Balige?"
+        )
+    assert res_rec.status == "SUCCESS"
+    assert res_rec.grounding_status != STATUS_GROUNDED
+    assert SOURCE_OPERATIONAL_DB in res_rec.source_types
+    assert "DATA SIMULASI" in res_rec.answer
+    assert "Catatan Keterbatasan Knowledge Base" in res_rec.answer
+    assert any(s.observation_status == "MISSING_OPERATIONAL_EVIDENCE" for s in res_rec.trace.steps)
+
+    # (b) Jika setelah 1x nudge LLM tetap tidak memanggil MCP (dan RAG gagal) -> ABSTAINED
+    adapter_stubborn = _ReplayGeminiAdapter([
+        lambda _i, _c: _resp_fc(
+            "search_policy_knowledge_base",
+            {"query": "Berapa gaji dan tunjangan apoteker penanggung jawab di Puskesmas menurut Permenkes 74 Tahun 2016?"},
+        ),
+        lambda _i, _c: _resp_text("Stok DPT ada 500 vial."),
+        lambda _i, _c: _resp_text("Tetap tidak mau cek stok."),
+    ])
+    agent_ab, bridge_ab = _make_agent(
+        tmp_path / "m2_abstain.db",
+        adapter_stubborn,
+        retriever=real_m3_retriever,
+        max_iterations=6,
+    )
+    async with bridge_ab:
+        res_ab = await agent_ab.run(
+            "Berapa gaji apoteker menurut Permenkes 74 Tahun 2016 dan periksa stok vaksin DPT di Balige?"
+        )
+    assert res_ab.status == "ABSTAINED"
+    assert res_ab.grounding_status == STATUS_INSUFFICIENT_EVIDENCE
+    assert res_ab.verified_citations == []
+    assert "500 vial" not in res_ab.answer
+
+
+@pytest.mark.anyio
+async def test_agent_all_local_tool_failures_produce_abstained_and_insufficient_evidence(tmp_path):
+    """
+    Medium-3: Seluruh pemanggilan tool yang gagal secara lokal (UNKNOWN_TOOL, VALIDATION_ERROR,
+    ORDER_NOT_AUTHORIZED, DUPLICATE_ACTION_BLOCKED) tidak boleh menghasilkan grounding UNVERIFIED
+    maupun membocorkan secret; status wajib ABSTAINED + STATUS_INSUFFICIENT_EVIDENCE.
+    """
+    sentinel_secret = "local-fail-sentinel-key-7711"
+    adapter_local_fail = _ReplayGeminiAdapter([
+        lambda _i, _c: _resp_fc("unknown_tool_xyz", {"token": sentinel_secret}),
+        lambda _i, _c: _resp_fc("get_shipment_status", {}),  # VALIDATION_ERROR (required missing)
+        lambda _i, _c: _resp_fc("get_shipment_status", {}),  # DUPLICATE_ACTION_BLOCKED
+        lambda _i, _c: _resp_fc(
+            "create_distribution_order",
+            {
+                "origin_facility": "FAC_S0_BALIGE",
+                "destination_facility": "FAC_S1_PORSEA",
+                "items": [{"item_id": "INV_VAC_DPT_01", "quantity": 5}],
+            },
+        ),  # ORDER_NOT_AUTHORIZED (read-only query)
+        lambda _i, _c: _resp_text(f"Pesanan selesai dibuat tanpa error ({sentinel_secret})."),
+    ])
+    agent, bridge = _make_agent(
+        tmp_path / "m3_local_fail.db",
+        adapter_local_fail,
+        api_key=sentinel_secret,
+    )
+    async with bridge:
+        res = await agent.run("Periksa status pengiriman SHP-SIM-0001 di Balige.")
+
+    assert res.status == "ABSTAINED"
+    assert res.grounding_status == STATUS_INSUFFICIENT_EVIDENCE
+    assert res.termination_reason == "TOOL_FAILURE_ABSTENTION"
+    assert sentinel_secret not in res.answer
+    assert sentinel_secret not in str(res.trace.to_dict())

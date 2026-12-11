@@ -56,6 +56,9 @@ from smartcare_logistics.mcp_client import (
 
 logger = logging.getLogger(__name__)
 
+# Status untuk jawaban percakapan umum tanpa pemanggilan tool maupun bukti korpus/MCP terverifikasi
+STATUS_UNVERIFIED = "UNVERIFIED"
+
 # Tag sitasi terstandar yang boleh dipakai LLM di jawaban teks atau diekstrak secara programatik:
 # Format: [CIT:<chunk_id>|<document_id>|<page_number>]
 _CIT_TAG_PATTERN = re.compile(
@@ -270,6 +273,89 @@ def _has_order_creation_intent(query: str) -> bool:
     if has_action and has_target:
         return True
     return False
+
+
+_CLAUSE_SPLIT_PATTERN = re.compile(r"[.;,\n]+|\b(?:tapi|tetapi|melainkan|namun|sedangkan)\b", re.IGNORECASE)
+_CLAUSE_NEGATION_PATTERN = re.compile(
+    r"\b(?:jangan|tidak\s+perlu|tak\s+perlu|tidak\s+usah|tak\s+usah|tanpa|bukan(?:\s+(?:soal|tentang))?|dilarang)\b",
+    re.IGNORECASE,
+)
+
+_KB_POLICY_PATTERN = re.compile(
+    r"\b(?:permenkes|pmk|kemenkes|peraturan|regulasi|kebijakan|pedoman|sop|ketentuan|aturan|"
+    r"prosedur|persyaratan|syarat|panduan|undang-undang|korpus|sanksi|gaji|tunjangan|dosis|"
+    r"diagnosa|diagnosis|vvm|apoteker|fasyankes)\b"
+    r"|\b(?:(?:suhu|temperatur)\s+(?:penyimpanan|simpan|cold\s*room|freezer|chiller|kulkas|lemari\s+es|vaksin|obat|darah|beku|dingin|rantai)|"
+    r"(?:rentang|kisaran)\s+(?:suhu|temperatur)|sensitif\s+(?:terhadap\s+)?pembekuan|sensitif\s+beku|freeze\s+sensitive|"
+    r"penyimpanan\s+(?:vaksin|obat|kantong\s+darah|darah|farmasi|bmhp)|"
+    r"pengepakan\s+vaksin|pemantauan\s+(?:suhu|temperatur)|limbah\s+medis|vaksin\s+rusak|"
+    r"cold\s*room|freeze\s*room|cold\s*box|vaccine\s*carrier|"
+    r"standar\s+(?:pelayanan|kefarmasian|imunisasi|suhu|temperatur|penyimpanan|cold\s*chain)|"
+    r"masa\s+simpan|stabilitas\s+(?:vaksin|obat)|multi\s*dose|mdvp|"
+    r"(?:kedaluwarsa|kadaluarsa)\s+(?:vaksin|obat)\s+(?:yang\s+)?(?:sudah\s+)?dibuka|"
+    r"(?:aturan|batas|pedoman|standar|ketentuan)\s+(?:masa\s+simpan|kedaluwarsa|kadaluarsa))\b",
+    re.IGNORECASE,
+)
+
+_OPERATIONAL_OR_ALGO_PATTERN = re.compile(
+    r"\b(?:stok|ketersediaan|inventaris|inventory|batch|shipment|status\s+pengiriman|"
+    r"shp-[a-z0-9-]+|fac_[a-z0-9_]+|veh_[a-z0-9_]+|inv_[a-z0-9_]+|"
+    r"balige|porsea|pangururan|tarutung|laguboti|parapat|rsud\s+porsea|rsu\s+hkbp|puskesmas\s+tandang\s+buhit)\b"
+    r"|\b(?:buat|buatkan|siapkan|eksekusi|proses|cek|periksa|lihat|status|kirim)\s+(?:\w+\s+){0,2}(?:order|pesanan)\b"
+    r"|\b(?:order\s+distribusi|pesanan\s+distribusi|distribution\s+order)\b"
+    r"|\b(?:(?:optimalkan|optimasi|hitung|cari)\s+(?:\w+\s+){0,2}(?:rute|jalur)|"
+    r"rute\s+(?:pengiriman|distribusi|terpendek|tercepat|optimal)|"
+    r"jalur\s+(?:terpendek|tercepat|pengiriman)|algoritma\s+ucs|a\*)\b"
+    r"|\b(?:(?:node|titik|dari|ke|menuju|sampai|asal|tujuan|rute|graf)\s+s[0-7]|s[0-7]\s*(?:->|ke|menuju|sampai)\s*s[0-7])\b"
+    r"|\b(?:alokasi|alokasikan|tentukan|pilihkan|tugaskan)\s+(?:\w+\s+){0,3}(?:kendaraan|armada)\b"
+    r"|\b(?:kendaraan|armada)\s+(?:yang\s+(?:sesuai|tersedia|cocok|tepat)|untuk\s+(?:pengiriman|distribusi|balige|porsea|pangururan|tarutung)|cold\s*chain\s*fleet)\b",
+    re.IGNORECASE,
+)
+
+
+_FAILED_TOOL_OBS_STATUSES = frozenset({
+    "TRANSPORT_ERROR",
+    "VALIDATION_ERROR",
+    "BUSINESS_ERROR",
+    "UNKNOWN_TOOL",
+    "DUPLICATE_ACTION_BLOCKED",
+})
+
+
+def _are_all_tool_attempts_failed(steps: List[TraceStep]) -> bool:
+    """True bila ada percobaan tool pada sesi namun seluruhnya gagal tanpa bukti sah."""
+    tool_attempt_steps = [
+        s for s in steps
+        if s.action_type in ("TOOL_CALL", "TOOL_ERROR", "SELF_CORRECTION")
+        or s.observation_status in _FAILED_TOOL_OBS_STATUSES
+    ]
+    return len(tool_attempt_steps) > 0 and all(
+        s.observation_status in _FAILED_TOOL_OBS_STATUSES
+        for s in tool_attempt_steps
+    )
+
+
+def _active_non_negated_text(query: str) -> str:
+    """Menyaring klausa larangan eksplisit ('jangan cek stok...', 'tanpa rute...') agar tidak memicu deteksi tool."""
+    clauses = _CLAUSE_SPLIT_PATTERN.split((query or "").strip())
+    kept = [c.strip() for c in clauses if c.strip() and not _CLAUSE_NEGATION_PATTERN.search(c)]
+    return " ".join(kept)
+
+
+def _requires_knowledge_base(query: str) -> bool:
+    """True bila query membutuhkan bukti regulasi, kebijakan, SOP, atau standar cold-chain M3."""
+    active_text = _active_non_negated_text(query)
+    if not active_text:
+        return False
+    return bool(_KB_POLICY_PATTERN.search(active_text))
+
+
+def _requires_operational_or_algorithm(query: str) -> bool:
+    """True bila query membutuhkan data inventaris/shipment SQLite atau optimasi M1/M2 via MCP."""
+    active_text = _active_non_negated_text(query)
+    if not active_text:
+        return False
+    return bool(_OPERATIONAL_OR_ALGO_PATTERN.search(active_text))
 
 
 def _sanitize_trace_args(args: Optional[Dict[str, Any]], api_key: Optional[str]) -> Optional[Dict[str, Any]]:
@@ -627,6 +713,12 @@ class SmartCareReActAgent:
         failed_call_keys: Set[str] = set()
         pending_correction_hint: Optional[str] = None
         allow_order_creation = _has_order_creation_intent(cleaned_query)
+        needs_kb = _requires_knowledge_base(cleaned_query)
+        needs_ops = _requires_operational_or_algorithm(cleaned_query)
+        rag_calls_count = 0
+        ops_calls_count = 0
+        failed_rag_statuses: List[str] = []
+        missing_evidence_nudges = 0
 
         step_counter = 0
         iterations_used = 0
@@ -722,13 +814,15 @@ class SmartCareReActAgent:
                         pending_correction_hint = f"Koreksi nama tool dari '{fc_name}' ke tool MCP resmi."
                         trace.add_step(TraceStep(
                             session_id=session_id,
-                            user_query=user_query,
+                            user_query=sanitize_error_text(user_query, self.config.gemini_api_key),
                             step_index=step_counter,
                             action_type="TOOL_ERROR",
                             tool_name=fc_name or "<empty>",
-                            tool_args=fc_args_raw if isinstance(fc_args_raw, dict) else None,
+                            tool_args=_sanitize_trace_args(fc_args_raw, self.config.gemini_api_key)
+                            if isinstance(fc_args_raw, dict)
+                            else None,
                             observation_status="UNKNOWN_TOOL",
-                            observation_summary=obs_payload["message"],
+                            observation_summary=sanitize_error_text(obs_payload["message"], self.config.gemini_api_key),
                             self_correction_note=corr_note or pending_correction_hint,
                         ))
                         function_response_parts.append(
@@ -749,13 +843,13 @@ class SmartCareReActAgent:
                         pending_correction_hint = f"Perbaiki argumen '{fc_name}' agar sesuai schema."
                         trace.add_step(TraceStep(
                             session_id=session_id,
-                            user_query=user_query,
+                            user_query=sanitize_error_text(user_query, self.config.gemini_api_key),
                             step_index=step_counter,
                             action_type="TOOL_ERROR",
                             tool_name=fc_name,
-                            tool_args=args_dict,
+                            tool_args=_sanitize_trace_args(args_dict, self.config.gemini_api_key),
                             observation_status="VALIDATION_ERROR",
-                            observation_summary=str(args_err),
+                            observation_summary=sanitize_error_text(str(args_err), self.config.gemini_api_key),
                             self_correction_note=corr_note or pending_correction_hint,
                         ))
                         function_response_parts.append(
@@ -775,11 +869,11 @@ class SmartCareReActAgent:
                         }
                         trace.add_step(TraceStep(
                             session_id=session_id,
-                            user_query=user_query,
+                            user_query=sanitize_error_text(user_query, self.config.gemini_api_key),
                             step_index=step_counter,
                             action_type="TOOL_ERROR",
                             tool_name=fc_name,
-                            tool_args=args_dict,
+                            tool_args=_sanitize_trace_args(args_dict, self.config.gemini_api_key),
                             observation_status="BUSINESS_ERROR",
                             observation_summary="Pembuatan order diblokir karena intent pengguna bersifat read-only.",
                             self_correction_note="Berikan hasil pemeriksaan tanpa membuat pesanan baru.",
@@ -802,13 +896,13 @@ class SmartCareReActAgent:
                         }
                         trace.add_step(TraceStep(
                             session_id=session_id,
-                            user_query=user_query,
+                            user_query=sanitize_error_text(user_query, self.config.gemini_api_key),
                             step_index=step_counter,
                             action_type="SELF_CORRECTION",
                             tool_name=fc_name,
-                            tool_args=args_dict,
+                            tool_args=_sanitize_trace_args(args_dict, self.config.gemini_api_key),
                             observation_status="DUPLICATE_ACTION_BLOCKED",
-                            observation_summary=obs_payload["message"],
+                            observation_summary=sanitize_error_text(obs_payload["message"], self.config.gemini_api_key),
                             self_correction_note="Mencegah pengulangan loop tool gagal yang identik.",
                         ))
                         function_response_parts.append(
@@ -838,7 +932,12 @@ class SmartCareReActAgent:
                             simulation_labels_used.append(g_res.simulation_label)
 
                     if fc_name in KNOWLEDGE_BASE_TOOLS:
+                        rag_calls_count += 1
                         last_rag_grounding = g_res
+                        if g_res.status != STATUS_GROUNDED:
+                            failed_rag_statuses.append(g_res.status)
+                    elif fc_name in OPERATIONAL_DB_TOOLS or fc_name in ALGORITHM_TOOLS:
+                        ops_calls_count += 1
 
                     # Tentukan status observasi & apakah memicu self-correction pada langkah berikutnya
                     if call_res.get("transport_error"):
@@ -923,9 +1022,19 @@ class SmartCareReActAgent:
             # ------------------------------------------------------------------
             # CABANG B: GEMINI MENGHASILKAN JAWABAN AKHIR (EVALUATION & CITATION GUARD)
             # ------------------------------------------------------------------
+            missing_kb = needs_kb and rag_calls_count == 0
+            missing_ops = needs_ops and ops_calls_count == 0
+            can_nudge_missing = (
+                (missing_kb or missing_ops)
+                and iteration < self.config.max_iterations
+                and missing_evidence_nudges == 0
+            )
+
             # 1. Cek jika sesi melibatkan RAG namun tidak ada bukti GROUNDED yang valid
+            #    (pada kueri campuran, beri kesempatan nudge dulu bila bukti wajib lain belum dicoba)
             if (
-                last_rag_grounding is not None
+                not can_nudge_missing
+                and last_rag_grounding is not None
                 and last_rag_grounding.status != STATUS_GROUNDED
                 and verifier.store.count() == 0
                 and SOURCE_OPERATIONAL_DB not in source_types_used
@@ -1021,9 +1130,105 @@ class SmartCareReActAgent:
                         termination_reason=STATUS_INVALID_CITATION,
                     )
                 final_citations = cit_check.verified_citations
-            elif verifier.store.count() > 0 and last_rag_grounding and last_rag_grounding.status == STATUS_GROUNDED:
+            elif verifier.store.count() > 0:
                 # Sertakan sitasi terverifikasi resmi dari evidence yang dipakai pada sesi ini
                 final_citations = [ev.to_citation_dict() for ev in verifier.store.list_evidence()]
+
+            # 2b. Cegah zero-tool direct answer untuk kueri yang wajib memakai KB M3 atau MCP operasional/M1-M2
+            if missing_kb or missing_ops:
+                missing_parts: List[str] = []
+                if missing_kb:
+                    missing_parts.append("Knowledge Base (`search_policy_knowledge_base`)")
+                if missing_ops:
+                    missing_parts.append(
+                        "tool MCP operasional/algoritma (`check_inventory_stock`, `get_shipment_status`, "
+                        "`optimize_delivery_route`, atau `allocate_coldchain_fleet`)"
+                    )
+                missing_desc = " dan ".join(missing_parts)
+                obs_code = (
+                    "MISSING_RAG_EVIDENCE"
+                    if (missing_kb and not missing_ops)
+                    else ("MISSING_OPERATIONAL_EVIDENCE" if (missing_ops and not missing_kb) else "MISSING_REQUIRED_EVIDENCE")
+                )
+
+                if iteration < self.config.max_iterations and missing_evidence_nudges == 0:
+                    missing_evidence_nudges += 1
+                    step_counter += 1
+                    trace.add_step(TraceStep(
+                        session_id=session_id,
+                        user_query=user_query,
+                        step_index=step_counter,
+                        action_type="GROUNDING_CHECK",
+                        observation_status=obs_code,
+                        observation_summary=(
+                            f"Jawaban langsung tanpa tool diblokir; pertanyaan membutuhkan {missing_desc}."
+                        ),
+                        self_correction_note="Meminta agen memanggil tool MCP/RAG yang relevan sebelum menjawab.",
+                        grounding_status=STATUS_INSUFFICIENT_EVIDENCE,
+                    ))
+                    contents.append(
+                        types.Content(
+                            role="user",
+                            parts=[
+                                types.Part.from_text(
+                                    text=(
+                                        f"PERINGATAN GROUNDING: Pertanyaan ini membutuhkan bukti terverifikasi dari {missing_desc}. "
+                                        "Anda belum memanggil tool tersebut. Panggil tool MCP yang sesuai sekarang untuk memperoleh "
+                                        "data/sitasi valid, atau lakukan abstention jika data tidak tersedia."
+                                    )
+                                )
+                            ],
+                        )
+                    )
+                    continue
+
+                step_counter += 1
+                all_local_or_mcp_failed = (
+                    _are_all_tool_attempts_failed(trace.steps)
+                    and verifier.store.count() == 0
+                    and not simulation_labels_used
+                )
+                abstain_term = "TOOL_FAILURE_ABSTENTION" if all_local_or_mcp_failed else obs_code
+                rej_msg = (
+                    "Seluruh pemanggilan alat MCP gagal atau ditolak sehingga tidak ada bukti terverifikasi."
+                    if all_local_or_mcp_failed
+                    else f"Jawaban ditolak karena agen tidak memanggil {missing_desc} untuk memperoleh bukti terverifikasi."
+                )
+                safe_abstain = (
+                    "Maaf, permintaan tidak dapat diselesaikan karena seluruh pemanggilan alat MCP "
+                    "mengalami kegagalan atau tidak mengembalikan data yang valid."
+                    if all_local_or_mcp_failed
+                    else (
+                        f"Maaf, saya tidak dapat memberikan jawaban pasti karena permintaan ini memerlukan "
+                        f"verifikasi melalui {missing_desc}, namun bukti terverifikasi tidak diperoleh."
+                    )
+                )
+                trace.termination_reason = abstain_term
+                trace.final_status = "ABSTAINED"
+                trace.add_step(TraceStep(
+                    session_id=session_id,
+                    user_query=user_query,
+                    step_index=step_counter,
+                    action_type="ABSTENTION",
+                    observation_status=abstain_term,
+                    observation_summary=rej_msg,
+                    grounding_status=STATUS_INSUFFICIENT_EVIDENCE,
+                    citation_ids=[],
+                    termination_reason=abstain_term,
+                    final_status="ABSTAINED",
+                ))
+                return AgentResponse(
+                    session_id=session_id,
+                    status="ABSTAINED",
+                    answer=safe_abstain,
+                    verified_citations=[],
+                    grounding_status=STATUS_INSUFFICIENT_EVIDENCE,
+                    source_types=source_types_used,
+                    simulation_labels=simulation_labels_used,
+                    iterations_used=iterations_used,
+                    trace=trace,
+                    termination_reason=abstain_term,
+                )
 
             # 3. Pastikan label DATA SIMULASI selalu muncul jika jawaban menggunakan DB operasional / M1-M2
             cleaned_answer = sanitize_error_text(
@@ -1031,14 +1236,14 @@ class SmartCareReActAgent:
                 self.config.gemini_api_key,
             )
             if (
-                last_rag_grounding is not None
-                and last_rag_grounding.status != STATUS_GROUNDED
+                failed_rag_statuses
                 and verifier.store.count() == 0
                 and simulation_labels_used
             ):
+                rag_status_display = failed_rag_statuses[-1]
                 rag_note = (
                     "[Catatan Keterbatasan Knowledge Base: Bukti regulasi tidak cukup ditemukan "
-                    f"({last_rag_grounding.status}), sehingga bagian pertanyaan berbasis dokumen tidak dapat disimpulkan.]"
+                    f"({rag_status_display}), sehingga bagian pertanyaan berbasis dokumen tidak dapat disimpulkan.]"
                 )
                 if "tidak cukup" not in cleaned_answer.lower() and "tidak ditemukan" not in cleaned_answer.lower():
                     cleaned_answer = f"{cleaned_answer}\n\n{rag_note}"
@@ -1047,33 +1252,37 @@ class SmartCareReActAgent:
                 label_block = "\n".join(f"[{lbl}]" for lbl in simulation_labels_used)
                 cleaned_answer = f"{cleaned_answer}\n\n{label_block}"
 
-            # Tentukan status grounding akhir
+            # Tentukan status grounding akhir (jawaban tanpa tool tidak pernah berstatus STATUS_GROUNDED)
             if final_citations and verifier.store.count() > 0:
                 overall_grounding = STATUS_GROUNDED
             elif simulation_labels_used:
                 overall_grounding = STATUS_SIMULATION_DATA
             elif last_tool_grounding is not None:
                 overall_grounding = last_tool_grounding.status
+            elif not cleaned_answer:
+                overall_grounding = STATUS_INVALID_EVIDENCE
             else:
-                overall_grounding = STATUS_GROUNDED if cleaned_answer else STATUS_INVALID_EVIDENCE
+                overall_grounding = STATUS_UNVERIFIED
 
-            # Jika semua panggilan tool gagal (mis. MCP transport down seluruhnya) dan tak ada evidence, hindari klaim sukses palsu
+            # Jika semua panggilan tool gagal (mis. MCP transport down seluruhnya atau seluruhnya gagal lokal) dan tak ada evidence, hindari klaim sukses palsu
             all_calls_failed = (
-                len(trace.steps) > 0
-                and all(
-                    s.observation_status in ("TRANSPORT_ERROR", "VALIDATION_ERROR", "BUSINESS_ERROR", "UNKNOWN_TOOL")
-                    for s in trace.steps
-                )
+                _are_all_tool_attempts_failed(trace.steps)
                 and verifier.store.count() == 0
                 and not simulation_labels_used
             )
             if all_calls_failed:
+                overall_grounding = STATUS_INSUFFICIENT_EVIDENCE
                 cleaned_answer = (
                     "Maaf, permintaan tidak dapat diselesaikan karena seluruh pemanggilan alat MCP "
                     "mengalami kegagalan atau tidak mengembalikan data yang valid."
                 )
             final_status = "ABSTAINED" if all_calls_failed else "SUCCESS"
-            term_reason = "TOOL_FAILURE_ABSTENTION" if all_calls_failed else "FINAL_ANSWER"
+            if all_calls_failed:
+                term_reason = "TOOL_FAILURE_ABSTENTION"
+            elif overall_grounding == STATUS_UNVERIFIED:
+                term_reason = "DIRECT_GENERAL_ANSWER"
+            else:
+                term_reason = "FINAL_ANSWER"
 
             step_counter += 1
             trace.termination_reason = term_reason
