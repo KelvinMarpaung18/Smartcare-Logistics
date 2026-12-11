@@ -19,7 +19,7 @@ import io
 import logging
 import os
 from pathlib import Path
-from typing import Annotated, Any, Dict, List, Literal, Optional
+from typing import TYPE_CHECKING, Annotated, Any, Dict, List, Literal, Optional
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from pydantic import BaseModel, ConfigDict, Field
@@ -33,7 +33,6 @@ from smartcare_logistics.database import (
     SIMULATION_DATA_NOTICE,
     ValidationError as DBValidationError,
 )
-from smartcare_logistics.knowledge_base.retriever import KnowledgeBaseRetriever
 from smartcare_logistics.search import (
     GRAPH,
     LOCATIONS,
@@ -46,6 +45,9 @@ from smartcare_logistics.solver import (
     backtracking_search,
     create_medical_fleet_csp,
 )
+
+if TYPE_CHECKING:
+    from smartcare_logistics.knowledge_base.retriever import KnowledgeBaseRetriever
 
 # Perkiraan berat per unit (kg) berdasarkan kategori/satuan untuk validasi kapasitas muatan
 UNIT_WEIGHT_KG_BY_CATEGORY: Dict[str, float] = {
@@ -108,7 +110,7 @@ def _estimate_item_unit_weight(inv_item: Dict[str, Any], override_kg: Optional[f
 
 def create_mcp_server(
     db_path: Optional[Path] = None,
-    retriever: Optional[KnowledgeBaseRetriever] = None,
+    retriever: Optional["KnowledgeBaseRetriever"] = None,
     *,
     auto_seed: bool = True,
 ) -> FastMCP:
@@ -122,13 +124,15 @@ def create_mcp_server(
     else:
         db.init_schema()
 
-    retriever_holder: Dict[str, Optional[KnowledgeBaseRetriever]] = {"instance": retriever}
+    retriever_holder: Dict[str, Optional["KnowledgeBaseRetriever"]] = {"instance": retriever}
 
-    def _get_retriever() -> KnowledgeBaseRetriever:
+    def _get_retriever() -> "KnowledgeBaseRetriever":
         if retriever_holder["instance"] is None:
             # Pastikan cache HF lokal dipakai bila tersedia dan stdout tidak tercemar log HF saat mode stdio
             os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
             with redirect_stdout(io.StringIO()):
+                from smartcare_logistics.knowledge_base.retriever import KnowledgeBaseRetriever
+
                 retriever_holder["instance"] = KnowledgeBaseRetriever()
         return retriever_holder["instance"]
 

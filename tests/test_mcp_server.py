@@ -11,8 +11,11 @@ E. Error handling (parameter hilang, tipe salah, ID tidak ditemukan, stok kurang
    pelanggaran cold-chain, kelebihan kapasitas muatan, query OOD/NO_EVIDENCE, dan masking error)
 """
 
+import json
 import os
 from pathlib import Path
+import subprocess
+import sys
 import pytest
 from fastmcp import Client
 from fastmcp.client.transports import PythonStdioTransport
@@ -725,3 +728,235 @@ async def test_mcp_real_stdio_subprocess_transport():
         assert not res_stock.is_error
         assert res_stock.data["ok"] is True
         assert res_stock.data["items"][0]["item_id"] == "INV_BLD_O_01"
+
+
+# ----------------------------------------------------------------------
+# D. PENGUJIAN LAZY IMPORT KNOWLEDGE BASE & KONTRAK STARTUP MCP
+# ----------------------------------------------------------------------
+
+
+def test_mcp_server_lazy_import_skips_ml_dependencies_in_subprocess(tmp_path):
+    """
+    Memastikan import `mcp_server.py` serta handshake/discovery 6 MCP tools
+    tidak memuat torch, transformers, sentence_transformers, chromadb, maupun
+    modul retriever sebelum `search_policy_knowledge_base` benar-benar dipanggil.
+    """
+    repo_root = Path(__file__).resolve().parent.parent
+    probe_code = f"""
+import asyncio, json, sys
+from fastmcp import Client
+import smartcare_logistics.mcp_server as ms
+
+heavy_modules = (
+    "torch",
+    "transformers",
+    "sentence_transformers",
+    "chromadb",
+    "smartcare_logistics.knowledge_base.retriever",
+)
+loaded_after_import = [m for m in heavy_modules if m in sys.modules]
+
+async def check_discovery():
+    srv = ms.create_mcp_server(db_path={repr(str(tmp_path / 'lazy_sub.db'))}, auto_seed=True)
+    async with Client(srv) as client:
+        tools = await client.list_tools()
+        return sorted(t.name for t in tools)
+
+tool_names = asyncio.run(check_discovery())
+loaded_after_discovery = [m for m in heavy_modules if m in sys.modules]
+print(json.dumps({{
+    "loaded_after_import": loaded_after_import,
+    "loaded_after_discovery": loaded_after_discovery,
+    "tool_names": tool_names,
+}}))
+"""
+    env = {**os.environ, "PYTHONPATH": str(repo_root / "src")}
+    proc = subprocess.run(
+        [sys.executable, "-c", probe_code],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=str(repo_root),
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    payload = json.loads(proc.stdout.strip().splitlines()[-1])
+    assert payload["loaded_after_import"] == []
+    assert payload["loaded_after_discovery"] == []
+    assert set(payload["tool_names"]) == EXPECTED_TOOLS
+
+
+@pytest.mark.anyio
+async def test_mcp_lazy_retriever_single_initialization_and_kb_search(tmp_path, monkeypatch):
+    """
+    Memastikan `search_policy_knowledge_base` dengan `retriever=None` memuat
+    `KnowledgeBaseRetriever` secara lazy pada panggilan pertama dan tidak
+    menginisialisasi ulang pada panggilan berikutnya.
+    """
+    import smartcare_logistics.knowledge_base.retriever as retriever_mod
+
+    init_calls = {"count": 0}
+    stub = _StubKnowledgeRetriever()
+
+    class _SpyLazyRetriever:
+        def __init__(self) -> None:
+            init_calls["count"] += 1
+
+        def search(self, query: str, mode: str = "hybrid", top_k: int = 5, where_filter=None):
+            return stub.search(query=query, mode=mode, top_k=top_k, where_filter=where_filter)
+
+    monkeypatch.setattr(retriever_mod, "KnowledgeBaseRetriever", _SpyLazyRetriever)
+
+    server = create_mcp_server(db_path=tmp_path / "lazy_once.db", retriever=None, auto_seed=True)
+    assert init_calls["count"] == 0
+
+    async with Client(server) as client:
+        tools = await client.list_tools()
+        assert {t.name for t in tools} == EXPECTED_TOOLS
+        assert init_calls["count"] == 0
+
+        res_1 = await client.call_tool(
+            "search_policy_knowledge_base",
+            {"query": "Berapa suhu penyimpanan vaksin sensitif beku?"},
+        )
+        assert not res_1.is_error
+        assert res_1.data["ok"] is True
+        assert res_1.data["status"] == "OK"
+        assert len(res_1.data["citations"]) >= 1
+        assert init_calls["count"] == 1
+
+        res_2 = await client.call_tool(
+            "search_policy_knowledge_base",
+            {"query": "Bagaimana penyimpanan vaksin sensitif beku?"},
+        )
+        assert not res_2.is_error
+        assert res_2.data["ok"] is True
+        assert init_calls["count"] == 1
+
+
+@pytest.mark.anyio
+async def test_mcp_lazy_real_kb_search_without_preinjected_retriever(tmp_path):
+    """
+    Memastikan lazy import `KnowledgeBaseRetriever` nyata berfungsi penuh saat
+    `create_mcp_server(retriever=None)` menerima pemanggilan `search_policy_knowledge_base`.
+    """
+    if not (CHROMA_DB_DIR.exists() and (LEXICAL_INDEX_DIR / "bm25_index.pkl").exists()):
+        pytest.skip("Indeks ChromaDB/BM25 lokal belum dibangun.")
+
+    server = create_mcp_server(db_path=tmp_path / "lazy_real_kb.db", retriever=None, auto_seed=True)
+    async with Client(server) as client:
+        res = await client.call_tool(
+            "search_policy_knowledge_base",
+            {
+                "query": "Berapa standar suhu penyimpanan cold chain vaksin sensitif beku di Puskesmas?",
+                "mode": "hybrid",
+                "top_k": 3,
+            },
+        )
+        assert not res.is_error
+        assert res.data["ok"] is True
+        assert res.data["status"] == "OK"
+        assert res.data["total_results"] == 3
+        assert len(res.data["citations"]) == 3
+
+
+@pytest.mark.anyio
+async def test_mcp_non_kb_tools_work_before_retriever_and_init_failure_recovers_cleanly(tmp_path, monkeypatch):
+    """
+    Memastikan:
+    1. Seluruh 5 MCP tool non-KB bekerja penuh sebelum retriever diinisialisasi (init_calls == 0).
+    2. Kegagalan saat inisialisasi `KnowledgeBaseRetriever` ditangani aman oleh `ToolError`
+       tanpa membocorkan traceback dan TIDAK meninggalkan singleton rusak.
+    3. Pemanggilan `search_policy_knowledge_base` berikutnya tetap dapat memulihkan
+       inisialisasi dan selanjutnya memakai cache singleton tersebut.
+    """
+    import smartcare_logistics.knowledge_base.retriever as retriever_mod
+
+    attempts = {"count": 0}
+    stub = _StubKnowledgeRetriever()
+
+    class _FlakyThenHealthyRetriever:
+        def __init__(self) -> None:
+            attempts["count"] += 1
+            if attempts["count"] == 1:
+                raise RuntimeError(r"Transient KB load error C:\internal\kb_broken.idx")
+
+        def search(self, query: str, mode: str = "hybrid", top_k: int = 5, where_filter=None):
+            return stub.search(query=query, mode=mode, top_k=top_k, where_filter=where_filter)
+
+    monkeypatch.setattr(retriever_mod, "KnowledgeBaseRetriever", _FlakyThenHealthyRetriever)
+
+    server = create_mcp_server(db_path=tmp_path / "flaky_lazy.db", retriever=None, auto_seed=True)
+    async with Client(server) as client:
+        # 1. Kelima tool non-KB dipanggil sebelum retriever diinisialisasi
+        r_stock = await client.call_tool(
+            "check_inventory_stock",
+            {"facility": "FAC_S0_BALIGE", "item_query": "VAC-DPT-HB"},
+        )
+        assert r_stock.data["ok"] is True
+
+        r_shp = await client.call_tool(
+            "get_shipment_status",
+            {"shipment_id": "SHP-SIM-0002"},
+        )
+        assert r_shp.data["ok"] is True
+
+        r_route = await client.call_tool(
+            "optimize_delivery_route",
+            {"origin_node": "S0", "destination_node": "S6", "algorithm": "astar"},
+        )
+        assert r_route.data["ok"] is True
+
+        r_fleet = await client.call_tool(
+            "allocate_coldchain_fleet",
+            {
+                "destination_facilities": ["RSUD_Porsea"],
+                "cold_chain_required_facilities": ["RSUD_Porsea"],
+            },
+        )
+        assert r_fleet.data["ok"] is True
+
+        r_order = await client.call_tool(
+            "create_distribution_order",
+            {
+                "origin_facility": "FAC_S0_BALIGE",
+                "destination_facility": "FAC_S1_PORSEA",
+                "vehicle_id": "VEH_A1",
+                "shipment_id": "SHP-LAZY-001",
+                "items": [{"item_id": "INV_MED_EPI_01", "quantity": 2}],
+            },
+        )
+        assert r_order.data["ok"] is True
+        assert attempts["count"] == 0
+
+        # 2. Kegagalan init pertama -> ToolError aman (tanpa leak) dan tidak cache singleton rusak
+        r_kb_fail = await client.call_tool(
+            "search_policy_knowledge_base",
+            {"query": "Berapa suhu penyimpanan vaksin sensitif beku?"},
+            raise_on_error=False,
+        )
+        assert r_kb_fail.is_error is True
+        err_text = "".join(getattr(c, "text", "") for c in r_kb_fail.content)
+        assert "Transient KB load error" not in err_text
+        assert "kb_broken.idx" not in err_text
+        assert "Terjadi kesalahan internal saat mencari Knowledge Base." in err_text
+        assert attempts["count"] == 1
+
+        # 3. Pemanggilan berikutnya mengulang inisialisasi secara bersih dan berhasil
+        r_kb_ok_1 = await client.call_tool(
+            "search_policy_knowledge_base",
+            {"query": "Berapa suhu penyimpanan vaksin sensitif beku?"},
+        )
+        assert not r_kb_ok_1.is_error
+        assert r_kb_ok_1.data["ok"] is True
+        assert len(r_kb_ok_1.data["citations"]) >= 1
+        assert attempts["count"] == 2
+
+        # 4. Pemanggilan selanjutnya memakai instance singleton yang sudah pulih
+        r_kb_ok_2 = await client.call_tool(
+            "search_policy_knowledge_base",
+            {"query": "Suhu vaksin sensitif beku"},
+        )
+        assert not r_kb_ok_2.is_error
+        assert r_kb_ok_2.data["ok"] is True
+        assert attempts["count"] == 2
