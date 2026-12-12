@@ -283,6 +283,59 @@ Evaluasi kuantitatif dilakukan terhadap 6 kueri bisnis representatif:
 
 **Ketahanan terhadap Kueri Out-of-Domain (OOD)**:
 Ambang batas kemiripan kosinus dikalibrasi pada `OOD_SIMILARITY_THRESHOLD = 0.80`. Pada kueri Q06 (makanan khas daerah Balige), sistem mendeteksi kemiripan tertinggi hanya `0.7936` (< 0.80), sehingga sistem secara deterministik menolak kueri tersebut (100% True Rejection) dan menghasilkan pesan peringatan tanpa memicu halusinasi dokumen medis.
+
+---
+
+## 🤖 MILESTONE 4 (T04): ENTERPRISE AI AGENT PIPELINE (LLM + RAG + FASTMCP)
+
+### 🎯 Tujuan Milestone 4
+Milestone 4 menghubungkan komponen AI terpisah dari M1 (`search.py`), M2 (`solver.py`), dan M3 (`knowledge_base/`) ke dalam satu **Enterprise AI Agent Pipeline** yang terintegrasi. Agen menggunakan **Gemini 2.5 Flash** melalui SDK resmi `google-genai`, menalar secara otonom melalui **ReAct Agent Loop**, mengakses fungsi bisnis dan basis data melalui **FastMCP**, serta memverifikasi fakta dan sitasi dokumen menggunakan **Grounded Generation**.
+
+### 🏗️ Arsitektur Agen & Alur ReAct Loop
+Sistem menerapkan pemisahan tanggung jawab ke dalam empat lapisan (lihat diagram lengkap pada [`docs/t04/figures/figure_2_1_architecture.png`](docs/t04/figures/figure_2_1_architecture.png)):
+1. **CLI Entrypoint & Konfigurasi Aman (`cli.py`, `agent_config.py`)**: Entrypoint `smartcare-agent` membaca `GEMINI_API_KEY` dari environment variable, mempertahankan `DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"` dan `DEFAULT_MAX_ITERATIONS = 8`, serta menyamarkan informasi rahasia di log/trace.
+2. **ReAct Agent Loop (`agent_core.py`)**: `SmartCareReActAgent.run()` menonaktifkan *automatic function calling* dan *private thoughts* (`AutomaticFunctionCallingConfig(disable=True)`, `ThinkingConfig(include_thoughts=False)`), lalu menjalankan siklus manual *Thought → Action → Observation*. Agen menerapkan Read-Only Guard (`ORDER_NOT_AUTHORIZED`), Duplicate Failed Action Guard (`DUPLICATE_ACTION_BLOCKED`), Zero-Tool Guard, Citation Gate, *self-correction*, dan mencatat jejak operasional pada `AgentTrace`.
+3. **Interoperabilitas MCP (`mcp_client.py`, `mcp_server.py`)**: `MCPToolBridge` menemukan skema tool dan menormalkan `$defs`/`$ref` menjadi `FunctionDeclaration` Gemini, lalu berkomunikasi dengan `FastMCP Server` (*"SmartCare Logistics Enterprise MCP Server"*, `strict_input_validation=True`, `mask_error_details=True`) melalui transport `in-memory` atau `PythonStdioTransport` (dengan penghapusan API key dari environment subproses).
+4. **Database Operasional SQLite (`database.py`) & Aset Visual**: Mengelola 6 tabel (`facilities`, `vehicles`, `medical_inventory`, `shipments`, `shipment_items`, `cold_chain_logs`) dengan 9 foreign key (`PRAGMA foreign_keys = ON`) dan transaksi ACID (lihat ERD di [`docs/erd_smartcare_logistics.png`](docs/erd_smartcare_logistics.png)).
+
+### 🛠️ Enam MCP Tools (`mcp_server.py`)
+1. `check_inventory_stock`: Memeriksa stok obat, vaksin, kantong darah, dan syarat suhu per fasilitas pada SQLite simulasi.
+2. `get_shipment_status`: Mengambil status pengiriman, rute terencana, item muatan, dan log sensor suhu beserta status ekskursi.
+3. `create_distribution_order`: Membuat pesanan distribusi baru secara transaksional di SQLite (validasi `OrderItemInput` ketat, stok, kompatibilitas rantai dingin, estimasi bobot, dan rute M1 `A*`).
+4. `optimize_delivery_route`: Menghitung rute terpendek graf wilayah Toba `S0`–`S7` menggunakan `UCS` / `A*` Milestone 1.
+5. `allocate_coldchain_fleet`: Mengalokasikan armada menggunakan CSP Solver Milestone 2 (`AC-3` + `MRV`/`LCV`/`FC`) yang divalidasi terhadap ketersediaan armada dan normalisasi fasilitas di SQLite.
+6. `search_policy_knowledge_base`: Mencari bukti kebijakan dan regulasi pada Knowledge Base Milestone 3 (lazy-loaded via `_get_retriever()`, Hybrid RRF `0.6 Dense + 0.4 BM25`, serta Hard OOD Gate).
+
+### 🛡️ Grounded Generation & Mitigasi Halusinasi (`grounding.py`)
+`GroundingVerifier` dan `VerifiedEvidenceStore` menjaga integritas jawaban melalui:
+* **Verifikasi 3 Tahap RAG**: Staging (`parse_candidate`) → pemeriksaan kecukupan substansi (`check_evidence_sufficiency`, menolak kasus *near-OOD* seperti gaji apoteker dengan `INSUFFICIENT_EVIDENCE` sebelum disimpan ke store) → commit selektif per `session_id`.
+* **Citation Gate**: `validate_citations()` memastikan setiap klaim `[CIT:...]` atau rujukan `DOCxx, Hal. yy` cocok dengan bukti terverifikasi pada sesi aktif.
+* **Pemisahan Sumber & Label Simulasi**: Output dari SQLite dan algoritma M1/M2 secara otomatis dilabeli `DATA SIMULASI`, sedangkan bukti kebijakan harus berasal dari `KNOWLEDGE_BASE`.
+
+### ▶️ Menjalankan Aplikasi & Pengujian T04
+Pada lingkungan uji proyek saat ini, dependensi ML dan T04 terpasang pada `D:\.smartcare_env\venv` (dengan cache offline `D:\.smartcare_env\hf_cache`), karena `.venv` lokal di workspace belum memuat dependensi lengkap M3.
+
+```powershell
+# 1. Konfigurasi environment (PowerShell)
+$env:GEMINI_API_KEY = "<API_KEY_GEMINI_ANDA>"
+$env:HF_HOME = "D:\.smartcare_env\hf_cache"
+$env:HF_HUB_OFFLINE = "1"
+$env:PYTHONPATH = "src"
+
+# 2. Menjalankan MCP Server (mode stdio)
+D:\.smartcare_env\venv\Scripts\python.exe -m smartcare_logistics.mcp_server
+
+# 3. Menjalankan CLI ReAct Agent (interaktif atau --query)
+D:\.smartcare_env\venv\Scripts\python.exe -m smartcare_logistics.cli --show-trace --query "Berapa standar suhu penyimpanan vaksin sensitif beku?"
+
+# 4. Menjalankan seluruh regression test suite M1–T04 (9 berkas, 136 kasus uji)
+D:\.smartcare_env\venv\Scripts\pytest.exe -c pyproject.toml tests/test_database.py tests/test_search.py tests/test_solver.py tests/test_knowledge_base.py tests/test_mcp_server.py tests/test_mcp_client.py tests/test_grounding.py tests/test_agent.py tests/test_cli.py -v
+```
+
+### ⚠️ Batasan Implementasi T04
+* **Status Data Simulasi**: Keenam tabel SQLite bertanda `is_simulation = 1`. Kolom *provenance* pada `facilities` memisahkan 10 fasilitas rujukan M1/M2 (`M1_M2_REAL_REFERENCE`) dari 3 hub model (`M1_M2_MODEL_HUB`), tetapi seluruh data stok, armada, pengiriman, dan log suhu tetap **DATA SIMULASI** dan belum terhubung ke SIMRS, ERP, atau API Dinas Kesehatan eksternal.
+* **Kendala Live Gemini 2.5 Flash API**: Konfigurasi tetap menggunakan `gemini-2.5-flash`. Pemeriksaan daftar/detail model melalui SDK `google-genai` berhasil, namun pemanggilan `generateContent` mengembalikan error `404 NOT_FOUND` dari server Google (penghentian untuk pengguna baru per 1 Desember 2026). Oleh karena itu, enam skenario `AgentTrace` pada [`docs/t04/AGENT_TRACE_EVIDENCE.md`](docs/t04/AGENT_TRACE_EVIDENCE.md) dijalankan nyata terhadap FastMCP/SQLite/M1–M3 menggunakan `_ReplayGeminiAdapter` (**`OFFLINE_REPLAY_DETERMINISTIC`**), bukan pengujian *live* Gemini API.
+
 ---
 
 ## 📁 Struktur Repositori
@@ -320,16 +373,33 @@ SmartCare-Logistics/
 │   │       ├── run_pipeline.py     # Runner eksekusi penuh pipeline korpus
 │   │       ├── benchmark.py        # Framework evaluasi 6 business queries
 │   │       ├── run_benchmark.py    # Runner kalkulasi metrik benchmark retrieval
-│   └── main.py                 # M1, M2 & M3: Skrip eksekusi terpadu sistem
+│   ├── database.py         # T04: OperationalDatabase SQLite (6 tabel, FK, provenance)
+│   ├── mcp_server.py       # T04: FastMCP Server & 6 MCP Tools (lazy M3 loader)
+│   ├── mcp_client.py       # T04: MCPToolBridge & normalisasi schema Gemini
+│   ├── grounding.py        # T04: GroundingVerifier & VerifiedEvidenceStore
+│   ├── agent_config.py     # T04: AgentConfig aman (gemini-2.5-flash, masking)
+│   ├── agent_core.py       # T04: SmartCareReActAgent, AgentTrace & guardrails
+│   ├── cli.py              # T04: Entrypoint CLI smartcare-agent
+│   └── main.py             # M1, M2 & M3: Skrip eksekusi terpadu sistem
+├── docs/
+│   ├── erd_smartcare_logistics.png   # ERD database operasional SQLite
+│   └── t04/                # Dokumentasi teknis, bukti 17 MCP & 6 AgentTrace, diagram
 ├── tests/
 │   ├── test_search.py          # M1: Pengujian State-Space Search (UCS & A*)
 │   ├── test_solver.py          # M2: Pengujian CSP Solver & Validasi QA
-│   └── test_knowledge_base.py  # M3: Pengujian Knowledge Base, ChromaDB, BM25 & OOD
+│   ├── test_knowledge_base.py  # M3: Pengujian Knowledge Base, ChromaDB, BM25 & OOD
+│   ├── test_database.py        # T04: Pengujian SQLite, FK, ACID & provenance
+│   ├── test_mcp_server.py      # T04: Pengujian FastMCP Server & 6 MCP Tools
+│   ├── test_mcp_client.py      # T04: Pengujian AgentConfig & MCPToolBridge
+│   ├── test_grounding.py       # T04: Pengujian GroundingVerifier & near-OOD
+│   ├── test_agent.py           # T04: Pengujian ReAct Agent Loop & guardrails
+│   └── test_cli.py             # T04: Pengujian CLI smartcare-agent
+├── .env.example                # Templat konfigurasi GEMINI_API_KEY
 ├── .gitignore
 ├── .python-version
 ├── LICENSE                     # Lisensi MIT
-├── pyproject.toml              # Konfigurasi dependensi Astral uv
-├── README.md                   # Dokumentasi Lengkap Milestone 1, 2, & 3
+├── pyproject.toml              # Konfigurasi dependensi Astral uv & entrypoint CLI
+├── README.md                   # Dokumentasi Proyek (Milestone 1–4)
 └── uv.lock                     # Lockfile dependensi Astral uv
 ```
 

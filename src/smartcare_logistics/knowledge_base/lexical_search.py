@@ -72,14 +72,33 @@ class BM25SearchEngine:
         with open(self.chunks_file, "r", encoding="utf-8") as f:
             self.chunks = json.load(f)
 
-    def search(self, query: str, top_k: int = 5) -> List[Dict[str, Any]]:
+    def _matches_filter(self, metadata: Dict[str, Any], where_filter: Optional[Dict[str, Any]]) -> bool:
+        """Memeriksa kecocokan metadata chunk terhadap where_filter sederhana."""
+        if not where_filter:
+            return True
+        for key, expected in where_filter.items():
+            actual = metadata.get(key)
+            if isinstance(expected, dict) and "$in" in expected:
+                if actual not in expected["$in"]:
+                    return False
+            elif actual != expected:
+                return False
+        return True
+
+    def search(
+        self,
+        query: str,
+        top_k: int = 5,
+        where_filter: Optional[Dict[str, Any]] = None,
+    ) -> List[Dict[str, Any]]:
         """
         Melakukan pencarian leksikal BM25 terhadap query.
+        Hanya mengembalikan hasil dengan skor > 0.0 (mengabaikan skor nol/negatif).
 
         Returns:
             List of dict berisi chunk_id, text, metadata, dan bm25_score.
         """
-        if self.bm25 is None or not self.chunks:
+        if self.bm25 is None or not self.chunks or top_k <= 0:
             return []
 
         tokenized_query = self.tokenize(query)
@@ -87,19 +106,24 @@ class BM25SearchEngine:
             return []
 
         scores = self.bm25.get_scores(tokenized_query)
-        # Urutkan index berdasarkan skor tertinggi
-        scored_indices = sorted(enumerate(scores), key=lambda x: x[1], reverse=True)[:top_k]
+        # Urutkan index berdasarkan skor tertinggi dan saring skor <= 0.0 serta where_filter
+        scored_indices = sorted(enumerate(scores), key=lambda x: x[1], reverse=True)
 
         results: List[Dict[str, Any]] = []
         for idx, score in scored_indices:
-            if score < 0.0:
-                continue
+            if score <= 0.0:
+                break
             chunk = self.chunks[idx]
+            meta = chunk.get("metadata", {})
+            if not self._matches_filter(meta, where_filter):
+                continue
             results.append({
                 "chunk_id": chunk["chunk_id"],
                 "text": chunk["text"],
-                "metadata": chunk.get("metadata", {}),
+                "metadata": meta,
                 "bm25_score": float(score),
             })
+            if len(results) >= top_k:
+                break
 
         return results

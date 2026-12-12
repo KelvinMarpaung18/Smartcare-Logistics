@@ -1,47 +1,150 @@
 {
-  "Config_A_200_30": {
-    "name": "Config_A_200_30",
-    "chunk_size_words": 200,
-    "overlap_words": 30,
-    "total_chunks": 1025,
-    "chunking_time_seconds": 0.02,
-    "token_stats": {
-      "avg_tokens": 230.59,
-      "max_tokens": 575,
-      "min_tokens": 3,
-      "max_allowed": 512,
-      "truncated_chunks_count": 7,
-      "truncation_risk_percent": 0.68
+  "notes": "Laporan membandingkan baseline M3 sebelum perbaikan (commit e42971a), hasil implementasi terbaru tanpa batas token paksa (hierarkis + dot-leader cleaner), dan hasil mode produksi token-safe (<= 512 token termasuk prefix 'passage: ').",
+  "baseline_m3_pre_fix": {
+    "Config_A_200_30": {
+      "name": "Config_A_200_30",
+      "chunk_size_words": 200,
+      "overlap_words": 30,
+      "total_chunks": 1025,
+      "chunking_time_seconds": 0.02,
+      "token_stats": {
+        "avg_tokens": 230.59,
+        "max_tokens": 575,
+        "min_tokens": 3,
+        "max_allowed": 512,
+        "truncated_chunks_count": 7,
+        "truncation_risk_percent": 0.68
+      }
+    },
+    "Config_B_300_50": {
+      "name": "Config_B_300_50",
+      "chunk_size_words": 300,
+      "overlap_words": 50,
+      "total_chunks": 747,
+      "chunking_time_seconds": 0.03,
+      "token_stats": {
+        "avg_tokens": 305.53,
+        "max_tokens": 841,
+        "min_tokens": 3,
+        "max_allowed": 512,
+        "truncated_chunks_count": 18,
+        "truncation_risk_percent": 2.41
+      }
+    },
+    "Config_C_400_75": {
+      "name": "Config_C_400_75",
+      "chunk_size_words": 400,
+      "overlap_words": 75,
+      "total_chunks": 639,
+      "chunking_time_seconds": 0.02,
+      "token_stats": {
+        "avg_tokens": 347.89,
+        "max_tokens": 1041,
+        "min_tokens": 3,
+        "max_allowed": 512,
+        "truncated_chunks_count": 113,
+        "truncation_risk_percent": 17.68
+      }
     }
   },
-  "Config_B_300_50": {
-    "name": "Config_B_300_50",
-    "chunk_size_words": 300,
-    "overlap_words": 50,
-    "total_chunks": 747,
-    "chunking_time_seconds": 0.03,
-    "token_stats": {
-      "avg_tokens": 305.53,
-      "max_tokens": 841,
-      "min_tokens": 3,
-      "max_allowed": 512,
-      "truncated_chunks_count": 18,
-      "truncation_risk_percent": 2.41
+  "post_fix_hierarchical_natural": {
+    "Config_A_200_30": {
+      "name": "Config_A_200_30",
+      "chunk_size_words": 200,
+      "overlap_words": 30,
+      "enforce_token_limit": false,
+      "total_chunks": 1049,
+      "chunking_time_seconds": 0.09,
+      "token_stats": {
+        "avg_tokens": 219.11,
+        "max_tokens": 541,
+        "min_tokens": 5,
+        "max_allowed": 512,
+        "truncated_chunks_count": 2,
+        "truncation_risk_percent": 0.19
+      }
+    },
+    "Config_B_300_50": {
+      "name": "Config_B_300_50",
+      "chunk_size_words": 300,
+      "overlap_words": 50,
+      "enforce_token_limit": false,
+      "total_chunks": 750,
+      "chunking_time_seconds": 0.06,
+      "token_stats": {
+        "avg_tokens": 295.72,
+        "max_tokens": 891,
+        "min_tokens": 5,
+        "max_allowed": 512,
+        "truncated_chunks_count": 12,
+        "truncation_risk_percent": 1.6
+      }
+    },
+    "Config_C_400_75": {
+      "name": "Config_C_400_75",
+      "chunk_size_words": 400,
+      "overlap_words": 75,
+      "enforce_token_limit": false,
+      "total_chunks": 637,
+      "chunking_time_seconds": 0.04,
+      "token_stats": {
+        "avg_tokens": 341.26,
+        "max_tokens": 1043,
+        "min_tokens": 5,
+        "max_allowed": 512,
+        "truncated_chunks_count": 94,
+        "truncation_risk_percent": 14.76
+      }
     }
   },
-  "Config_C_400_75": {
-    "name": "Config_C_400_75",
-    "chunk_size_words": 400,
-    "overlap_words": 75,
-    "total_chunks": 639,
-    "chunking_time_seconds": 0.02,
-    "token_stats": {
-      "avg_tokens": 347.89,
-      "max_tokens": 1041,
-      "min_tokens": 3,
-      "max_allowed": 512,
-      "truncated_chunks_count": 113,
-      "truncation_risk_percent": 17.68
+  "post_fix_token_safe_512": {
+    "Config_A_200_30": {
+      "name": "Config_A_200_30",
+      "chunk_size_words": 200,
+      "overlap_words": 30,
+      "enforce_token_limit": true,
+      "total_chunks": 1051,
+      "chunking_time_seconds": 3.67,
+      "token_stats": {
+        "avg_tokens": 218.84,
+        "max_tokens": 503,
+        "min_tokens": 5,
+        "max_allowed": 512,
+        "truncated_chunks_count": 0,
+        "truncation_risk_percent": 0.0
+      }
+    },
+    "Config_B_300_50": {
+      "name": "Config_B_300_50",
+      "chunk_size_words": 300,
+      "overlap_words": 50,
+      "enforce_token_limit": true,
+      "total_chunks": 758,
+      "chunking_time_seconds": 3.26,
+      "token_stats": {
+        "avg_tokens": 293.08,
+        "max_tokens": 507,
+        "min_tokens": 5,
+        "max_allowed": 512,
+        "truncated_chunks_count": 0,
+        "truncation_risk_percent": 0.0
+      }
+    },
+    "Config_C_400_75": {
+      "name": "Config_C_400_75",
+      "chunk_size_words": 400,
+      "overlap_words": 75,
+      "enforce_token_limit": true,
+      "total_chunks": 694,
+      "chunking_time_seconds": 3.39,
+      "token_stats": {
+        "avg_tokens": 317.41,
+        "max_tokens": 512,
+        "min_tokens": 5,
+        "max_allowed": 512,
+        "truncated_chunks_count": 0,
+        "truncation_risk_percent": 0.0
+      }
     }
   }
 }

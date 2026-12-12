@@ -27,7 +27,10 @@ class TextCleaner:
 
         # Pola perlindungan satuan suhu dan rentang suhu
         # Menstandardisasi format derajat celcius (C, °C, s/d)
-        self.temp_cleanup_pattern = re.compile(r"(\b[-+]?\d+)\s*°?\s*[Cc]\s*(?:-|s/?d|sampai|to)\s*(\b[-+]?\d+)\s*°?\s*[Cc]\b")
+        self.temp_cleanup_pattern = re.compile(r"(\b[-+]?\d+)\s*°?\s*[Cc]\s*(?:-|–|s/?d|sampai|to)\s*(\b[-+]?\d+)\s*°?\s*[Cc]\b")
+
+        # Pola dot-leader daftar isi (misal "........" atau ". . . .") yang memboroskan token
+        self.dot_leader_pattern = re.compile(r"(?:\.\s*){4,}")
 
     def clean_text(self, text: str) -> str:
         """
@@ -47,20 +50,24 @@ class TextCleaner:
         # 3. Standardisasi simbol derajat celcius untuk rentang suhu rantai dingin (cold chain)
         # Menjamin representasi suhu 2°C - 8°C dan -20°C tidak terdistorsi
         cleaned = cleaned.replace("C", "°C").replace("℃", "°C")
+        cleaned = self.temp_cleanup_pattern.sub(r"\1°C - \2°C", cleaned)
 
-        # 4. Hapus nomor halaman yang berdiri sendiri di baris terpisah jika terdeteksi
+        # 4. Ringkas dot-leader daftar isi agar tidak memecah subword token secara berlebihan
+        cleaned = self.dot_leader_pattern.sub(" ... ", cleaned)
+
+        # 5. Hapus nomor halaman yang berdiri sendiri di baris terpisah jika terdeteksi
         cleaned = self.isolated_page_num_pattern.sub("", cleaned)
 
-        # 5. Gabungkan baris yang terputus di tengah kalimat
+        # 6. Gabungkan baris yang terputus di tengah kalimat
         cleaned = self.broken_line_pattern.sub(r"\1 \2", cleaned)
 
-        # 6. Normalisasi spasi horizontal (ubah tab dan spasi berulang menjadi spasi tunggal)
+        # 7. Normalisasi spasi horizontal (ubah tab dan spasi berulang menjadi spasi tunggal)
         cleaned = re.sub(r"[ \t]+", " ", cleaned)
 
-        # 7. Normalisasi baris kosong berturut-turut (maksimal 2 baris kosong untuk membedakan paragraf)
+        # 8. Normalisasi baris kosong berturut-turut (maksimal 2 baris kosong untuk membedakan paragraf)
         cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
 
-        # 8. Trim whitespace di awal dan akhir teks
+        # 9. Trim whitespace di awal dan akhir teks
         cleaned = cleaned.strip()
 
         return cleaned

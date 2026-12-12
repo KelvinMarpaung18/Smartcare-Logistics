@@ -1,0 +1,798 @@
+{
+  "discovery": [
+    {
+      "name": "check_inventory_stock",
+      "description": "Memeriksa ketersediaan stok obat, vaksin, kantong darah, atau BMHP pada database operasional (data simulasi). Mendukung filter fasilitas, kueri item/SKU, kategori, dan kebutuhan rantai dingin.",
+      "required": [],
+      "properties": [
+        "facility",
+        "item_query",
+        "category",
+        "cold_chain_only"
+      ]
+    },
+    {
+      "name": "get_shipment_status",
+      "description": "Mengambil detail status pengiriman berdasarkan shipment_id, mencakup fasilitas asal/tujuan, kendaraan yang ditugaskan, rute, jarak, prioritas, biaya, daftar item, dan log suhu cold-chain.",
+      "required": [
+        "shipment_id"
+      ],
+      "properties": [
+        "shipment_id"
+      ]
+    },
+    {
+      "name": "create_distribution_order",
+      "description": "Membuat pesanan distribusi medis baru secara transaksional di database SQLite. Memvalidasi fasilitas asal != tujuan, ketersediaan stok seluruh item di fasilitas asal, kesesuaian suhu cold-chain dan kapasitas muatan kendaraan (kg), serta memperbarui stok dan status armada.",
+      "required": [
+        "origin_facility",
+        "destination_facility",
+        "items"
+      ],
+      "properties": [
+        "origin_facility",
+        "destination_facility",
+        "items",
+        "vehicle_id",
+        "priority_level",
+        "notes",
+        "shipment_id"
+      ]
+    },
+    {
+      "name": "optimize_delivery_route",
+      "description": "Menghitung rute distribusi obat/darah terpendek di wilayah Toba menggunakan algoritma UCS dan/atau A* Search dari Milestone 1 pada graf berbobot resmi S0–S7.",
+      "required": [
+        "origin_node",
+        "destination_node"
+      ],
+      "properties": [
+        "origin_node",
+        "destination_node",
+        "algorithm"
+      ]
+    },
+    {
+      "name": "allocate_coldchain_fleet",
+      "description": "Mengalokasikan armada medis ke daftar fasilitas tujuan menggunakan Constraint Satisfaction Problem (CSP) Solver Milestone 2 (AC-3 + Backtracking MRV/LCV/Forward Checking) dengan mempertimbangkan ketersediaan armada SQLite, syarat cold-chain, deep-freeze, kapasitas muatan, dan aturan larangan unik.",
+      "required": [
+        "destination_facilities"
+      ],
+      "properties": [
+        "destination_facilities",
+        "cold_chain_required_facilities",
+        "deep_freeze_required_facilities",
+        "required_payload_kg",
+        "forbidden_assignments",
+        "only_available_vehicles",
+        "candidate_vehicles"
+      ]
+    },
+    {
+      "name": "search_policy_knowledge_base",
+      "description": "Mencari regulasi kefarmasian, pedoman cold-chain vaksin, dan standar WHO dari Knowledge Base Milestone 3 (Hybrid RRF: Dense E5 + BM25). Menerapkan penolakan deterministik untuk kueri OUT_OF_DOMAIN dan NO_EVIDENCE (results=[]).",
+      "required": [
+        "query"
+      ],
+      "properties": [
+        "query",
+        "mode",
+        "top_k",
+        "document_id"
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "case": "check_inventory_stock (SUKSES)",
+      "tool": "check_inventory_stock",
+      "arguments": {
+        "facility": "FAC_S0_BALIGE",
+        "item_query": "Vaksin",
+        "cold_chain_only": true
+      },
+      "output": {
+        "ok": true,
+        "status": "OK",
+        "is_simulation_data": true,
+        "simulation_notice": "DATA SIMULASI — Seluruh data fasilitas, stok, armada, dan transaksi awal merupakan data simulasi terstruktur untuk pengujian SmartCare Logistics (T04), bukan data operasional fasilitas kesehatan yang sebenarnya.",
+        "facility_filter": "FAC_S0_BALIGE",
+        "total_items": 3,
+        "items": [
+          {
+            "item_id": "INV_VAC_CAMPAK_01",
+            "sku": "VAC-MR-01",
+            "batch_number": "BATCH-SIM-2602",
+            "item_name": "Vaksin Campak-Rubella (MR) [Simulasi]",
+            "category": "VACCINE",
+            "facility_id": "FAC_S0_BALIGE",
+            "facility_code": "S0_Balige_Hub",
+            "facility_name": "Balige Medical Logistics Hub (S0)",
+            "quantity_available": 240,
+            "quantity_reserved": 0,
+            "unit": "vial",
+            "unit_price_idr": 72000.0,
+            "expiry_date": "2027-05-15",
+            "requires_cold_chain": true,
+            "required_min_temp_c": 2.0,
+            "required_max_temp_c": 8.0
+          },
+          {
+            "item_id": "INV_VAC_DPT_01",
+            "sku": "VAC-DPT-HB",
+            "batch_number": "BATCH-SIM-2601",
+            "item_name": "Vaksin DPT-HB-Hib (Pentabio) [Simulasi]",
+            "category": "VACCINE",
+            "facility_id": "FAC_S0_BALIGE",
+            "facility_code": "S0_Balige_Hub",
+            "facility_name": "Balige Medical Logistics Hub (S0)",
+            "quantity_available": 320,
+            "quantity_reserved": 0,
+            "unit": "vial",
+            "unit_price_idr": 85000.0,
+            "expiry_date": "2027-06-30",
+            "requires_cold_chain": true,
+            "required_min_temp_c": 2.0,
+            "required_max_temp_c": 8.0
+          },
+          {
+            "item_id": "INV_VAC_OPV_01",
+            "sku": "VAC-OPV-01",
+            "batch_number": "BATCH-SIM-2603",
+            "item_name": "Vaksin Polio Oral (OPV Deep Freeze) [Simulasi]",
+            "category": "VACCINE",
+            "facility_id": "FAC_S0_BALIGE",
+            "facility_code": "S0_Balige_Hub",
+            "facility_name": "Balige Medical Logistics Hub (S0)",
+            "quantity_available": 180,
+            "quantity_reserved": 0,
+            "unit": "vial",
+            "unit_price_idr": 45000.0,
+            "expiry_date": "2027-08-20",
+            "requires_cold_chain": true,
+            "required_min_temp_c": -25.0,
+            "required_max_temp_c": -15.0
+          }
+        ]
+      }
+    },
+    {
+      "case": "check_inventory_stock (GAGAL - Fasilitas Tidak Ada)",
+      "tool": "check_inventory_stock",
+      "arguments": {
+        "facility": "FAC_X"
+      },
+      "output": {
+        "ok": false,
+        "status": "NOT_FOUND",
+        "error_code": "FACILITY_NOT_FOUND",
+        "message": "Fasilitas 'FAC_X' tidak ditemukan.",
+        "is_simulation_data": true
+      }
+    },
+    {
+      "case": "get_shipment_status (SUKSES)",
+      "tool": "get_shipment_status",
+      "arguments": {
+        "shipment_id": "SHP-SIM-0002"
+      },
+      "output": {
+        "ok": true,
+        "status": "OK",
+        "is_simulation_data": true,
+        "simulation_notice": "DATA SIMULASI — Seluruh data fasilitas, stok, armada, dan transaksi awal merupakan data simulasi terstruktur untuk pengujian SmartCare Logistics (T04), bukan data operasional fasilitas kesehatan yang sebenarnya.",
+        "shipment": {
+          "shipment_id": "SHP-SIM-0002",
+          "shipment_status": "IN_TRANSIT",
+          "priority_level": "EMERGENCY",
+          "origin": {
+            "facility_id": "FAC_S0_BALIGE",
+            "facility_code": "S0_Balige_Hub",
+            "name": "Balige Medical Logistics Hub (S0)"
+          },
+          "destination": {
+            "facility_id": "FAC_S6_PANGURURAN",
+            "facility_code": "S6_RSUD_Pangururan",
+            "name": "RSUD dr. Hadrianus Sinaga Pangururan (S6)"
+          },
+          "vehicle": {
+            "vehicle_id": "VEH_VA",
+            "vehicle_name": "ColdChain_Van_A (DeepFreezer)",
+            "vehicle_type": "DEEP_FREEZER_VAN",
+            "supports_cold_chain": true
+          },
+          "planned_route": "S0 -> S7 -> S6",
+          "total_distance_km": 105.0,
+          "total_cost_idr": 7798500.0,
+          "has_temp_excursion": true,
+          "items": [
+            {
+              "shipment_item_id": 2,
+              "shipment_id": "SHP-SIM-0002",
+              "item_id": "INV_VAC_OPV_01",
+              "quantity": 60,
+              "unit_price_idr": 45000.0,
+              "subtotal_idr": 2700000.0,
+              "sku": "VAC-OPV-01",
+              "batch_number": "BATCH-SIM-2603",
+              "item_name": "Vaksin Polio Oral (OPV Deep Freeze) [Simulasi]",
+              "category": "VACCINE",
+              "unit": "vial",
+              "requires_cold_chain": 1,
+              "required_min_temp_c": -25.0,
+              "required_max_temp_c": -15.0
+            },
+            {
+              "shipment_item_id": 3,
+              "shipment_id": "SHP-SIM-0002",
+              "item_id": "INV_BLD_O_01",
+              "quantity": 10,
+              "unit_price_idr": 360000.0,
+              "subtotal_idr": 3600000.0,
+              "sku": "BLD-PRC-O",
+              "batch_number": "BATCH-SIM-BLD01",
+              "item_name": "Kantong Darah PRC Golongan O+ [Simulasi]",
+              "category": "BLOOD_BAG",
+              "unit": "kantong",
+              "requires_cold_chain": 1,
+              "required_min_temp_c": 2.0,
+              "required_max_temp_c": 6.0
+            },
+            {
+              "shipment_item_id": 4,
+              "shipment_id": "SHP-SIM-0002",
+              "item_id": "INV_MED_RL_01",
+              "quantity": 81,
+              "unit_price_idr": 18500.0,
+              "subtotal_idr": 1498500.0,
+              "sku": "MED-RL-500",
+              "batch_number": "BATCH-SIM-MED01",
+              "item_name": "Cairan Infus Ringer Laktat 500ml [Simulasi]",
+              "category": "ESSENTIAL_MEDICINE",
+              "unit": "botol",
+              "requires_cold_chain": 0,
+              "required_min_temp_c": 15.0,
+              "required_max_temp_c": 30.0
+            }
+          ],
+          "cold_chain_logs": [
+            {
+              "log_id": 3,
+              "shipment_id": "SHP-SIM-0002",
+              "vehicle_id": "VEH_VA",
+              "recorded_temp_c": 9.4,
+              "sensor_location": "PORTABLE_BLOOD_COOLER",
+              "is_excursion": 1,
+              "recorded_at": "2026-12-10T08:05:00Z",
+              "notes": "[DATA SIMULASI] Ekskursi suhu > 8°C terdeteksi di dekat Tele; perlu inspeksi cool pack"
+            },
+            {
+              "log_id": 2,
+              "shipment_id": "SHP-SIM-0002",
+              "vehicle_id": "VEH_VA",
+              "recorded_temp_c": -18.5,
+              "sensor_location": "DEEP_FREEZER_BAY",
+              "is_excursion": 0,
+              "recorded_at": "2026-12-10T07:15:00Z",
+              "notes": "[DATA SIMULASI] Kompartemen OPV normal"
+            }
+          ],
+          "notes": "[DATA SIMULASI] Pengiriman darurat vaksin & darah ke RSUD Pangururan",
+          "created_at": "2026-12-10 03:21:16",
+          "updated_at": "2026-12-10 03:21:16"
+        }
+      }
+    },
+    {
+      "case": "get_shipment_status (GAGAL - Tidak Ditemukan)",
+      "tool": "get_shipment_status",
+      "arguments": {
+        "shipment_id": "SHP-404"
+      },
+      "output": {
+        "ok": false,
+        "status": "NOT_FOUND",
+        "error_code": "SHIPMENT_NOT_FOUND",
+        "message": "Pengiriman 'SHP-404' tidak ditemukan.",
+        "is_simulation_data": true
+      }
+    },
+    {
+      "case": "create_distribution_order (SUKSES)",
+      "tool": "create_distribution_order",
+      "arguments": {
+        "origin_facility": "FAC_S0_BALIGE",
+        "destination_facility": "FAC_S1_PORSEA",
+        "vehicle_id": "VEH_A1",
+        "priority_level": "URGENT",
+        "shipment_id": "SHP-EVID-001",
+        "items": [
+          {
+            "item_id": "INV_VAC_DPT_01",
+            "quantity": 15
+          }
+        ],
+        "notes": "Bukti uji MCP Client"
+      },
+      "output": {
+        "ok": true,
+        "status": "OK",
+        "is_simulation_data": true,
+        "simulation_notice": "DATA SIMULASI — Seluruh data fasilitas, stok, armada, dan transaksi awal merupakan data simulasi terstruktur untuk pengujian SmartCare Logistics (T04), bukan data operasional fasilitas kesehatan yang sebenarnya.",
+        "total_estimated_weight_kg": 1.2,
+        "vehicle_max_payload_kg": 450.0,
+        "shipment": {
+          "shipment_id": "SHP-EVID-001",
+          "origin_facility_id": "FAC_S0_BALIGE",
+          "destination_facility_id": "FAC_S1_PORSEA",
+          "vehicle_id": "VEH_A1",
+          "planned_route": "S0 -> S1",
+          "total_distance_km": 22.0,
+          "priority_level": "URGENT",
+          "status": "ASSIGNED",
+          "total_cost_idr": 1275000.0,
+          "notes": "Bukti uji MCP Client",
+          "created_at": "2026-12-10T03:21:17.235412+00:00",
+          "updated_at": "2026-12-10T03:21:17.235412+00:00",
+          "is_simulation": 1,
+          "origin_code": "S0_Balige_Hub",
+          "origin_name": "Balige Medical Logistics Hub (S0)",
+          "destination_code": "RSUD_Porsea",
+          "destination_name": "RSUD Porsea (S1)",
+          "vehicle_name": "Ambulance_01 (ColdChain)",
+          "vehicle_type": "COLD_CHAIN_AMBULANCE",
+          "supports_cold_chain": 1,
+          "items": [
+            {
+              "shipment_item_id": 6,
+              "shipment_id": "SHP-EVID-001",
+              "item_id": "INV_VAC_DPT_01",
+              "quantity": 15,
+              "unit_price_idr": 85000.0,
+              "subtotal_idr": 1275000.0,
+              "sku": "VAC-DPT-HB",
+              "batch_number": "BATCH-SIM-2601",
+              "item_name": "Vaksin DPT-HB-Hib (Pentabio) [Simulasi]",
+              "category": "VACCINE",
+              "unit": "vial",
+              "requires_cold_chain": 1,
+              "required_min_temp_c": 2.0,
+              "required_max_temp_c": 8.0
+            }
+          ],
+          "cold_chain_logs": [],
+          "has_temp_excursion": false
+        }
+      }
+    },
+    {
+      "case": "create_distribution_order (GAGAL - Cold Chain Violation)",
+      "tool": "create_distribution_order",
+      "arguments": {
+        "origin_facility": "FAC_S0_BALIGE",
+        "destination_facility": "FAC_S1_PORSEA",
+        "vehicle_id": "VEH_A2",
+        "items": [
+          {
+            "item_id": "INV_VAC_CAMPAK_01",
+            "quantity": 5
+          }
+        ]
+      },
+      "output": {
+        "ok": false,
+        "status": "ERROR",
+        "error_code": "COLD_CHAIN_VIOLATION",
+        "message": "Kendaraan 'Ambulance_02 (General)' bukan armada cold-chain dan tidak diperbolehkan mengangkut item sensitif suhu.",
+        "is_simulation_data": true
+      }
+    },
+    {
+      "case": "create_distribution_order (GAGAL - Stok Kurang)",
+      "tool": "create_distribution_order",
+      "arguments": {
+        "origin_facility": "FAC_S0_BALIGE",
+        "destination_facility": "FAC_S3_TARUTUNG",
+        "vehicle_id": "VEH_A3",
+        "items": [
+          {
+            "item_id": "INV_BLD_O_01",
+            "quantity": 999
+          }
+        ]
+      },
+      "output": {
+        "ok": false,
+        "status": "ERROR",
+        "error_code": "INSUFFICIENT_STOCK",
+        "message": "Stok tidak mencukupi untuk 'INV_BLD_O_01': tersedia 45, diminta 999.",
+        "is_simulation_data": true
+      }
+    },
+    {
+      "case": "create_distribution_order (GAGAL - Schema Parameter Salah)",
+      "tool": "create_distribution_order",
+      "arguments": {
+        "origin_facility": "FAC_S0_BALIGE",
+        "destination_facility": "FAC_S1_PORSEA",
+        "items": [
+          {
+            "item_id": "INV_MED_EPI_01",
+            "quantity": "lima"
+          }
+        ]
+      },
+      "output": {
+        "is_error": true,
+        "error_text": "1 validation error for call[create_distribution_order]\nitems.0.quantity\n  Input should be a valid integer [type=int_type, input_value='lima', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.13/v/int_type"
+      }
+    },
+    {
+      "case": "optimize_delivery_route (SUKSES M1)",
+      "tool": "optimize_delivery_route",
+      "arguments": {
+        "origin_node": "S0",
+        "destination_node": "S6",
+        "algorithm": "both"
+      },
+      "output": {
+        "ok": true,
+        "status": "OK",
+        "source_module": "smartcare_logistics.search (Milestone 1)",
+        "origin": {
+          "node": "S0",
+          "location": "S0 - Balige (titik distribusi medis)"
+        },
+        "destination": {
+          "node": "S6",
+          "location": "S6 - RSUD dr. Hadrianus Sinaga, Pangururan"
+        },
+        "algorithm_requested": "both",
+        "recommended_route": {
+          "algorithm": "A*",
+          "path": [
+            "S0",
+            "S7",
+            "S6"
+          ],
+          "path_names": "S0 - Balige (titik distribusi medis) -> S7 - Parsoburan -> S6 - RSUD dr. Hadrianus Sinaga, Pangururan",
+          "total_distance_km": 105.0,
+          "nodes_explored": 6,
+          "heuristic_used": "h(n) = min_hops(n, goal) * 19.42 km (admissible)"
+        },
+        "details": {
+          "ucs": {
+            "algorithm": "UCS",
+            "path": [
+              "S0",
+              "S7",
+              "S6"
+            ],
+            "path_names": "S0 - Balige (titik distribusi medis) -> S7 - Parsoburan -> S6 - RSUD dr. Hadrianus Sinaga, Pangururan",
+            "total_distance_km": 105.0,
+            "nodes_explored": 8
+          },
+          "astar": {
+            "algorithm": "A*",
+            "path": [
+              "S0",
+              "S7",
+              "S6"
+            ],
+            "path_names": "S0 - Balige (titik distribusi medis) -> S7 - Parsoburan -> S6 - RSUD dr. Hadrianus Sinaga, Pangururan",
+            "total_distance_km": 105.0,
+            "nodes_explored": 6,
+            "heuristic_used": "h(n) = min_hops(n, goal) * 19.42 km (admissible)"
+          }
+        },
+        "comparison": {
+          "cost_identical": true,
+          "nodes_saved_by_astar": 2
+        }
+      }
+    },
+    {
+      "case": "optimize_delivery_route (GAGAL - Node Tidak Valid)",
+      "tool": "optimize_delivery_route",
+      "arguments": {
+        "origin_node": "S0",
+        "destination_node": "S99",
+        "algorithm": "astar"
+      },
+      "output": {
+        "ok": false,
+        "status": "ERROR",
+        "error_code": "INVALID_NODE",
+        "message": "Node tujuan 'S99' tidak valid. Node graf M1 tersedia: ['S0', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7'].",
+        "is_simulation_data": true
+      }
+    },
+    {
+      "case": "allocate_coldchain_fleet (SUKSES M2)",
+      "tool": "allocate_coldchain_fleet",
+      "arguments": {
+        "destination_facilities": [
+          "RSUD_Porsea",
+          "RSU_HKBP_Balige",
+          "S6_RSUD_Pangururan"
+        ],
+        "cold_chain_required_facilities": [
+          "RSUD_Porsea",
+          "S6_RSUD_Pangururan"
+        ],
+        "required_payload_kg": {
+          "RSUD_Porsea": 600.0
+        }
+      },
+      "output": {
+        "ok": true,
+        "status": "OK",
+        "allocated": true,
+        "is_simulation_data": true,
+        "source_module": "smartcare_logistics.solver (Milestone 2)",
+        "only_available_vehicles": true,
+        "excluded_unavailable_vehicles": [
+          "Ambulance_01 (ColdChain) (ASSIGNED)",
+          "ColdChain_Van_A (DeepFreezer) (IN_TRANSIT)"
+        ],
+        "excluded_maintenance_vehicles": [],
+        "normalized_facilities": {
+          "RSUD_Porsea": "FAC_S1_PORSEA",
+          "RSU_HKBP_Balige": "FAC_HKBP_BALIGE",
+          "S6_RSUD_Pangururan": "FAC_S6_PANGURURAN"
+        },
+        "assignments_map": {
+          "RSUD_Porsea": "ColdChain_Van_B (StandardCold)",
+          "RSU_HKBP_Balige": "Ambulance_02 (General)",
+          "S6_RSUD_Pangururan": "Ambulance_03 (ColdChain)"
+        },
+        "assignments": [
+          {
+            "facility": "RSUD_Porsea",
+            "facility_id": "FAC_S1_PORSEA",
+            "facility_code": "RSUD_Porsea",
+            "vehicle_id": "VEH_VB",
+            "vehicle_name": "ColdChain_Van_B (StandardCold)",
+            "vehicle_type": "STANDARD_COLD_VAN",
+            "vehicle_status": "AVAILABLE",
+            "supports_cold_chain": true,
+            "temp_range_c": [
+              2.0,
+              8.0
+            ],
+            "max_payload_kg": 850.0
+          },
+          {
+            "facility": "RSU_HKBP_Balige",
+            "facility_id": "FAC_HKBP_BALIGE",
+            "facility_code": "RSU_HKBP_Balige",
+            "vehicle_id": "VEH_A2",
+            "vehicle_name": "Ambulance_02 (General)",
+            "vehicle_type": "GENERAL_AMBULANCE",
+            "vehicle_status": "AVAILABLE",
+            "supports_cold_chain": false,
+            "temp_range_c": [
+              15.0,
+              25.0
+            ],
+            "max_payload_kg": 500.0
+          },
+          {
+            "facility": "S6_RSUD_Pangururan",
+            "facility_id": "FAC_S6_PANGURURAN",
+            "facility_code": "S6_RSUD_Pangururan",
+            "vehicle_id": "VEH_A3",
+            "vehicle_name": "Ambulance_03 (ColdChain)",
+            "vehicle_type": "COLD_CHAIN_AMBULANCE",
+            "vehicle_status": "AVAILABLE",
+            "supports_cold_chain": true,
+            "temp_range_c": [
+              2.0,
+              8.0
+            ],
+            "max_payload_kg": 450.0
+          }
+        ],
+        "unary_restrictions_applied": {
+          "RSUD_Porsea": [
+            "Ambulance_02 (General)",
+            "Ambulance_03 (ColdChain)"
+          ],
+          "S6_RSUD_Pangururan": [
+            "Ambulance_02 (General)"
+          ]
+        },
+        "solver_stats": {
+          "nodes_expanded": 4,
+          "backtracks": 0,
+          "ac3_arcs_processed": 8,
+          "execution_time_ms": 0.4290999786462635
+        }
+      }
+    },
+    {
+      "case": "allocate_coldchain_fleet (GAGAL M2 - Kendaraan Tidak Dikenal)",
+      "tool": "allocate_coldchain_fleet",
+      "arguments": {
+        "destination_facilities": [
+          "RSUD_Porsea"
+        ],
+        "candidate_vehicles": [
+          "Armada_Fiktif_99"
+        ]
+      },
+      "output": {
+        "ok": false,
+        "status": "NOT_FOUND",
+        "error_code": "UNKNOWN_VEHICLE",
+        "message": "Kendaraan kandidat 'Armada_Fiktif_99' tidak terdaftar di database.",
+        "is_simulation_data": true
+      }
+    },
+    {
+      "case": "allocate_coldchain_fleet (GAGAL M2 - Kendaraan Tidak Tersedia)",
+      "tool": "allocate_coldchain_fleet",
+      "arguments": {
+        "destination_facilities": [
+          "RSUD_Porsea"
+        ],
+        "candidate_vehicles": [
+          "VEH_VA"
+        ],
+        "only_available_vehicles": true
+      },
+      "output": {
+        "ok": false,
+        "status": "UNSATISFIABLE",
+        "error_code": "NO_AVAILABLE_VEHICLES",
+        "message": "Tidak ada armada yang memenuhi syarat ketersediaan dan kelayakan operasi untuk dialokasikan.",
+        "is_simulation_data": true,
+        "only_available_vehicles": true,
+        "excluded_unavailable_vehicles": [
+          "ColdChain_Van_A (DeepFreezer) (IN_TRANSIT)"
+        ],
+        "excluded_maintenance_vehicles": []
+      }
+    },
+    {
+      "case": "allocate_coldchain_fleet (GAGAL M2 - Over-constrained)",
+      "tool": "allocate_coldchain_fleet",
+      "arguments": {
+        "destination_facilities": [
+          "RSUD_Porsea",
+          "RSU_HKBP_Balige",
+          "Puskesmas_Tandang_Buhit",
+          "S6_RSUD_Pangururan"
+        ],
+        "candidate_vehicles": [
+          "Ambulance_03 (ColdChain)",
+          "Ambulance_02 (General)"
+        ]
+      },
+      "output": {
+        "ok": false,
+        "status": "UNSATISFIABLE",
+        "allocated": false,
+        "error_code": "NO_LEGAL_ALLOCATION",
+        "message": "CSP Solver tidak menemukan alokasi armada yang memenuhi seluruh batasan (All-Different, ketersediaan armada, cold-chain, suhu, dan kapasitas muatan).",
+        "source_module": "smartcare_logistics.solver (Milestone 2)",
+        "only_available_vehicles": true,
+        "candidate_vehicles": [
+          "Ambulance_03 (ColdChain)",
+          "Ambulance_02 (General)"
+        ],
+        "excluded_unavailable_vehicles": [],
+        "excluded_maintenance_vehicles": [],
+        "normalized_facilities": {
+          "RSUD_Porsea": "FAC_S1_PORSEA",
+          "RSU_HKBP_Balige": "FAC_HKBP_BALIGE",
+          "Puskesmas_Tandang_Buhit": "FAC_PKM_TANDANGBUHIT",
+          "S6_RSUD_Pangururan": "FAC_S6_PANGURURAN"
+        },
+        "unary_restrictions_applied": {
+          "S6_RSUD_Pangururan": [
+            "Ambulance_02 (General)"
+          ]
+        },
+        "solver_stats": {
+          "nodes_expanded": 0,
+          "backtracks": 0,
+          "ac3_arcs_processed": 5,
+          "execution_time_ms": 0.29239998548291624
+        }
+      }
+    },
+    {
+      "case": "search_policy_knowledge_base (SUKSES M3)",
+      "tool": "search_policy_knowledge_base",
+      "arguments": {
+        "query": "Berapa standar suhu penyimpanan cold chain vaksin sensitif beku di Puskesmas dan cold box?",
+        "mode": "hybrid",
+        "top_k": 2
+      },
+      "output": {
+        "ok": true,
+        "status": "OK",
+        "rejected": false,
+        "is_out_of_domain": false,
+        "has_sufficient_evidence": true,
+        "top_similarity": 0.8984761238098145,
+        "latency_ms": 708.99,
+        "source_module": "smartcare_logistics.knowledge_base.retriever (Milestone 3)",
+        "total_results": 2,
+        "citations": [
+          {
+            "rank": 1,
+            "document_id": "DOC07",
+            "document_name": "DOC07_RAK_Imunisasi_2025_2029.pdf",
+            "document_title": "Rencana Aksi Kegiatan Direktorat Pengelolaan Imunisasi Tahun 2025-2029",
+            "page_number": 9,
+            "chunk_id": "DOC07_P009_C001",
+            "retrieval_score": 0.9935,
+            "dense_similarity": 0.8985,
+            "bm25_score": 31.6466,
+            "excerpt": "Rencana Aksi Kegiatan (RAK) Direktorat Imunisasi 2025-2029 \n 3 | H a l\n\nVaksin yang disimpan atau diangkut secara tidak benar tentu berisiko akan kehilangan potensinya.\n\nDalam Program Imunisasi, pengalaman menunjukkan bahwa rantai vaksin yang baik merupakan \nsalah satu elemen penentu.\n\nWHO telah merekomendasikan suatu sistem yang digunakan dalam \npenyimpanan maupun pendistribusian vaksin agar senantiasa dalam kondisi baik yaitu cold chain \n(rantai dingin).\n\nCold chain merupakan prosedur yang saling berkaitan dan dirancang untuk \nmenjaga vaksin dalam kisaran suhu yang direkomendasikan (pada umumnya di kisaran suhu 2oC \ns.d.\n\n8oC) dari titik produksi hingga diberikan kepada sasaran di pelayanan.\n\nBerdasarkan Peraturan Menteri Kesehatan No.\n\n12 tahun 2017 tentang Penyelenggaraan \nImunisasi, pemerintah pusat bertanggung jawab terhadap penyediaan dan pendistribusian logistik \nimunisasi diantaranya berupa peralatan cold chain.\n\nDalam rangka mewujudkan sistem \npengelolaan rantai dingin vaksin yang berkualitas maka diperlukan penyediaan peralatan cold \nchain berupa sarana penyimpan vaksin, alat pembawa vaksin alat mempertahankan suhu dan \nalat pemantau suhu.\n\nSarana peyimpan vaksin meliputi cold room (2oC s.d.\n\n8oC) freezer room (-\n25oC s.d -15oC), vaccine refrigerator (2oC s.d.\n\n8oC), dan freezer (-25oC s.d -15oC).\n\nCold room \nharus tersedia di level pusat dan provinsi, namun dimungkinkan juga tersedia di level \nkabupaten/kota dengan pertimbangan kebutuhan kapasitas simpan yang besar karena sasaran \nyang memang besar dan efektifitas distribusi pada daerah terpencil/kepulauan.\n\nFreezer room \nhanya dibutuhkan pada provinsi dengan jumlah sasaran sangat besar seperti Jawa Barat, Jawa \nTengah dan Jawa Timur.\n\nFreezer tersedia di level pusat, provinsi dan kabupaten/kota, sedangkan \nvaccine refrigerator tersedia di level provinsi, kabupaten/kota dan puskesmas/fasyankes.\n\nDalam \nhal sarana penyimpan vaksin ini, dasar pertimbangan dalam pemilihan jenis dan tipe peralatan \nadalah: level pengelolaan, jumlah sasaran, volume vaksin, sumber energi yang tersedia serta \nfaktor lain seperti kondisi geografis dan karakteristik vaksin yang akan disimpan (sensitif beku atau \nsensitif panas)."
+          },
+          {
+            "rank": 2,
+            "document_id": "DOC06",
+            "document_name": "DOC06_Modul_Pelatihan_Imunisasi.pdf",
+            "document_title": "Modul Pelatihan Pengelola Imunisasi Puskesmas - Modul 4: Pengelolaan Rantai Dingin Vaksin, Vaksin dan Logistik Imunisasi",
+            "page_number": 112,
+            "chunk_id": "DOC06_P112_C001",
+            "retrieval_score": 0.9903,
+            "dense_similarity": 0.8913,
+            "bm25_score": 32.2613,
+            "excerpt": "Modul Pelatihan Pengelola Imunisasi\nModul 4\nPengelolaan Rantai Dingin Vaksin, Vaksin dan Logistik Imunisasi\nHal-hal penting yang harus diperhatikan adalah:\nVaksin akan rusak oleh paparan panas, suhu dingin (beku) dan cahaya yang berlebihan\nMemastikan penggunaan vaksin secara efektif\nMenghindari resiko penurunan khasiat dan keamanannya a.\nb.\nc.\nGambar 4.1. Bagan Siklus Pelaksanaan Rantai Pasok Imunisasi \ndan Sistem Logistik\nJenis Peralatan Rantai Dingin Vaksin\n3.\na. Sarana Penyimpanan Vaksin\n1) Ruang Penyimpanan Vaksin a) Cold Room b) Freeze Room\n\nSebuah ruangan dengan bukaan pintu depan untuk penyimpanan vaksin yang mempunyai kapasitas (volume) minimal 5.000 liter (5 m ).\nSuhu bagian dalam cold room berkisar antara 2°C s.d 8°C yang digunakan untuk menyimpan vaksin freeze sensitive (vaksin sensitif beku).\n\nSebuah tempat penyimpanan vaksin yang mempunyai kapasitas\n(volume) minimal 5.000 liter (5 m ). Suhu bagian dalam freeze room berkisar antara -25°C s.d -15°C yang digunakan untuk menyimpan vaksin heat sensitive (vaksin sensitif panas)."
+          }
+        ]
+      }
+    },
+    {
+      "case": "search_policy_knowledge_base (GAGAL M3 - OOD)",
+      "tool": "search_policy_knowledge_base",
+      "arguments": {
+        "query": "Bagaimana resep bumbu memasak ikan mas arsik khas Balige Danau Toba?",
+        "mode": "hybrid",
+        "top_k": 3
+      },
+      "output": {
+        "ok": false,
+        "status": "OUT_OF_DOMAIN",
+        "rejected": true,
+        "is_out_of_domain": true,
+        "has_sufficient_evidence": false,
+        "error_code": "OUT_OF_DOMAIN",
+        "message": "Query ditolak karena berada di luar cakupan domain korpus logistik kesehatan (Cosine Similarity tertinggi: 0.7923 < ambang batas OOD 0.8000).",
+        "top_similarity": 0.7922691106796265,
+        "latency_ms": 185.16,
+        "source_module": "smartcare_logistics.knowledge_base.retriever (Milestone 3)",
+        "total_results": 0,
+        "citations": []
+      }
+    },
+    {
+      "case": "search_policy_knowledge_base (GAGAL M3 - NO_EVIDENCE)",
+      "tool": "search_policy_knowledge_base",
+      "arguments": {
+        "query": "Bagaimana standar penyimpanannya?",
+        "mode": "hybrid",
+        "top_k": 3
+      },
+      "output": {
+        "ok": false,
+        "status": "NO_EVIDENCE",
+        "rejected": true,
+        "is_out_of_domain": false,
+        "has_sufficient_evidence": false,
+        "error_code": "NO_EVIDENCE",
+        "message": "Query berada di sekitar topik kesehatan, namun bukti yang relevan tidak cukup ditemukan dalam korpus (Cosine Similarity: 0.8182 < ambang batas bukti 0.8400).",
+        "top_similarity": 0.8182421922683716,
+        "latency_ms": 107.56,
+        "source_module": "smartcare_logistics.knowledge_base.retriever (Milestone 3)",
+        "total_results": 0,
+        "citations": []
+      }
+    }
+  ]
+}
