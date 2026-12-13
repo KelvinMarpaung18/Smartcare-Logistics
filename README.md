@@ -313,23 +313,24 @@ Sistem menerapkan pemisahan tanggung jawab ke dalam empat lapisan (lihat diagram
 * **Pemisahan Sumber & Label Simulasi**: Output dari SQLite dan algoritma M1/M2 secara otomatis dilabeli `DATA SIMULASI`, sedangkan bukti kebijakan harus berasal dari `KNOWLEDGE_BASE`.
 
 ### ▶️ Menjalankan Aplikasi & Pengujian T04
-Pada lingkungan uji proyek saat ini, dependensi ML dan T04 terpasang pada `D:\.smartcare_env\venv` (dengan cache offline `D:\.smartcare_env\hf_cache`), karena `.venv` lokal di workspace belum memuat dependensi lengkap M3.
+Seluruh dependensi proyek (M1–M4) dikelola secara standar melalui Astral `uv` di `.venv` lokal proyek, dan model embedding lokal dapat memanfaatkan cache pada `knowledge_base/model_cache/` secara otomatis:
 
 ```powershell
-# 1. Konfigurasi environment (PowerShell)
+# 1. Sinkronkan dependensi & buat .venv lokal
+uv sync
+
+# 2. Konfigurasi API Key Gemini (atau salin .env.example menjadi .env)
 $env:GEMINI_API_KEY = "<API_KEY_GEMINI_ANDA>"
-$env:HF_HOME = "D:\.smartcare_env\hf_cache"
-$env:HF_HUB_OFFLINE = "1"
-$env:PYTHONPATH = "src"
 
-# 2. Menjalankan MCP Server (mode stdio)
-D:\.smartcare_env\venv\Scripts\python.exe -m smartcare_logistics.mcp_server
+# 3. Menjalankan MCP Server (mode stdio)
+uv run python -m smartcare_logistics.mcp_server
 
-# 3. Menjalankan CLI ReAct Agent (interaktif atau --query)
-D:\.smartcare_env\venv\Scripts\python.exe -m smartcare_logistics.cli --show-trace --query "Berapa standar suhu penyimpanan vaksin sensitif beku?"
+# 4. Menjalankan CLI ReAct Agent (interaktif atau --query)
+uv run smartcare-agent --show-trace
+uv run smartcare-agent --show-trace --query "Berapa standar suhu penyimpanan vaksin sensitif beku?"
 
-# 4. Menjalankan seluruh regression test suite M1–T04 (9 berkas, 136 kasus uji)
-D:\.smartcare_env\venv\Scripts\pytest.exe -c pyproject.toml tests/test_database.py tests/test_search.py tests/test_solver.py tests/test_knowledge_base.py tests/test_mcp_server.py tests/test_mcp_client.py tests/test_grounding.py tests/test_agent.py tests/test_cli.py -v
+# 5. Menjalankan seluruh regression test suite M1–T04
+uv run pytest -v
 ```
 
 ### ⚠️ Batasan Implementasi T04
@@ -412,22 +413,31 @@ SmartCare-Logistics/
    uv sync
    ```
 
-2. **Menjalankan Seluruh Sistem (Milestone 1, 2, & 3)**:
+2. **Menjalankan Agen AI ReAct + MCP + RAG (Milestone 4)**:
+   * Pastikan `GEMINI_API_KEY` sudah diset di environment atau di file `.env` (salin dari `.env.example`).
+   ```powershell
+   # Mode interaktif dengan jejak penalaran (AgentTrace)
+   uv run smartcare-agent --show-trace
+
+   # Mode satu pertanyaan langsung
+   uv run smartcare-agent --show-trace --query "Berapa standar suhu penyimpanan vaksin sensitif beku?"
+
+   # Menjalankan FastMCP Server secara terpisah (mode stdio)
+   uv run python -m smartcare_logistics.mcp_server
+   ```
+
+3. **Menjalankan Modul Milestone 1, 2, & 3**:
    ```powershell
    uv run python src/main.py
    ```
 
-3. **Menjalankan Pipeline Ingestion Knowledge Base (Milestone 3)**:
+4. **Menjalankan Pipeline Ingestion & Benchmark Knowledge Base (Milestone 3)**:
    ```powershell
    uv run python -m smartcare_logistics.knowledge_base.run_pipeline
-   ```
-
-4. **Menjalankan Evaluasi Benchmark Retrieval (Milestone 3)**:
-   ```powershell
    uv run python -m smartcare_logistics.knowledge_base.run_benchmark
    ```
 
-5. **Menjalankan Seluruh Pengujian Otomatis (Pytest)**:
+5. **Menjalankan Seluruh Pengujian Otomatis (Pytest M1–M4)**:
    ```powershell
-   uv run pytest
+   uv run pytest -v
    ```
