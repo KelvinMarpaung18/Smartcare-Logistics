@@ -313,24 +313,23 @@ Sistem menerapkan pemisahan tanggung jawab ke dalam empat lapisan (lihat diagram
 * **Pemisahan Sumber & Label Simulasi**: Output dari SQLite dan algoritma M1/M2 secara otomatis dilabeli `DATA SIMULASI`, sedangkan bukti kebijakan harus berasal dari `KNOWLEDGE_BASE`.
 
 ### ▶️ Menjalankan Aplikasi & Pengujian T04
-Pada lingkungan uji proyek saat ini, dependensi ML dan T04 terpasang pada `D:\.smartcare_env\venv` (dengan cache offline `D:\.smartcare_env\hf_cache`), karena `.venv` lokal di workspace belum memuat dependensi lengkap M3.
+Secara standar proyek menggunakan Astral `uv` (`uv sync` & `uv run`). Pada lingkungan pengujian lokal mesin pengembang saat ini, dependensi lengkap ML/T04 dijalankan melalui `D:\.smartcare_env\venv` (dengan cache offline `D:\.smartcare_env\hf_cache`) karena `.venv` lokal workspace belum menyertakan `torch` dan `rank_bm25`.
 
 ```powershell
-# 1. Konfigurasi environment (PowerShell)
+# 1. Konfigurasi environment (PowerShell) — atau salin .env.example menjadi .env
 $env:GEMINI_API_KEY = "<API_KEY_GEMINI_ANDA>"
-$env:HF_HOME = "D:\.smartcare_env\hf_cache"
-$env:HF_HUB_OFFLINE = "1"
-$env:PYTHONPATH = "src"
 
-# 2. Menjalankan MCP Server (mode stdio)
-D:\.smartcare_env\venv\Scripts\python.exe -m smartcare_logistics.mcp_server
+# 2. Menjalankan MCP Server (Milestone 4 - mode stdio)
+uv run python -m smartcare_logistics.mcp_server
 
-# 3. Menjalankan CLI ReAct Agent (interaktif atau --query)
-D:\.smartcare_env\venv\Scripts\python.exe -m smartcare_logistics.cli --show-trace --query "Berapa standar suhu penyimpanan vaksin sensitif beku?"
+# 3. Menjalankan CLI ReAct Agent (Milestone 4 - interaktif atau --query)
+uv run smartcare-agent --show-trace --query "Berapa standar suhu penyimpanan vaksin sensitif beku?"
 
 # 4. Menjalankan seluruh regression test suite M1–T04 (9 berkas, 136 kasus uji)
-D:\.smartcare_env\venv\Scripts\pytest.exe -c pyproject.toml tests/test_database.py tests/test_search.py tests/test_solver.py tests/test_knowledge_base.py tests/test_mcp_server.py tests/test_mcp_client.py tests/test_grounding.py tests/test_agent.py tests/test_cli.py -v
+uv run pytest -c pyproject.toml -v
 ```
+
+> **Catatan Environment Offline Lokal:** Jika menjalankan dari environment pengujian lokal `D:\.smartcare_env\venv`, set `$env:HF_HOME = "D:\.smartcare_env\hf_cache"`, `$env:HF_HUB_OFFLINE = "1"`, dan ganti `uv run python` / `uv run pytest` dengan `D:\.smartcare_env\venv\Scripts\python.exe` / `D:\.smartcare_env\venv\Scripts\pytest.exe`.
 
 ### ⚠️ Batasan Implementasi T04
 * **Status Data Simulasi**: Keenam tabel SQLite bertanda `is_simulation = 1`. Kolom *provenance* pada `facilities` memisahkan 10 fasilitas rujukan M1/M2 (`M1_M2_REAL_REFERENCE`) dari 3 hub model (`M1_M2_MODEL_HUB`), tetapi seluruh data stok, armada, pengiriman, dan log suhu tetap **DATA SIMULASI** dan belum terhubung ke SIMRS, ERP, atau API Dinas Kesehatan eksternal.
@@ -373,14 +372,14 @@ SmartCare-Logistics/
 │   │       ├── run_pipeline.py     # Runner eksekusi penuh pipeline korpus
 │   │       ├── benchmark.py        # Framework evaluasi 6 business queries
 │   │       ├── run_benchmark.py    # Runner kalkulasi metrik benchmark retrieval
-│   ├── database.py         # T04: OperationalDatabase SQLite (6 tabel, FK, provenance)
-│   ├── mcp_server.py       # T04: FastMCP Server & 6 MCP Tools (lazy M3 loader)
-│   ├── mcp_client.py       # T04: MCPToolBridge & normalisasi schema Gemini
-│   ├── grounding.py        # T04: GroundingVerifier & VerifiedEvidenceStore
-│   ├── agent_config.py     # T04: AgentConfig aman (gemini-2.5-flash, masking)
-│   ├── agent_core.py       # T04: SmartCareReActAgent, AgentTrace & guardrails
-│   ├── cli.py              # T04: Entrypoint CLI smartcare-agent
-│   └── main.py             # M1, M2 & M3: Skrip eksekusi terpadu sistem
+│   │   ├── database.py         # T04: OperationalDatabase SQLite (6 tabel, FK, provenance)
+│   │   ├── mcp_server.py       # T04: FastMCP Server & 6 MCP Tools (lazy M3 loader)
+│   │   ├── mcp_client.py       # T04: MCPToolBridge & normalisasi schema Gemini
+│   │   ├── grounding.py        # T04: GroundingVerifier & VerifiedEvidenceStore
+│   │   ├── agent_config.py     # T04: AgentConfig aman (gemini-2.5-flash, masking)
+│   │   ├── agent_core.py       # T04: SmartCareReActAgent, AgentTrace & guardrails
+│   │   ├── cli.py              # T04: Entrypoint CLI smartcare-agent
+│   │   └── main.py             # M1, M2 & M3: Skrip eksekusi terpadu sistem
 ├── docs/
 │   ├── erd_smartcare_logistics.png   # ERD database operasional SQLite
 │   └── t04/                # Dokumentasi teknis, bukti 17 MCP & 6 AgentTrace, diagram
@@ -412,22 +411,43 @@ SmartCare-Logistics/
    uv sync
    ```
 
-2. **Menjalankan Seluruh Sistem (Milestone 1, 2, & 3)**:
+2. **Konfigurasi Environment Milestone 4 (`.env`)**:
+   Salin `.env.example` menjadi `.env`, lalu isi `GEMINI_API_KEY` (model default tetap `gemini-2.5-flash`):
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+3. **Menjalankan Sistem Milestone 1, 2, & 3**:
    ```powershell
    uv run python src/main.py
    ```
 
-3. **Menjalankan Pipeline Ingestion Knowledge Base (Milestone 3)**:
+4. **Menjalankan Pipeline Ingestion Knowledge Base (Milestone 3)**:
    ```powershell
    uv run python -m smartcare_logistics.knowledge_base.run_pipeline
    ```
 
-4. **Menjalankan Evaluasi Benchmark Retrieval (Milestone 3)**:
+5. **Menjalankan Evaluasi Benchmark Retrieval (Milestone 3)**:
    ```powershell
    uv run python -m smartcare_logistics.knowledge_base.run_benchmark
    ```
 
-5. **Menjalankan Seluruh Pengujian Otomatis (Pytest)**:
+6. **Menjalankan FastMCP Server (Milestone 4 — mode `stdio`)**:
    ```powershell
-   uv run pytest
+   uv run python -m smartcare_logistics.mcp_server
    ```
+
+7. **Menjalankan ReAct Agent CLI (Milestone 4 — interaktif atau `--query`)**:
+   ```powershell
+   # Mode satu pertanyaan dengan AgentTrace
+   uv run smartcare-agent --show-trace --query "Berapa standar suhu penyimpanan vaksin sensitif beku?"
+
+   # Mode interaktif
+   uv run smartcare-agent --show-trace
+   ```
+
+8. **Menjalankan Seluruh Pengujian Otomatis M1–T04 (Pytest — 136 kasus uji)**:
+   ```powershell
+   uv run pytest -c pyproject.toml
+   ```
+   *(Catatan: pada lingkungan uji lokal yang memakai cache model offline `D:\.smartcare_env\venv`, jalankan dengan `$env:HF_HOME="D:\.smartcare_env\hf_cache"`, `$env:HF_HUB_OFFLINE="1"`, dan `D:\.smartcare_env\venv\Scripts\pytest.exe -c pyproject.toml`.)*
