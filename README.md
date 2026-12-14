@@ -320,7 +320,25 @@ Dokumentasi lengkap desain, kontrak tool, dan bukti pengujian Milestone 4 tersed
 * **Bukti 6 Skenario AgentTrace**: [`docs/t04/AGENT_TRACE_EVIDENCE.md`](docs/t04/AGENT_TRACE_EVIDENCE.md) & [`docs/t04/agent_trace_evidence.json`](docs/t04/agent_trace_evidence.json)
 * **Diagram Arsitektur & Alur**: [`figure_2_1_architecture.png`](docs/t04/figures/figure_2_1_architecture.png), [`figure_2_2_mcp_sequence.png`](docs/t04/figures/figure_2_2_mcp_sequence.png), [`figure_3_1_react_agent_flow.png`](docs/t04/figures/figure_3_1_react_agent_flow.png), [`figure_5_1_grounding_pipeline.png`](docs/t04/figures/figure_5_1_grounding_pipeline.png)
 
-Proyek dikelola secara standar menggunakan Astral `uv` (`uv sync` & `uv run`). Ringkasan perintah untuk menjalankan MCP Server, ReAct Agent CLI, maupun seluruh 136 pengujian (`pytest`) tercantum pada bagian **[Instruksi Eksekusi](#-instruksi-eksekusi)** di bawah.
+Seluruh dependensi proyek (M1–M4) dikelola secara standar melalui Astral `uv` di `.venv` lokal proyek, dan model embedding lokal dapat memanfaatkan cache pada `knowledge_base/model_cache/` secara otomatis:
+
+```powershell
+# 1. Sinkronkan dependensi & buat .venv lokal
+uv sync
+
+# 2. Konfigurasi API Key Gemini (atau salin .env.example menjadi .env)
+$env:GEMINI_API_KEY = "<API_KEY_GEMINI_ANDA>"
+
+# 3. Menjalankan MCP Server (mode stdio)
+uv run python -m smartcare_logistics.mcp_server
+
+# 4. Menjalankan CLI ReAct Agent (interaktif atau --query)
+uv run smartcare-agent --show-trace
+uv run smartcare-agent --show-trace --query "Berapa standar suhu penyimpanan vaksin sensitif beku?"
+
+# 5. Menjalankan seluruh regression test suite M1–T04 (136 kasus uji)
+uv run pytest -c pyproject.toml -v
+```
 
 ### ⚠️ Batasan Implementasi T04
 * **Status Data Simulasi**: Keenam tabel SQLite bertanda `is_simulation = 1`. Kolom *provenance* pada `facilities` memisahkan 10 fasilitas rujukan M1/M2 (`M1_M2_REAL_REFERENCE`) dari 3 hub model (`M1_M2_MODEL_HUB`), tetapi seluruh data stok, armada, pengiriman, dan log suhu tetap **DATA SIMULASI** dan belum terhubung ke SIMRS, ERP, atau API Dinas Kesehatan eksternal.
@@ -409,43 +427,32 @@ SmartCare-Logistics/
    uv sync
    ```
 
-2. **Konfigurasi Environment Milestone 4 (`.env`)**:
-   Salin `.env.example` menjadi `.env`, lalu isi `GEMINI_API_KEY` (model default tetap `gemini-2.5-flash`):
+2. **Menjalankan Agen AI ReAct + MCP + RAG (Milestone 4)**:
+   * Salin `.env.example` menjadi `.env` (`Copy-Item .env.example .env`) lalu isi `GEMINI_API_KEY` (model default tetap `gemini-2.5-flash`).
    ```powershell
-   Copy-Item .env.example .env
+   # Mode interaktif dengan jejak penalaran (AgentTrace)
+   uv run smartcare-agent --show-trace
+
+   # Mode satu pertanyaan langsung
+   uv run smartcare-agent --show-trace --query "Berapa standar suhu penyimpanan vaksin sensitif beku?"
+
+   # Menjalankan FastMCP Server secara terpisah (mode stdio)
+   uv run python -m smartcare_logistics.mcp_server
    ```
 
-3. **Menjalankan Sistem Milestone 1, 2, & 3**:
+3. **Menjalankan Modul Milestone 1, 2, & 3**:
    ```powershell
    uv run python src/main.py
    ```
 
-4. **Menjalankan Pipeline Ingestion Knowledge Base (Milestone 3)**:
+4. **Menjalankan Pipeline Ingestion & Benchmark Knowledge Base (Milestone 3)**:
    ```powershell
    uv run python -m smartcare_logistics.knowledge_base.run_pipeline
-   ```
-
-5. **Menjalankan Evaluasi Benchmark Retrieval (Milestone 3)**:
-   ```powershell
    uv run python -m smartcare_logistics.knowledge_base.run_benchmark
    ```
 
-6. **Menjalankan FastMCP Server (Milestone 4 — mode `stdio`)**:
+5. **Menjalankan Seluruh Pengujian Otomatis (Pytest M1–M4 — 136 kasus uji)**:
    ```powershell
-   uv run python -m smartcare_logistics.mcp_server
-   ```
-
-7. **Menjalankan ReAct Agent CLI (Milestone 4 — interaktif atau `--query`)**:
-   ```powershell
-   # Mode satu pertanyaan dengan AgentTrace
-   uv run smartcare-agent --show-trace --query "Berapa standar suhu penyimpanan vaksin sensitif beku?"
-
-   # Mode interaktif
-   uv run smartcare-agent --show-trace
-   ```
-
-8. **Menjalankan Seluruh Pengujian Otomatis M1–T04 (Pytest — 136 kasus uji)**:
-   ```powershell
-   uv run pytest -c pyproject.toml
+   uv run pytest -c pyproject.toml -v
    ```
    *(Catatan: jika menjalankan di environment tanpa koneksi internet untuk mengunduh model HuggingFace, pastikan cache model lokal tersedia lalu set `$env:HF_HOME` dan `$env:HF_HUB_OFFLINE="1"` sebelum menjalankan `pytest`.)*
