@@ -1,6 +1,6 @@
-# Optimasi Rute Distribusi Obat dan Darah Darurat di Wilayah Toba dan Sekitarnya Menggunakan Algoritma A dan Uniform Cost Search (UCS)*
+# SmartCare Logistics: Orkestrasi Distribusi Obat dan Darah Darurat Wilayah Toba (M1–M4)
 
-Sistem purwarupa berbasis **State-Space Search (UCS & A* Search)** dan **Constraint Satisfaction Problems (CSP Solver dengan AC-3 & Backtracking MRV/LCV/FC)** untuk optimasi perutean serta alokasi kendaraan medis darurat di wilayah Toba dan sekitarnya.
+Sistem terpadu berbasis **State-Space Search (`UCS` & `A*`)**, **Constraint Satisfaction Problems (`CSP` dengan AC-3 & Backtracking MRV/LCV/FC)**, **Hybrid RAG Knowledge Base (`ChromaDB` + `BM25`)**, dan **Enterprise AI Agent Pipeline (`Gemini 2.5 Flash` + `ReAct Loop` + `FastMCP` + `Grounded Generation`)** untuk optimasi rute, alokasi armada medis, dan orkestrasi logistik kesehatan di wilayah Toba.
 
 ---
 
@@ -312,24 +312,15 @@ Sistem menerapkan pemisahan tanggung jawab ke dalam empat lapisan (lihat diagram
 * **Citation Gate**: `validate_citations()` memastikan setiap klaim `[CIT:...]` atau rujukan `DOCxx, Hal. yy` cocok dengan bukti terverifikasi pada sesi aktif.
 * **Pemisahan Sumber & Label Simulasi**: Output dari SQLite dan algoritma M1/M2 secara otomatis dilabeli `DATA SIMULASI`, sedangkan bukti kebijakan harus berasal dari `KNOWLEDGE_BASE`.
 
-### ▶️ Menjalankan Aplikasi & Pengujian T04
-Secara standar proyek menggunakan Astral `uv` (`uv sync` & `uv run`). Pada lingkungan pengujian lokal mesin pengembang saat ini, dependensi lengkap ML/T04 dijalankan melalui `D:\.smartcare_env\venv` (dengan cache offline `D:\.smartcare_env\hf_cache`) karena `.venv` lokal workspace belum menyertakan `torch` dan `rank_bm25`.
+### ▶️ Dokumentasi Teknis & Menjalankan Aplikasi T04
+Dokumentasi lengkap desain, kontrak tool, dan bukti pengujian Milestone 4 tersedia pada:
+* **Panduan Agen & CLI**: [`docs/t04/README_T04_AGENT.md`](docs/t04/README_T04_AGENT.md)
+* **Panduan MCP Server & SQLite**: [`docs/t04/README_MCP_SERVER.md`](docs/t04/README_MCP_SERVER.md)
+* **Bukti 17 Skenario MCP Client**: [`docs/t04/mcp_tool_evidence.json`](docs/t04/mcp_tool_evidence.json)
+* **Bukti 6 Skenario AgentTrace**: [`docs/t04/AGENT_TRACE_EVIDENCE.md`](docs/t04/AGENT_TRACE_EVIDENCE.md) & [`docs/t04/agent_trace_evidence.json`](docs/t04/agent_trace_evidence.json)
+* **Diagram Arsitektur & Alur**: [`figure_2_1_architecture.png`](docs/t04/figures/figure_2_1_architecture.png), [`figure_2_2_mcp_sequence.png`](docs/t04/figures/figure_2_2_mcp_sequence.png), [`figure_3_1_react_agent_flow.png`](docs/t04/figures/figure_3_1_react_agent_flow.png), [`figure_5_1_grounding_pipeline.png`](docs/t04/figures/figure_5_1_grounding_pipeline.png)
 
-```powershell
-# 1. Konfigurasi environment (PowerShell) — atau salin .env.example menjadi .env
-$env:GEMINI_API_KEY = "<API_KEY_GEMINI_ANDA>"
-
-# 2. Menjalankan MCP Server (Milestone 4 - mode stdio)
-uv run python -m smartcare_logistics.mcp_server
-
-# 3. Menjalankan CLI ReAct Agent (Milestone 4 - interaktif atau --query)
-uv run smartcare-agent --show-trace --query "Berapa standar suhu penyimpanan vaksin sensitif beku?"
-
-# 4. Menjalankan seluruh regression test suite M1–T04 (9 berkas, 136 kasus uji)
-uv run pytest -c pyproject.toml -v
-```
-
-> **Catatan Environment Offline Lokal:** Jika menjalankan dari environment pengujian lokal `D:\.smartcare_env\venv`, set `$env:HF_HOME = "D:\.smartcare_env\hf_cache"`, `$env:HF_HUB_OFFLINE = "1"`, dan ganti `uv run python` / `uv run pytest` dengan `D:\.smartcare_env\venv\Scripts\python.exe` / `D:\.smartcare_env\venv\Scripts\pytest.exe`.
+Proyek dikelola secara standar menggunakan Astral `uv` (`uv sync` & `uv run`). Ringkasan perintah untuk menjalankan MCP Server, ReAct Agent CLI, maupun seluruh 136 pengujian (`pytest`) tercantum pada bagian **[Instruksi Eksekusi](#-instruksi-eksekusi)** di bawah.
 
 ### ⚠️ Batasan Implementasi T04
 * **Status Data Simulasi**: Keenam tabel SQLite bertanda `is_simulation = 1`. Kolom *provenance* pada `facilities` memisahkan 10 fasilitas rujukan M1/M2 (`M1_M2_REAL_REFERENCE`) dari 3 hub model (`M1_M2_MODEL_HUB`), tetapi seluruh data stok, armada, pengiriman, dan log suhu tetap **DATA SIMULASI** dan belum terhubung ke SIMRS, ERP, atau API Dinas Kesehatan eksternal.
@@ -381,8 +372,15 @@ SmartCare-Logistics/
 │   │   ├── cli.py              # T04: Entrypoint CLI smartcare-agent
 │   │   └── main.py             # M1, M2 & M3: Skrip eksekusi terpadu sistem
 ├── docs/
-│   ├── erd_smartcare_logistics.png   # ERD database operasional SQLite
-│   └── t04/                # Dokumentasi teknis, bukti 17 MCP & 6 AgentTrace, diagram
+│   ├── erd_smartcare_logistics.drawio # Sumber diagram ERD database SQLite
+│   ├── erd_smartcare_logistics.png    # ERD database operasional SQLite
+│   └── t04/
+│       ├── AGENT_TRACE_EVIDENCE.md    # Transkrip 6 skenario AgentTrace (Markdown)
+│       ├── README_MCP_SERVER.md       # Dokumentasi SQLite, provenance & 6 MCP tools
+│       ├── README_T04_AGENT.md        # Arsitektur ReAct Agent, Grounding & CLI
+│       ├── agent_trace_evidence.json  # Output terstruktur 6 skenario AgentTrace
+│       ├── mcp_tool_evidence.json     # Bukti eksekusi 17 skenario MCP Client
+│       └── figures/                   # Diagram arsitektur, MCP sequence, ReAct, & grounding
 ├── tests/
 │   ├── test_search.py          # M1: Pengujian State-Space Search (UCS & A*)
 │   ├── test_solver.py          # M2: Pengujian CSP Solver & Validasi QA
@@ -450,4 +448,4 @@ SmartCare-Logistics/
    ```powershell
    uv run pytest -c pyproject.toml
    ```
-   *(Catatan: pada lingkungan uji lokal yang memakai cache model offline `D:\.smartcare_env\venv`, jalankan dengan `$env:HF_HOME="D:\.smartcare_env\hf_cache"`, `$env:HF_HUB_OFFLINE="1"`, dan `D:\.smartcare_env\venv\Scripts\pytest.exe -c pyproject.toml`.)*
+   *(Catatan: jika menjalankan di environment tanpa koneksi internet untuk mengunduh model HuggingFace, pastikan cache model lokal tersedia lalu set `$env:HF_HOME` dan `$env:HF_HUB_OFFLINE="1"` sebelum menjalankan `pytest`.)*
