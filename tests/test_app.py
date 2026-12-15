@@ -1,0 +1,366 @@
+"""
+Pengujian Milestone 5: Dukungan Multi-Turn, Event Streaming, Kontrol Human-in-the-Loop,
+dan Antarmuka Web Gradio (`web_ui.py` & `app.py`).
+
+Seluruh pengujian berjalan deterministik secara offline menggunakan Replay Gemini Adapter,
+Stub Retriever, dan SQLite sementara tanpa panggilan internet.
+"""
+
+import asyncio
+import importlib.util
+from pathlib import Path
+import sys
+from typing import Any, Callable, Dict, List
+import gradio as gr
+import pytest
+from google.genai import types
+
+from smartcare_logistics.agent_config import AgentConfig
+from smartcare_logistics.agent_core import SmartCareReActAgent
+from smartcare_logistics.grounding import STATUS_GROUNDED, STATUS_SIMULATION_DATA
+from smartcare_logistics.mcp_client import MCPToolBridge
+from smartcare_logistics.mcp_server import create_mcp_server
+from smartcare_logistics.web_ui import (
+    SmartCareWebRuntime,
+    create_gradio_app,
+    create_initial_session_state,
+    reset_session,
+    stream_chat_turn,
+)
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _fc_resp(name: str, args: Dict[str, Any], *, thought_secret: str = "") -> types.GenerateContentResponse:
+    parts: List[types.Part] = []
+    if thought_secret:
+        parts.append(types.Part(text=thought_secret, thought=True))
+    parts.append(types.Part.from_function_call(name=name, args=args))
+    return types.GenerateContentResponse(
+        candidates=[types.Candidate(content=types.Content(role="model", parts=parts))]
+    )
+
+
+def _txt_resp(text: str, *, thought_secret: str = "") -> types.GenerateContentResponse:
+    parts: List[types.Part] = []
+    if thought_secret:
+        parts.append(types.Part(text=thought_secret, thought=True))
+    parts.append(types.Part.from_text(text=text))
+    return types.GenerateContentResponse(
+        candidates=[types.Candidate(content=types.Content(role="model", parts=parts))]
+    )
+
+
+class _ReplayGeminiAdapter:
+    def __init__(self, steps: List[Callable[[int, List[types.Content]], Any]]) -> None:
+        self._steps = list(steps)
+        self.calls: List[Dict[str, Any]] = []
+
+    async def generate_content(
+        self,
+        *,
+        model: str,
+        contents: List[types.Content],
+        config: types.GenerateContentConfig,
+    ) -> types.GenerateContentResponse:
+        idx = len(self.calls)
+        self.calls.append({"model": model, "contents": list(contents), "config": config})
+        if idx >= len(self._steps):
+            return _txt_resp("Selesai.")
+        return self._steps[idx](idx, contents)
+
+
+class _StubRetriever:
+    def search(self, query: str, mode: str = "hybrid", top_k: int = 5, where_filter=None):
+        return {
+            "query": query,
+            "mode": mode,
+            "status": "OK",
+            "is_out_of_domain": False,
+            "rejected": False,
+            "has_sufficient_evidence": True,
+            "rejection_reason": None,
+            "top_similarity": 0.91,
+            "latency_ms": 2.0,
+            "results": [
+                {
+                    "rank": 1,
+                    "chunk_id": "DOC06_P112_C001",
+                    "text": (
+                        "Penyimpanan vaksin sensitif beku di Puskesmas menggunakan vaccine refrigerator "
+                        "pada suhu 2°C s.d. 8°C agar tidak rusak akibat pembekuan."
+                    ),
+                    "metadata": {
+                        "document_id": "DOC06",
+                        "file_name": "DOC06_Modul_Pelatihan_Imunisasi.pdf",
+                        "title": "Modul Pelatihan Pengelola Imunisasi",
+                        "page_start": 112,
+                        "page_end": 112,
+                    },
+                    "scores": {"hybrid_rrf": 0.91, "dense_similarity": 0.91},
+                }
+            ],
+        }
+
+
+# ----------------------------------------------------------------------
+# 1. MULTI-TURN HISTORY, HUMAN-IN-THE-LOOP READ-ONLY, & STREAMING EVENTS
+# ----------------------------------------------------------------------
+
+
+@pytest.mark.anyio
+async def test_agent_multi_turn_history_passed_and_evidence_isolated(tmp_path):
+    """Multi-turn mengirim riwayat percakapan ke Gemini sambil menjaga Evidence Store terisolasi per turn."""
+    server = create_mcp_server(db_path=tmp_path / "mt.db", retriever=_StubRetriever(), auto_seed=True)
+    bridge = MCPToolBridge(server=server)
+    adapter = _ReplayGeminiAdapter([
+        lambda _i, _c: _fc_resp("optimize_delivery_route", {"origin_node": "S0", "destination_node": "S1", "algorithm": "astar"}),
+        lambda _i, _c: _txt_resp("Rute ke RSUD Porsea adalah S0 -> S1 (22.0 km)."),
+    ])
+    cfg = AgentConfig(model_name="gemini-3.5-flash-lite", gemini_api_key="dummy_key_for_test")
+    agent = SmartCareReActAgent(config=cfg, mcp_bridge=bridge, llm_client=adapter)
+
+    history = [
+        {"role": "user", "content": "Berapa suhu penyimpanan vaksin DPT?"},
+        {"role": "assistant", "content": "Vaksin sensitif beku disimpan pada suhu 2°C s.d. 8°C (DOC06, Hal. 112)."},
+    ]
+
+    try:
+        res = await agent.run(
+            "Bagaimana rute terbaik mengirimkannya ke RSUD Porsea (S1)?",
+            conversation_history=history,
+        )
+    finally:
+        await bridge.close()
+
+    assert res.status == "SUCCESS"
+    assert res.grounding_status == STATUS_SIMULATION_DATA
+    # Turn 2 tidak mewarisi sitasi KB dari turn 1 (VerifiedEvidenceStore terisolasi per turn)
+    assert res.verified_citations == []
+
+    first_contents = adapter.calls[0]["contents"]
+    assert len(first_contents) == 3
+    assert first_contents[0].role == "user"
+    assert "suhu penyimpanan" in first_contents[0].parts[0].text
+    assert first_contents[1].role == "model"
+    assert "DOC06" in first_contents[1].parts[0].text
+    assert first_contents[2].role == "user"
+    assert "RSUD Porsea" in first_contents[2].parts[0].text
+
+
+@pytest.mark.anyio
+async def test_agent_force_read_only_blocks_order_creation(tmp_path):
+    """Kontrol Human-in-the-Loop force_read_only=True memblokir create_distribution_order walau diminta user."""
+    server = create_mcp_server(db_path=tmp_path / "ro.db", retriever=_StubRetriever(), auto_seed=True)
+    bridge = MCPToolBridge(server=server)
+    adapter = _ReplayGeminiAdapter([
+        lambda _i, _c: _fc_resp(
+            "create_distribution_order",
+            {
+                "origin_facility": "FAC_S0_BALIGE",
+                "destination_facility": "FAC_S1_PORSEA",
+                "vehicle_id": "VEH_A1",
+                "items": [{"item_id": "INV_VAC_DPT_01", "quantity": 5}],
+            },
+        ),
+        lambda _i, _c: _txt_resp("Pembuatan order diblokir karena mode Read-Only aktif."),
+    ])
+    cfg = AgentConfig(model_name="gemini-3.5-flash-lite", gemini_api_key="dummy_key_for_test")
+    agent = SmartCareReActAgent(config=cfg, mcp_bridge=bridge, llm_client=adapter)
+
+    try:
+        res = await agent.run(
+            "Buatkan pesanan pengiriman 5 vial vaksin DPT dari FAC_S0_BALIGE ke FAC_S1_PORSEA.",
+            force_read_only=True,
+        )
+    finally:
+        await bridge.close()
+
+    assert res.status == "ABSTAINED"
+    assert res.termination_reason == "TOOL_FAILURE_ABSTENTION"
+    assert any(
+        s.action_type == "TOOL_ERROR" and "Read-Only" in s.observation_summary
+        for s in res.trace.steps
+    )
+
+
+@pytest.mark.anyio
+async def test_agent_on_event_emits_lifecycle_events(tmp_path):
+    """Callback on_event memancarkan urutan event lifecycle ReAct dan MCP secara real-time."""
+    server = create_mcp_server(db_path=tmp_path / "events.db", retriever=_StubRetriever(), auto_seed=True)
+    bridge = MCPToolBridge(server=server)
+    adapter = _ReplayGeminiAdapter([
+        lambda _i, _c: _fc_resp("check_inventory_stock", {"facility": "FAC_S0_BALIGE"}),
+        lambda _i, _c: _txt_resp("Stok vaksin Balige tersedia di database simulasi."),
+    ])
+    cfg = AgentConfig(model_name="gemini-3.5-flash-lite", gemini_api_key="dummy_key_for_test")
+    agent = SmartCareReActAgent(config=cfg, mcp_bridge=bridge, llm_client=adapter)
+
+    observed: List[Dict[str, Any]] = []
+    try:
+        res = await agent.run(
+            "Periksa stok di FAC_S0_BALIGE",
+            on_event=lambda ev: observed.append(ev),
+        )
+    finally:
+        await bridge.close()
+
+    assert res.status == "SUCCESS"
+    types_seen = [ev["type"] for ev in observed]
+    assert types_seen == ["mcp_connected", "thinking", "tool_start", "tool_end", "thinking", "final"]
+    assert observed[2]["tool_name"] == "check_inventory_stock"
+    assert observed[3]["step"]["observation_status"] == "OK"
+
+
+# ----------------------------------------------------------------------
+# 2. GRADIO 6 WEB UI, STREAMING, MULTI-TURN SESSION, & ERROR HANDLING
+# ----------------------------------------------------------------------
+
+
+def test_gradio_app_builds_cleanly_on_gradio6(tmp_path):
+    """create_gradio_app() membangun gr.Blocks valid dan modul app.py root dapat dimuat bersih."""
+    runtime = SmartCareWebRuntime(
+        db_path=tmp_path / "ui_build.db",
+        retriever=_StubRetriever(),
+        environ={"GEMINI_API_KEY": "dummy_key_for_test"},
+    )
+    demo = create_gradio_app(runtime=runtime)
+    assert isinstance(demo, gr.Blocks)
+
+    app_path = REPO_ROOT / "app.py"
+    assert app_path.exists()
+    spec = importlib.util.spec_from_file_location("smartcare_root_app", app_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert callable(mod.main)
+
+
+@pytest.mark.anyio
+async def test_web_ui_streaming_rag_and_multi_turn_session(tmp_path):
+    """Menguji streaming bertahap, panel sitasi/simulasi, accordion trace, status MCP, dan reset sesi."""
+    secret_cot = "SECRET_WEB_THOUGHT_MUST_NOT_LEAK"
+    adapter = _ReplayGeminiAdapter([
+        # Turn 1: RAG search -> grounded answer dengan kalimat panjang (>8 kata) untuk menguji chunk streaming
+        lambda _i, _c: _fc_resp(
+            "search_policy_knowledge_base",
+            {"query": "suhu vaksin sensitif beku"},
+            thought_secret=secret_cot,
+        ),
+        lambda _i, _c: _txt_resp(
+            "Berdasarkan pedoman imunisasi resmi, seluruh vaksin sensitif beku wajib disimpan "
+            "pada vaccine refrigerator bersuhu 2°C s.d. 8°C agar potensinya tetap terjaga [CIT:DOC06_P112_C001|DOC06|112].",
+            thought_secret=secret_cot,
+        ),
+        # Turn 2 (multi-turn follow-up): cek rute M1
+        lambda _i, _c: _fc_resp(
+            "optimize_delivery_route",
+            {"origin_node": "S0", "destination_node": "S1", "algorithm": "astar"},
+        ),
+        lambda _i, _c: _txt_resp("Rute tercepat menuju RSUD Porsea adalah S0 -> S1 sejauh 22.0 km."),
+    ])
+    runtime = SmartCareWebRuntime(
+        db_path=tmp_path / "web_stream.db",
+        retriever=_StubRetriever(),
+        llm_client=adapter,
+        environ={"GEMINI_API_KEY": "sentinel_web_key_12345", "SMARTCARE_GEMINI_MODEL": "gemini-3.5-flash-lite"},
+        stream_delay_seconds=0.0,
+    )
+
+    state = create_initial_session_state()
+    chat_hist: List[Dict[str, str]] = []
+
+    # Turn 1: RAG Question
+    frames_1 = []
+    async for frame in stream_chat_turn(
+        runtime,
+        "Berapa standar suhu penyimpanan vaksin sensitif beku di Puskesmas?",
+        chat_hist,
+        state,
+        model_name="gemini-3.5-flash-lite",
+        max_iterations=6,
+        read_only_mode=False,
+    ):
+        frames_1.append(frame)
+
+    # Harus terjadi multiple yields (status progres MCP + token streaming bertahap)
+    assert len(frames_1) >= 4
+    box1, chat_hist, state, sources_html_1, trace_html_1, mcp_html_1 = frames_1[-1]
+    assert box1 == ""
+    assert state["turn_count"] == 1
+    assert len(chat_hist) == 2
+    assert "2°C s.d. 8°C" in chat_hist[-1]["content"]
+    assert "DOC06_Modul_Pelatihan_Imunisasi.pdf" in sources_html_1
+    assert "Hal. 112" in sources_html_1
+    assert "GROUNDED" in sources_html_1
+    assert "<details" in trace_html_1
+    assert "search_policy_knowledge_base" in trace_html_1
+    assert "ONLINE" in mcp_html_1
+    assert secret_cot not in trace_html_1
+    assert "sentinel_web_key_12345" not in trace_html_1 + sources_html_1 + mcp_html_1
+
+    # Turn 2: Follow-up Multi-Turn
+    frames_2 = []
+    async for frame in stream_chat_turn(
+        runtime,
+        "Berapa jarak rute tercepat menuju RSUD Porsea?",
+        chat_hist,
+        state,
+        model_name="gemini-3.5-flash-lite",
+        max_iterations=6,
+        read_only_mode=True,
+    ):
+        frames_2.append(frame)
+
+    _, chat_hist_2, state_2, sources_html_2, trace_html_2, mcp_html_2 = frames_2[-1]
+    assert state_2["turn_count"] == 2
+    assert len(chat_hist_2) == 4
+    # Verifikasi turn 2 menerima konteks history turn 1
+    turn2_contents = adapter.calls[2]["contents"]
+    assert turn2_contents[0].role == "user"
+    assert "standar suhu penyimpanan" in turn2_contents[0].parts[0].text
+    assert turn2_contents[1].role == "model"
+    assert "SIMULATION_DATA" in sources_html_2 or "DATA SIMULASI" in sources_html_2
+    assert "Turn #2" in trace_html_2 and "Turn #1" in trace_html_2
+    assert "READ-ONLY LOCK" in mcp_html_2
+
+    # Uji reset_session
+    r_box, r_hist, r_state, r_src, r_trace, r_mcp = reset_session(runtime, model_name="gemini-3.5-flash-lite")
+    assert r_box == ""
+    assert r_hist == []
+    assert r_state["turn_count"] == 0
+    assert r_state["history"] == []
+    assert "MENUNGGU KUERI" in r_src
+    assert "Belum ada jejak penalaran" in r_trace
+    assert "STANDBY" in r_mcp
+
+
+@pytest.mark.anyio
+async def test_web_ui_handles_empty_query_and_missing_api_key_gracefully(tmp_path):
+    """Input kosong dan API key hilang tidak menyebabkan crash dan tidak membocorkan rahasia."""
+    runtime_no_key = SmartCareWebRuntime(
+        db_path=tmp_path / "nokey.db",
+        retriever=_StubRetriever(),
+        llm_client=None,
+        environ={},  # sengaja kosong tanpa GEMINI_API_KEY
+        stream_delay_seconds=0.0,
+    )
+    state = create_initial_session_state()
+
+    # 1. Input kosong -> pesan ramah tanpa error
+    empty_frames = []
+    async for frame in stream_chat_turn(runtime_no_key, "   ", [], state):
+        empty_frames.append(frame)
+    assert len(empty_frames) == 1
+    _, empty_msgs, state_after_empty, *_ = empty_frames[0]
+    assert "Silakan ketik pertanyaan" in empty_msgs[-1]["content"]
+    assert state_after_empty["turn_count"] == 0
+
+    # 2. Input valid namun tanpa GEMINI_API_KEY -> pesan Konfigurasi Error ramah (tanpa exception)
+    err_frames = []
+    async for frame in stream_chat_turn(runtime_no_key, "Cek stok vaksin Balige", [], state):
+        err_frames.append(frame)
+    assert len(err_frames) == 1
+    _, err_msgs, *_ = err_frames[0]
+    assert "Konfigurasi Error" in err_msgs[-1]["content"]
+    assert "GEMINI_API_KEY" in err_msgs[-1]["content"]

@@ -1,6 +1,6 @@
-# SmartCare Logistics: Orkestrasi Distribusi Obat dan Darah Darurat Wilayah Toba (M1–M4)
+# SmartCare Logistics: Orkestrasi Distribusi Obat dan Darah Darurat Wilayah Toba (M1–M5)
 
-Sistem terpadu berbasis **State-Space Search (`UCS` & `A*`)**, **Constraint Satisfaction Problems (`CSP` dengan AC-3 & Backtracking MRV/LCV/FC)**, **Hybrid RAG Knowledge Base (`ChromaDB` + `BM25`)**, dan **Enterprise AI Agent Pipeline (`Gemini 3.5 Flash-Lite` + `ReAct Loop` + `FastMCP` + `Grounded Generation`)** untuk optimasi rute, alokasi armada medis, dan orkestrasi logistik kesehatan di wilayah Toba.
+Sistem terpadu berbasis **State-Space Search (`UCS` & `A*`)**, **Constraint Satisfaction Problems (`CSP` dengan AC-3 & Backtracking MRV/LCV/FC)**, **Hybrid RAG Knowledge Base (`ChromaDB` + `BM25`)**, **Enterprise AI Agent Pipeline (`Gemini 3.5 Flash-Lite` + `ReAct Loop` + `FastMCP` + `Grounded Generation`)**, dan **Antarmuka Web Interaktif Gradio (`app.py`)** untuk optimasi rute, alokasi armada medis, dan orkestrasi logistik kesehatan di wilayah Toba.
 
 ---
 
@@ -349,6 +349,34 @@ uv run pytest -c pyproject.toml -v
 
 ---
 
+## 🌐 MILESTONE 5 (T05): PURWARUPA ANTARMUKA WEB INTERAKTIF GRADIO
+
+### 🎯 Tujuan & Arsitektur Integrasi (`app.py` & `web_ui.py`)
+Milestone 5 mengemas seluruh subsistem Milestone 1 s.d. Milestone 4 ke dalam dashboard web interaktif berbasis **Gradio 6 (`gr.Blocks`, `gr.Chatbot`)** yang responsif, transparan, dan mendukung kendali penuh pengguna (*Human-in-the-Loop*).
+
+### ✨ Fitur Transparansi, Multi-Turn, & Human-in-the-Loop
+1. **Dialog Interaktif & Streaming Bertahap (`stream_chat_turn`)**:
+   * Menampilkan progres siklus ReAct secara *real-time* (status koneksi MCP, iterasi penalaran, pemanggilan alat) melalui callback `on_event` di [`agent_core.py`](src/smartcare_logistics/agent_core.py), lalu mengalirkan jawaban akhir terverifikasi secara bertahap.
+2. **Manajemen Sesi Multi-Turn (`gr.State`)**:
+   * Meneruskan riwayat percakapan antar-pertanyaan melalui `conversation_history` ke Gemini API agar dialog lanjutan tetap kontekstual, sambil menjaga `VerifiedEvidenceStore` terisolasi per turn dan menyediakan tombol **Sesi Baru** untuk reset bersih.
+3. **Panel Referensi Dokumen (*Grounded Sources*) & Label Simulasi**:
+   * Menampilkan badge status grounding (`GROUNDED`, `SIMULATION_DATA`, `OUT_OF_DOMAIN`, `INSUFFICIENT_EVIDENCE`), kartu sitasi terverifikasi (ID dokumen, nama file, halaman, `chunk_id`, skor, kutipan), banner `DATA SIMULASI` untuk SQLite/M1/M2, dan peringatan *abstention* jika bukti korpus tidak ditemukan.
+4. **Accordion Jejak Penalaran ReAct (`<details>`)**:
+   * Menyajikan setiap langkah `TOOL_CALL`, `GROUNDING_CHECK`, `TOOL_ERROR`, `SELF_CORRECTION`, dan `FINAL_ANSWER` per turn dalam accordion `<details>` yang rapi tanpa membocorkan *private chain-of-thought* (`part.thought`) maupun `GEMINI_API_KEY`.
+5. **Indikator Status Alat MCP & Kontrol Pengguna**:
+   * Memantau status koneksi **FastMCP Server** dan keenam MCP tools (`READY`, `RUNNING`, `OK`, `ERROR`) secara langsung, dilengkapi 6 tombol skenario demo 1-klik, pemilihan model, batas iterasi ReAct, serta sakelar **Mode Read-Only** (`force_read_only`) untuk memblokir transaksi order otomatis bila diperlukan.
+
+### ▶️ Peluncuran Web Lokal (`app.py`)
+Pastikan `GEMINI_API_KEY` sudah diisi di `.env` (salin dari `.env.example`), lalu jalankan:
+```powershell
+uv run python app.py
+# atau jika menggunakan virtual environment aktif:
+python app.py
+```
+Dashboard dapat diakses melalui browser pada **`http://127.0.0.1:7860`** (opsi port/host kustom: `uv run python app.py --host 127.0.0.1 --port 7860`).
+
+---
+
 ## 📁 Struktur Repositori
 
 ```text
@@ -389,8 +417,9 @@ SmartCare-Logistics/
 │   │   ├── mcp_client.py       # T04: MCPToolBridge & normalisasi schema Gemini
 │   │   ├── grounding.py        # T04: GroundingVerifier & VerifiedEvidenceStore
 │   │   ├── agent_config.py     # T04: AgentConfig aman (gemini-3.5-flash-lite, masking)
-│   │   ├── agent_core.py       # T04: SmartCareReActAgent, AgentTrace & guardrails
+│   │   ├── agent_core.py       # T04/M5: SmartCareReActAgent, multi-turn, on_event & guardrails
 │   │   ├── cli.py              # T04: Entrypoint CLI smartcare-agent
+│   │   ├── web_ui.py           # M5: Dashboard web interaktif Gradio & streaming handler
 │   │   ├── run_live_evaluation.py # T04: Evaluasi LIVE 6 skenario ke Gemini API
 │   │   └── main.py             # M1, M2 & M3: Skrip eksekusi terpadu sistem
 ├── docs/
@@ -412,13 +441,15 @@ SmartCare-Logistics/
 │   ├── test_mcp_client.py      # T04: Pengujian AgentConfig & MCPToolBridge
 │   ├── test_grounding.py       # T04: Pengujian GroundingVerifier & near-OOD
 │   ├── test_agent.py           # T04: Pengujian ReAct Agent Loop & guardrails
-│   └── test_cli.py             # T04: Pengujian CLI smartcare-agent
+│   ├── test_cli.py             # T04: Pengujian CLI smartcare-agent
+│   └── test_app.py             # M5: Pengujian Gradio Web UI, streaming & multi-turn
+├── app.py                      # M5: Entrypoint utama peluncuran Web UI (`python app.py`)
 ├── .env.example                # Templat konfigurasi GEMINI_API_KEY
 ├── .gitignore
 ├── .python-version
 ├── LICENSE                     # Lisensi MIT
-├── pyproject.toml              # Konfigurasi dependensi Astral uv & entrypoint CLI
-├── README.md                   # Dokumentasi Proyek (Milestone 1–4)
+├── pyproject.toml              # Konfigurasi dependensi Astral uv & entrypoint CLI/Web
+├── README.md                   # Dokumentasi Proyek (Milestone 1–5)
 └── uv.lock                     # Lockfile dependensi Astral uv
 ```
 
@@ -431,7 +462,16 @@ SmartCare-Logistics/
    uv sync
    ```
 
-2. **Menjalankan Agen AI ReAct + MCP + RAG (Milestone 4)**:
+2. **Meluncurkan Antarmuka Web Interaktif Gradio (Milestone 5)**:
+   * Salin `.env.example` menjadi `.env` (`Copy-Item .env.example .env`) lalu isi `GEMINI_API_KEY` (model default `gemini-3.5-flash-lite`).
+   ```powershell
+   # Jalankan dashboard web lokal pada http://127.0.0.1:7860
+   uv run python app.py
+   # atau:
+   uv run smartcare-web --port 7860
+   ```
+
+3. **Menjalankan Agen AI ReAct + MCP + RAG via CLI (Milestone 4)**:
    * Salin `.env.example` menjadi `.env` (`Copy-Item .env.example .env`) lalu isi `GEMINI_API_KEY` (model default `gemini-3.5-flash-lite`).
    ```powershell
    # Mode interaktif dengan jejak penalaran (AgentTrace)
@@ -447,18 +487,18 @@ SmartCare-Logistics/
    uv run python -m smartcare_logistics.run_live_evaluation
    ```
 
-3. **Menjalankan Modul Milestone 1, 2, & 3**:
+4. **Menjalankan Modul Milestone 1, 2, & 3**:
    ```powershell
    uv run python src/main.py
    ```
 
-4. **Menjalankan Pipeline Ingestion & Benchmark Knowledge Base (Milestone 3)**:
+5. **Menjalankan Pipeline Ingestion & Benchmark Knowledge Base (Milestone 3)**:
    ```powershell
    uv run python -m smartcare_logistics.knowledge_base.run_pipeline
    uv run python -m smartcare_logistics.knowledge_base.run_benchmark
    ```
 
-5. **Menjalankan Seluruh Pengujian Otomatis (Pytest M1–M4 — 136 kasus uji)**:
+6. **Menjalankan Seluruh Pengujian Otomatis (Pytest M1–M5 — 142 kasus uji)**:
    ```powershell
    uv run pytest -c pyproject.toml -v
    ```

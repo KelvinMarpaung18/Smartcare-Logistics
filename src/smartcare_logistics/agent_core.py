@@ -1,21 +1,24 @@
 """
-SmartCare Logistics - Sub-tahap 3C: Gemini 2.5 Flash & ReAct Agent Orchestrator.
+SmartCare Logistics - Sub-tahap 3C & M5: Gemini API & ReAct Agent Orchestrator.
 
 Mengintegrasikan:
-- Gemini 2.5 Flash (`google-genai`) sebagai penalaran ReAct terkendali (tanpa automatic function calling SDK)
+- Google Gemini API (`google-genai`, default `gemini-3.5-flash-lite`) sebagai penalaran ReAct terkendali (tanpa automatic function calling SDK)
 - `MCPToolBridge` untuk discovery dan eksekusi seluruh 6 MCP tools (tidak memanggil DB/M1/M2/M3 langsung)
 - `GroundingVerifier` & `VerifiedEvidenceStore` untuk verifikasi bukti RAG, sitasi sesi aktif,
   mitigasi near-OOD, dan pemisahan data simulasi Toba
+- Dukungan percakapan `multi-turn`, kontrol *Human-in-the-Loop* (`force_read_only`), serta
+  callback event real-time (`on_event`) untuk antarmuka streaming Gradio
 - `AgentTrace` yang dapat diaudit tanpa membocorkan private chain-of-thought (`part.thought`)
   maupun kredensial `GEMINI_API_KEY`.
 """
 
 import asyncio
 from dataclasses import dataclass, field
+import inspect
 import json
 import logging
 import re
-from typing import Any, Dict, List, Optional, Protocol, Set, Tuple
+from typing import Any, Callable, Dict, List, Optional, Protocol, Set, Tuple
 import uuid
 
 from google import genai
@@ -478,7 +481,8 @@ def _summarize_tool_observation(tool_name: str, call_res: Dict[str, Any], g_res:
 class SmartCareReActAgent:
     """
     Orkestrator ReAct Agent terpadu (Thought -> Action -> Observation -> Evaluation -> Final Answer)
-    yang menghubungkan Gemini 2.5 Flash dengan FastMCP Server dan GroundingVerifier.
+    yang menghubungkan Google Gemini API (default `gemini-3.5-flash-lite`) dengan FastMCP Server,
+    GroundingVerifier, dukungan sesi multi-turn, dan event hook streaming.
     """
 
     def __init__(
@@ -592,11 +596,71 @@ class SmartCareReActAgent:
             return "GEMINI_API_ERROR", f"Gangguan layanan Gemini API: {msg}"
         return "GEMINI_UNEXPECTED_ERROR", "Terjadi kesalahan internal saat berkomunikasi dengan Gemini API."
 
-    async def run(self, user_query: str) -> AgentResponse:
+    @staticmethod
+    def _build_history_contents(
+        conversation_history: Optional[List[Dict[str, str]]],
+        *,
+        max_turns: int = 10,
+        max_chars_per_message: int = 1500,
+    ) -> List[types.Content]:
+        """
+        Mengonversi riwayat percakapan multi-turn menjadi list `types.Content` Gemini
+        dengan pembatasan jumlah turn & karakter agar hemat token.
+        """
+        if not conversation_history:
+            return []
+        recent = list(conversation_history)[-(max_turns * 2) :]
+        contents: List[types.Content] = []
+        for item in recent:
+            if not isinstance(item, dict):
+                continue
+            raw_role = str(item.get("role", "")).strip().lower()
+            raw_content = item.get("content")
+            if not isinstance(raw_content, str):
+                continue
+            cleaned_text = raw_content.strip()
+            if not cleaned_text:
+                continue
+            if len(cleaned_text) > max_chars_per_message:
+                cleaned_text = cleaned_text[: max_chars_per_message - 3] + "..."
+            if raw_role == "user":
+                gemini_role = "user"
+            elif raw_role in ("assistant", "model"):
+                gemini_role = "model"
+            else:
+                continue
+            # Pastikan urutan riwayat selalu diawali oleh pesan user
+            if not contents and gemini_role != "user":
+                continue
+            contents.append(
+                types.Content(role=gemini_role, parts=[types.Part.from_text(text=cleaned_text)])
+            )
+        return contents
+
+    async def run(
+        self,
+        user_query: str,
+        *,
+        conversation_history: Optional[List[Dict[str, str]]] = None,
+        on_event: Optional[Callable[[Dict[str, Any]], Any]] = None,
+        force_read_only: bool = False,
+    ) -> AgentResponse:
         """
         Menjalankan satu sesi ReAct Agent lengkap terhadap query pengguna.
-        Memastikan isolasi evidence store per sesi dan keterbatasan iterasi.
+        Mendukung konteks `conversation_history` multi-turn, callback event real-time `on_event`,
+        serta kontrol *Human-in-the-Loop* `force_read_only` sambil menjaga isolasi evidence per turn.
         """
+        async def _emit(event: Dict[str, Any]) -> None:
+            if on_event is None:
+                return
+            try:
+                res = on_event(event)
+                if inspect.isawaitable(res):
+                    await res
+            except Exception:
+                # Error UI/callback tidak boleh menghentikan alur eksekusi agen
+                pass
+
         cleaned_query = (user_query or "").strip()
         verifier = self._injected_grounding or GroundingVerifier(
             evidence_store=VerifiedEvidenceStore()
@@ -666,6 +730,11 @@ class SmartCareReActAgent:
             )
 
         tools_by_name = {spec.name: spec for spec in tool_specs}
+        await _emit({
+            "type": "mcp_connected",
+            "tools": sorted(tools_by_name.keys()),
+            "transport": self.mcp_bridge.transport_mode,
+        })
 
         # 2. Siapkan LLM client & GenerateContentConfig (include_thoughts=False + manual FC)
         try:
@@ -706,9 +775,10 @@ class SmartCareReActAgent:
             thinking_config=types.ThinkingConfig(include_thoughts=False),
         )
 
-        contents: List[types.Content] = [
+        contents: List[types.Content] = self._build_history_contents(conversation_history)
+        contents.append(
             types.Content(role="user", parts=[types.Part.from_text(text=cleaned_query)])
-        ]
+        )
 
         # Pelacakan state grounding & sumber selama sesi
         source_types_used: List[str] = []
@@ -717,7 +787,7 @@ class SmartCareReActAgent:
         last_tool_grounding: Optional[GroundingResult] = None
         failed_call_keys: Set[str] = set()
         pending_correction_hint: Optional[str] = None
-        allow_order_creation = _has_order_creation_intent(cleaned_query)
+        allow_order_creation = (not force_read_only) and _has_order_creation_intent(cleaned_query)
         needs_kb = _requires_knowledge_base(cleaned_query)
         needs_ops = _requires_operational_or_algorithm(cleaned_query)
         rag_calls_count = 0
@@ -730,6 +800,11 @@ class SmartCareReActAgent:
 
         for iteration in range(1, self.config.max_iterations + 1):
             iterations_used = iteration
+            await _emit({
+                "type": "thinking",
+                "iteration": iteration,
+                "max_iterations": self.config.max_iterations,
+            })
             try:
                 gemini_resp = await self._call_gemini(llm_client, contents, gen_config)
             except Exception as exc:
@@ -830,6 +905,7 @@ class SmartCareReActAgent:
                             observation_summary=sanitize_error_text(obs_payload["message"], self.config.gemini_api_key),
                             self_correction_note=corr_note or pending_correction_hint,
                         ))
+                        await _emit({"type": "tool_end", "step": trace.steps[-1].to_dict()})
                         function_response_parts.append(
                             types.Part.from_function_response(name=fc_name or "unknown", response=obs_payload)
                         )
@@ -857,20 +933,27 @@ class SmartCareReActAgent:
                             observation_summary=sanitize_error_text(str(args_err), self.config.gemini_api_key),
                             self_correction_note=corr_note or pending_correction_hint,
                         ))
+                        await _emit({"type": "tool_end", "step": trace.steps[-1].to_dict()})
                         function_response_parts.append(
                             types.Part.from_function_response(name=fc_name, response=obs_payload)
                         )
                         continue
 
-                    # 3. Guard read-only: cegah pembuatan pesanan otomatis saat pengguna hanya minta pemeriksaan
+                    # 3. Guard read-only: cegah pembuatan pesanan otomatis saat pengguna hanya minta pemeriksaan atau mode HITL Read-Only aktif
                     if fc_name == "create_distribution_order" and not allow_order_creation:
+                        ro_msg = (
+                            "DIBLOKIR: Mode Human-in-the-Loop Read-Only sedang aktif di antarmuka pengguna; "
+                            "pembuatan order distribusi tidak diizinkan."
+                            if force_read_only
+                            else (
+                                "DIBLOKIR: Pengguna hanya meminta pemeriksaan/informasi/rekomendasi dan "
+                                "belum meminta pembuatan order distribusi. Jawab tanpa membuat pesanan."
+                            )
+                        )
                         obs_payload = {
                             "ok": False,
                             "error_code": "ORDER_NOT_AUTHORIZED",
-                            "message": (
-                                "DIBLOKIR: Pengguna hanya meminta pemeriksaan/informasi/rekomendasi dan "
-                                "belum meminta pembuatan order distribusi. Jawab tanpa membuat pesanan."
-                            ),
+                            "message": ro_msg,
                         }
                         trace.add_step(TraceStep(
                             session_id=session_id,
@@ -880,9 +963,14 @@ class SmartCareReActAgent:
                             tool_name=fc_name,
                             tool_args=_sanitize_trace_args(args_dict, self.config.gemini_api_key),
                             observation_status="BUSINESS_ERROR",
-                            observation_summary="Pembuatan order diblokir karena intent pengguna bersifat read-only.",
+                            observation_summary=(
+                                "Pembuatan order diblokir karena mode Human-in-the-Loop Read-Only aktif."
+                                if force_read_only
+                                else "Pembuatan order diblokir karena intent pengguna bersifat read-only."
+                            ),
                             self_correction_note="Berikan hasil pemeriksaan tanpa membuat pesanan baru.",
                         ))
+                        await _emit({"type": "tool_end", "step": trace.steps[-1].to_dict()})
                         function_response_parts.append(
                             types.Part.from_function_response(name=fc_name, response=obs_payload)
                         )
@@ -910,12 +998,19 @@ class SmartCareReActAgent:
                             observation_summary=sanitize_error_text(obs_payload["message"], self.config.gemini_api_key),
                             self_correction_note="Mencegah pengulangan loop tool gagal yang identik.",
                         ))
+                        await _emit({"type": "tool_end", "step": trace.steps[-1].to_dict()})
                         function_response_parts.append(
                             types.Part.from_function_response(name=fc_name, response=obs_payload)
                         )
                         continue
 
                     # 5. Eksekusi melalui MCPToolBridge (satu-satunya jalur menuju tools)
+                    await _emit({
+                        "type": "tool_start",
+                        "iteration": iteration,
+                        "tool_name": fc_name,
+                        "tool_args": _sanitize_trace_args(args_dict, self.config.gemini_api_key),
+                    })
                     call_res = await self.mcp_bridge.call_tool(
                         fc_name,
                         args_dict,
@@ -991,6 +1086,7 @@ class SmartCareReActAgent:
                         grounding_status=g_res.status,
                         citation_ids=list(g_res.evidence_ids),
                     ))
+                    await _emit({"type": "tool_end", "step": trace.steps[-1].to_dict()})
 
                     # Susun payload observation aman untuk dikirim balik ke Gemini
                     if fc_name in KNOWLEDGE_BASE_TOOLS and g_res.status != STATUS_GROUNDED:
@@ -1069,6 +1165,12 @@ class SmartCareReActAgent:
                     termination_reason=final_grounding,
                     final_status="ABSTAINED",
                 ))
+                await _emit({
+                    "type": "final",
+                    "status": "ABSTAINED",
+                    "grounding_status": final_grounding,
+                    "iterations_used": iterations_used,
+                })
                 return AgentResponse(
                     session_id=session_id,
                     status="ABSTAINED",
@@ -1222,6 +1324,12 @@ class SmartCareReActAgent:
                     termination_reason=abstain_term,
                     final_status="ABSTAINED",
                 ))
+                await _emit({
+                    "type": "final",
+                    "status": "ABSTAINED",
+                    "grounding_status": STATUS_INSUFFICIENT_EVIDENCE,
+                    "iterations_used": iterations_used,
+                })
                 return AgentResponse(
                     session_id=session_id,
                     status="ABSTAINED",
@@ -1304,6 +1412,12 @@ class SmartCareReActAgent:
                 termination_reason=term_reason,
                 final_status=final_status,
             ))
+            await _emit({
+                "type": "final",
+                "status": final_status,
+                "grounding_status": overall_grounding,
+                "iterations_used": iterations_used,
+            })
 
             return AgentResponse(
                 session_id=session_id,

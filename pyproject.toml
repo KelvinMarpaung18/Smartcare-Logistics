@@ -30,6 +30,7 @@ dependencies = [
 [project.scripts]
 smartcare-logistics = "smartcare_logistics:main"
 smartcare-agent = "smartcare_logistics.cli:main"
+smartcare-web = "smartcare_logistics.web_ui:main"
 
 [build-system]
 requires = ["uv_build>=0.12.10,<0.13.0"]
