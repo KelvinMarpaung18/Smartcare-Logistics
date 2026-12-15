@@ -6,15 +6,15 @@ Dokumen ini merangkum arsitektur, alur ReAct, kontrak enam MCP tools, mekanisme 
 
 ## A. Arsitektur Sistem
 
-Sistem T04 menyatukan penalaran **Gemini 2.5 Flash**, **Knowledge Base (M3)**, **Database Operasional SQLite**, **Algoritma Optimasi (M1 & M2)**, dan **FastMCP Server** dalam arsitektur terpisah:
+Sistem T04 menyatukan penalaran **Google Gemini API (`gemini-3.5-flash-lite`)**, **Knowledge Base (M3)**, **Database Operasional SQLite**, **Algoritma Optimasi (M1 & M2)**, dan **FastMCP Server** dalam arsitektur terpisah:
 
 ```mermaid
 flowchart TB
     User["Pengguna (Terminal / CLI)"] --> CLI["CLI Entrypoint (cli.py / smartcare-agent)\nOpsi: --model, --max-iterations, --show-trace, --query, --env-file"]
-    CLI --> CFG["AgentConfig (agent_config.py)\nGEMINI_API_KEY env-only | gemini-2.5-flash | max_iterations=8"]
+    CLI --> CFG["AgentConfig (agent_config.py)\nGEMINI_API_KEY env-only | gemini-3.5-flash-lite | max_iterations=8"]
     CLI --> Agent["SmartCareReActAgent (agent_core.py)\nManual ReAct Loop | AgentTrace | Read-Only Guard | No Private CoT"]
 
-    Agent <-->|"GenerateContentConfig(include_thoughts=False, AFC disabled)"| Gemini["Gemini 2.5 Flash (google-genai 2.23.0)"]
+    Agent <-->|"GenerateContentConfig(include_thoughts=False, AFC disabled)"| Gemini["Gemini 3.5 Flash-Lite (google-genai 2.23.0)"]
     Agent <-->|"MCP Protocol (list_tools / call_tool)"| Bridge["MCPToolBridge (mcp_client.py)\nIn-Memory FastMCP & PythonStdioTransport | Schema Normalizer"]
     Agent <-->|"Tahap 3-stage Verification & Citation Guard"| GV["GroundingVerifier & VerifiedEvidenceStore (grounding.py)"]
 
@@ -26,7 +26,7 @@ flowchart TB
 ```
 
 Ringkasan tanggung jawab modul:
-1. **`agent_config.py`**: Mengelola pembacaan `GEMINI_API_KEY` dari environment variable, default model `gemini-2.5-flash`, batas `max_iterations = 8`, timeout MCP/LLM, masking key (`***REDACTED***`), dan `create_gemini_client()`.
+1. **`agent_config.py`**: Mengelola pembacaan `GEMINI_API_KEY` dari environment variable, default model `gemini-3.5-flash-lite` (pengganti resmi Google untuk `gemini-2.5-flash` yang mengembalikan 404 bagi pengguna baru), batas `max_iterations = 8`, timeout MCP/LLM, masking key (`***REDACTED***`), dan `create_gemini_client()`.
 2. **`mcp_client.py`**: `MCPToolBridge` membungkus `fastmcp.Client` (transport in-memory maupun `PythonStdioTransport`), melakukan discovery 6 tools, mengonversi JSON Schema menjadi `types.FunctionDeclaration(parameters_json_schema=...)` (dengan `normalize_json_schema_for_gemini()`), serta mengeksekusi `call_tool(..., raise_on_error=False)`.
 3. **`grounding.py`**: `VerifiedEvidenceStore` menjaga bukti per sesi secara terisolasi; `GroundingVerifier` melakukan verifikasi 3 tahap (staging -> kecukupan substansi -> commit), memvalidasi sitasi (`validate_citations()`), dan memisahkan sumber Knowledge Base vs data simulasi.
 4. **`agent_core.py`**: `SmartCareReActAgent` mengatur siklus ReAct secara manual, menjaga `include_thoughts=False` + membuang `part.thought`, menegakkan read-only order guard, melakukan *self-correction*, dan mencatat jejak teraudit pada `AgentTrace`.
@@ -87,7 +87,7 @@ Sistem secara programatik membedakan tiga kategori sumber pada `GroundingVerifie
 ## F. Cara Menjalankan Sistem
 
 ### 1. Lingkungan & Dependensi
-Lingkungan virtual proyek berada di `D:\.smartcare_env\venv` dan cache model HuggingFace di `D:\.smartcare_env\hf_cache`. Untuk instalasi ulang dependensi proyek standar:
+Seluruh dependensi proyek (M1–M4) dikelola standar menggunakan Astral `uv` di `.venv` lokal proyek, dan cache model embedding lokal tersimpan di `knowledge_base/model_cache/`. Untuk instalasi dependensi:
 ```powershell
 uv sync
 ```
@@ -96,22 +96,23 @@ uv sync
 Salin `.env.example` menjadi `.env` lokal (ter-ignore oleh `.gitignore`) atau set langsung di PowerShell sesi berjalan:
 ```powershell
 $env:GEMINI_API_KEY = "<API_KEY_GEMINI_ANDA>"
-$env:HF_HOME = "D:\.smartcare_env\hf_cache"
-$env:HF_HUB_OFFLINE = "1"
+$env:SMARTCARE_GEMINI_MODEL = "gemini-3.5-flash-lite"
 ```
 
-### 3. Menjalankan CLI (`smartcare-agent` / modul `cli.py`)
+### 3. Menjalankan CLI (`smartcare-agent` / modul `cli.py`) & Evaluasi Live
 ```powershell
 # Bantuan & opsi
-D:\.smartcare_env\venv\Scripts\python.exe -m smartcare_logistics.cli --help
+uv run smartcare-agent --help
 
 # Mode interaktif dengan tampilan AgentTrace
-D:\.smartcare_env\venv\Scripts\python.exe -m smartcare_logistics.cli --show-trace
+uv run smartcare-agent --show-trace
 
 # Mode satu pertanyaan langsung (--query)
-D:\.smartcare_env\venv\Scripts\python.exe -m smartcare_logistics.cli --model gemini-2.5-flash --max-iterations 8 --show-trace --query "Berapa suhu penyimpanan vaksin yang sensitif terhadap pembekuan?"
+uv run smartcare-agent --model gemini-3.5-flash-lite --max-iterations 8 --show-trace --query "Berapa suhu penyimpanan vaksin yang sensitif terhadap pembekuan?"
+
+# Menjalankan evaluasi LIVE 6 skenario end-to-end ke Gemini API
+uv run python -m smartcare_logistics.run_live_evaluation
 ```
-*(Jika script console `smartcare-agent` terpasang di venv aktif, dapat dijalankan langsung dengan perintah `smartcare-agent --show-trace`.)*
 
 ### 4. Contoh Format Output CLI & `AgentTrace`
 ```text
@@ -137,9 +138,7 @@ Termination      : FINAL_ANSWER
 
 ### 5. Menjalankan Seluruh Regression Test
 ```powershell
-$env:HF_HOME = "D:\.smartcare_env\hf_cache"
-$env:HF_HUB_OFFLINE = "1"
-D:\.smartcare_env\venv\Scripts\pytest.exe -c pyproject.toml tests/test_database.py tests/test_search.py tests/test_solver.py tests/test_knowledge_base.py tests/test_mcp_server.py tests/test_mcp_client.py tests/test_grounding.py tests/test_agent.py tests/test_cli.py -v
+uv run pytest -v
 ```
 
 ---
@@ -147,6 +146,6 @@ D:\.smartcare_env\venv\Scripts\pytest.exe -c pyproject.toml tests/test_database.
 ## G. Batasan Sistem Saat Ini
 
 1. **Verifikasi kecukupan bukti deterministik**: `GroundingVerifier.check_evidence_sufficiency()` menggunakan pencocokan istilah inti, stem ringan, aspek wajib, dan kelompok sinonim domain terkurasi; hal ini konservatif terhadap near-OOD namun belum melakukan analisis entailment NLI penuh secara mandiri di luar Gemini.
-2. **Pengujian otomatis memakai Replay Adapter offline**: Seluruh regression test `pytest` memverifikasi kontrak `google-genai`, `MCPToolBridge`, `FastMCP`, SQLite, dan M1–M3 secara deterministik tanpa koneksi internet; pemanggilan live ke `generativelanguage.googleapis.com` bergantung pada ketersediaan `GEMINI_API_KEY` valid saat runtime.
+2. **Evaluasi Live vs Replay Adapter pada Pytest**: Pengambilan keputusan LLM otonom dan *grounded generation* telah dibuktikan secara **LIVE** melalui `run_live_evaluation.py` (`gemini-3.5-flash-lite`, hasil 6/6 PASS tersimpan pada `docs/t04/AGENT_TRACE_EVIDENCE.md`). Sementara itu, regression test `pytest` tetap memakai `_ReplayGeminiAdapter` secara offline agar berjalan cepat dan deterministik tanpa biaya kuota API.
 3. **Data operasional & bobot estimasi bersifat simulasi**: Data fasilitas, stok, kendaraan, dan transaksi pada SQLite merupakan **DATA SIMULASI** wilayah Toba (`is_simulation = 1`); estimasi bobot muatan di `create_distribution_order` memakai tabel konversi deterministik per unit/kategori karena skema `medical_inventory` belum memiliki kolom berat per SKU, dan `quantity_reserved` belum diaktifkan dalam siklus order.
-4. **Lokasi venv & cache lokal**: Environment eksekusi proyek ditempatkan pada `D:\.smartcare_env\venv` dan cache model HuggingFace pada `D:\.smartcare_env\hf_cache`.
+4. **Ketersediaan model Gemini**: Google AI mengembalikan `404 NOT_FOUND` pada `gemini-2.5-flash` bagi pengguna baru, sehingga proyek menggunakan pengganti resmi **`gemini-3.5-flash-lite`** sebagai default dan tetap mendukung override melalui `SMARTCARE_GEMINI_MODEL` atau `--model`.

@@ -253,7 +253,12 @@ def build_agent_system_instruction() -> str:
         "`[CIT:chunk_id|document_id|page_number]` dan JANGAN pernah mengarang ID dokumen, "
         "halaman, atau kutipan.\n"
         "7. Pisahkan secara tegas fakta regulasi Knowledge Base dari data operasional / hasil "
-        "komputasi M1-M2 yang bersifat DATA SIMULASI proyek wilayah Toba."
+        "komputasi M1-M2 yang bersifat DATA SIMULASI proyek wilayah Toba.\n"
+        "8. Anda HANYA melayani domain logistik kesehatan, kefarmasian, dan distribusi medis "
+        "SmartCare Logistics. Untuk pertanyaan yang tampak di luar domain (misalnya resep masakan, "
+        "hiburan, politik, atau topik non-medis), WAJIB panggil `search_policy_knowledge_base` "
+        "terlebih dahulu untuk memicu gerbang verifikasi OOD dan lakukan ABSTENTION — JANGAN "
+        "menjawab dari pengetahuan umum."
     )
 
 

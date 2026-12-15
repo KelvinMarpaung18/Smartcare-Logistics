@@ -1,8 +1,10 @@
 """
 SmartCare Logistics - Sub-tahap 3A: Konfigurasi Gemini API & Agent.
 
-Mengelola konfigurasi model `gemini-2.5-flash`, pembacaan aman `GEMINI_API_KEY`
-dari environment variable, batas iterasi ReAct agent, dan timeout MCP/LLM
+Mengelola konfigurasi model default `gemini-3.5-flash-lite` (pengganti resmi Google AI
+untuk `gemini-2.5-flash` yang mengembalikan 404 NOT_FOUND bagi pengguna baru, dengan tetap
+mendukung override melalui `SMARTCARE_GEMINI_MODEL` maupun `--model`), pembacaan aman
+`GEMINI_API_KEY` dari environment variable, batas iterasi ReAct agent, dan timeout MCP/LLM
 tanpa pernah menuliskan atau mencetak API key ke log maupun repr.
 """
 
@@ -13,7 +15,7 @@ from typing import Any, Dict, Mapping, Optional
 from google import genai
 from google.genai import types
 
-DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_MAX_ITERATIONS = 8
 DEFAULT_MCP_STARTUP_TIMEOUT_SECONDS = 30.0
 DEFAULT_MCP_CALL_TIMEOUT_SECONDS = 90.0
@@ -42,7 +44,7 @@ def mask_api_key(api_key: Optional[str]) -> str:
 @dataclass(frozen=True)
 class AgentConfig:
     """
-    Konfigurasi aman untuk Gemini 2.5 Flash dan MCP Client Bridge.
+    Konfigurasi aman untuk Gemini API (default `gemini-3.5-flash-lite`) dan MCP Client Bridge.
 
     Catatan keamanan:
     - `gemini_api_key` tidak pernah dicetak di `__repr__` maupun `to_safe_dict()`.

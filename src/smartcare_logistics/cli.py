@@ -181,7 +181,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="smartcare-agent",
         description=(
-            "SmartCare Logistics Enterprise AI Agent CLI (Gemini 2.5 Flash + FastMCP + RAG T03). "
+            f"SmartCare Logistics Enterprise AI Agent CLI ({DEFAULT_GEMINI_MODEL} + FastMCP + RAG T03). "
             "Memerlukan environment variable GEMINI_API_KEY."
         ),
     )

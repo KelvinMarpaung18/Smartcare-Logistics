@@ -289,11 +289,11 @@ Ambang batas kemiripan kosinus dikalibrasi pada `OOD_SIMILARITY_THRESHOLD = 0.80
 ## 🤖 MILESTONE 4 (T04): ENTERPRISE AI AGENT PIPELINE (LLM + RAG + FASTMCP)
 
 ### 🎯 Tujuan Milestone 4
-Milestone 4 menghubungkan komponen AI terpisah dari M1 (`search.py`), M2 (`solver.py`), dan M3 (`knowledge_base/`) ke dalam satu **Enterprise AI Agent Pipeline** yang terintegrasi. Agen menggunakan **Gemini 2.5 Flash** melalui SDK resmi `google-genai`, menalar secara otonom melalui **ReAct Agent Loop**, mengakses fungsi bisnis dan basis data melalui **FastMCP**, serta memverifikasi fakta dan sitasi dokumen menggunakan **Grounded Generation**.
+Milestone 4 menghubungkan komponen AI terpisah dari M1 (`search.py`), M2 (`solver.py`), dan M3 (`knowledge_base/`) ke dalam satu **Enterprise AI Agent Pipeline** yang terintegrasi. Agen menggunakan **Google Gemini API** (default: **`gemini-3.5-flash-lite`**, pengganti resmi Google untuk `gemini-2.5-flash` yang mengembalikan `404 NOT_FOUND` bagi pengguna baru; tetap dapat diubah melalui `SMARTCARE_GEMINI_MODEL` atau `--model`) melalui SDK resmi `google-genai`, menalar secara otonom melalui **ReAct Agent Loop**, mengakses fungsi bisnis dan basis data melalui **FastMCP**, serta memverifikasi fakta dan sitasi dokumen menggunakan **Grounded Generation**.
 
 ### 🏗️ Arsitektur Agen & Alur ReAct Loop
 Sistem menerapkan pemisahan tanggung jawab ke dalam empat lapisan (lihat diagram lengkap pada [`docs/t04/figures/figure_2_1_architecture.png`](docs/t04/figures/figure_2_1_architecture.png)):
-1. **CLI Entrypoint & Konfigurasi Aman (`cli.py`, `agent_config.py`)**: Entrypoint `smartcare-agent` membaca `GEMINI_API_KEY` dari environment variable, mempertahankan `DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"` dan `DEFAULT_MAX_ITERATIONS = 8`, serta menyamarkan informasi rahasia di log/trace.
+1. **CLI Entrypoint & Konfigurasi Aman (`cli.py`, `agent_config.py`)**: Entrypoint `smartcare-agent` membaca `GEMINI_API_KEY` dari environment variable, mempertahankan `DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"` dan `DEFAULT_MAX_ITERATIONS = 8`, serta menyamarkan informasi rahasia di log/trace.
 2. **ReAct Agent Loop (`agent_core.py`)**: `SmartCareReActAgent.run()` menonaktifkan *automatic function calling* dan *private thoughts* (`AutomaticFunctionCallingConfig(disable=True)`, `ThinkingConfig(include_thoughts=False)`), lalu menjalankan siklus manual *Thought → Action → Observation*. Agen menerapkan Read-Only Guard (`ORDER_NOT_AUTHORIZED`), Duplicate Failed Action Guard (`DUPLICATE_ACTION_BLOCKED`), Zero-Tool Guard, Citation Gate, *self-correction*, dan mencatat jejak operasional pada `AgentTrace`.
 3. **Interoperabilitas MCP (`mcp_client.py`, `mcp_server.py`)**: `MCPToolBridge` menemukan skema tool dan menormalkan `$defs`/`$ref` menjadi `FunctionDeclaration` Gemini, lalu berkomunikasi dengan `FastMCP Server` (*"SmartCare Logistics Enterprise MCP Server"*, `strict_input_validation=True`, `mask_error_details=True`) melalui transport `in-memory` atau `PythonStdioTransport` (dengan penghapusan API key dari environment subproses).
 4. **Database Operasional SQLite (`database.py`) & Aset Visual**: Mengelola 6 tabel (`facilities`, `vehicles`, `medical_inventory`, `shipments`, `shipment_items`, `cold_chain_logs`) dengan 9 foreign key (`PRAGMA foreign_keys = ON`) dan transaksi ACID (lihat ERD di [`docs/erd_smartcare_logistics.png`](docs/erd_smartcare_logistics.png)).
@@ -329,13 +329,16 @@ uv run python -m smartcare_logistics.mcp_server
 uv run smartcare-agent --show-trace
 uv run smartcare-agent --show-trace --query "Berapa standar suhu penyimpanan vaksin sensitif beku?"
 
-# 5. Menjalankan seluruh regression test suite M1–T04
+# 5. Menjalankan evaluasi live 6 skenario end-to-end ke Gemini API
+uv run python -m smartcare_logistics.run_live_evaluation
+
+# 6. Menjalankan seluruh regression test suite M1–T04
 uv run pytest -v
 ```
 
 ### ⚠️ Batasan Implementasi T04
 * **Status Data Simulasi**: Keenam tabel SQLite bertanda `is_simulation = 1`. Kolom *provenance* pada `facilities` memisahkan 10 fasilitas rujukan M1/M2 (`M1_M2_REAL_REFERENCE`) dari 3 hub model (`M1_M2_MODEL_HUB`), tetapi seluruh data stok, armada, pengiriman, dan log suhu tetap **DATA SIMULASI** dan belum terhubung ke SIMRS, ERP, atau API Dinas Kesehatan eksternal.
-* **Kendala Live Gemini 2.5 Flash API**: Konfigurasi tetap menggunakan `gemini-2.5-flash`. Pemeriksaan daftar/detail model melalui SDK `google-genai` berhasil, namun pemanggilan `generateContent` mengembalikan error `404 NOT_FOUND` dari server Google (penghentian untuk pengguna baru per 1 Desember 2026). Oleh karena itu, enam skenario `AgentTrace` pada [`docs/t04/AGENT_TRACE_EVIDENCE.md`](docs/t04/AGENT_TRACE_EVIDENCE.md) dijalankan nyata terhadap FastMCP/SQLite/M1–M3 menggunakan `_ReplayGeminiAdapter` (**`OFFLINE_REPLAY_DETERMINISTIC`**), bukan pengujian *live* Gemini API.
+* **Migrasi Model & Verifikasi Live Gemini API**: Google AI mengembalikan `404 NOT_FOUND` pada `gemini-2.5-flash` bagi pengguna baru sehingga model default dimigrasikan ke pengganti resmi Google **`gemini-3.5-flash-lite`** (tetap dapat disesuaikan melalui `--model` atau `SMARTCARE_GEMINI_MODEL`). Keenam skenario `AgentTrace` pada [`docs/t04/AGENT_TRACE_EVIDENCE.md`](docs/t04/AGENT_TRACE_EVIDENCE.md) kini telah **diverifikasi secara LIVE** menggunakan Google Gemini API nyata (`GoogleGenAIModelAdapter`) beserta FastMCP/SQLite/M1–M3 (**6/6 PASS**), sementara regression suite `pytest` tetap memakai adapter deterministik offline agar pengujian berjalan cepat tanpa ketergantungan jaringan maupun kuota API.
 
 ---
 
@@ -378,9 +381,10 @@ SmartCare-Logistics/
 │   ├── mcp_server.py       # T04: FastMCP Server & 6 MCP Tools (lazy M3 loader)
 │   ├── mcp_client.py       # T04: MCPToolBridge & normalisasi schema Gemini
 │   ├── grounding.py        # T04: GroundingVerifier & VerifiedEvidenceStore
-│   ├── agent_config.py     # T04: AgentConfig aman (gemini-2.5-flash, masking)
+│   ├── agent_config.py     # T04: AgentConfig aman (gemini-3.5-flash-lite, masking)
 │   ├── agent_core.py       # T04: SmartCareReActAgent, AgentTrace & guardrails
 │   ├── cli.py              # T04: Entrypoint CLI smartcare-agent
+│   ├── run_live_evaluation.py # T04: Evaluasi LIVE 6 skenario ke Gemini API
 │   └── main.py             # M1, M2 & M3: Skrip eksekusi terpadu sistem
 ├── docs/
 │   ├── erd_smartcare_logistics.png   # ERD database operasional SQLite
@@ -424,6 +428,9 @@ SmartCare-Logistics/
 
    # Menjalankan FastMCP Server secara terpisah (mode stdio)
    uv run python -m smartcare_logistics.mcp_server
+
+   # Menjalankan evaluasi LIVE 6 skenario ke Google Gemini API
+   uv run python -m smartcare_logistics.run_live_evaluation
    ```
 
 3. **Menjalankan Modul Milestone 1, 2, & 3**:
