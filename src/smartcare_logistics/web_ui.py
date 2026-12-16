@@ -1,20 +1,19 @@
 """
 SmartCare Logistics - Milestone 5: Antarmuka Web Interaktif Gradio & Integrasi Sistem.
 
-Mengemas seluruh pipeline cerdas Milestone 1 s.d. Milestone 4 ke dalam dashboard
-web interaktif berbasis Gradio (`gr.Blocks`, `gr.Chatbot`) dengan transparansi penuh:
-- Pengaliran respons bertahap (*streaming*) dan progres langkah ReAct *real-time*
-- Manajemen sesi percakapan *multi-turn* yang mempertahankan konteks antar-pertanyaan
-- Panel referensi dokumen terhubung (*Grounded Sources* + pemisahan label `DATA SIMULASI`)
-- Accordion jejak penalaran ReAct (`<details>`) per turn tanpa membocorkan *private CoT*
-- Indikator status live FastMCP Server & 6 MCP Tools
-- Kontrol *Human-in-the-Loop* (model, batas iterasi, mode *Read-Only*, dan tombol skenario).
+Desain UI: Clinical Minimalist Light (gaya Linear / Claude / SaaS Medis Modern):
+- Top navbar ramping dengan branding medis teal, badge model aktif, & tombol `+ Sesi Baru`
+- Area chat lapang di sebelah kiri (62%) dengan chip skenario cepat & composer melayang
+- Panel kanan `Transparency Inspector` (38%) berisi 3 kartu putih bersih:
+  1. `MCP Tools Status`: status chip 6 alat FastMCP dengan indikator dot warna
+  2. `Grounded Sources`: sitasi dokumen Permenkes/WHO, halaman, `chunk_id`, & label simulasi
+  3. `ReAct Reasoning Trace`: accordion `<details>` per turn tanpa membocorkan *private CoT*
+- Manajemen sesi *multi-turn*, *token/chunk streaming*, dan kontrol *Human-in-the-Loop*.
 """
 
 import argparse
 import asyncio
 import copy
-from dataclasses import dataclass, field
 import html
 import json
 from pathlib import Path
@@ -35,12 +34,10 @@ from smartcare_logistics.agent_core import (
 )
 from smartcare_logistics.cli import load_dotenv_file
 from smartcare_logistics.grounding import (
-    STATUS_GROUNDED,
     STATUS_INSUFFICIENT_EVIDENCE,
     STATUS_INVALID_CITATION,
     STATUS_INVALID_EVIDENCE,
     STATUS_OUT_OF_DOMAIN,
-    STATUS_SIMULATION_DATA,
 )
 from smartcare_logistics.mcp_client import MCPToolBridge
 from smartcare_logistics.mcp_server import create_mcp_server
@@ -59,173 +56,430 @@ MCP_TOOL_CATALOG: List[Tuple[str, str, str]] = [
 
 DEMO_SCENARIOS: List[Tuple[str, str]] = [
     (
-        "📦 Stok & Rute M1",
+        "Stok & Rute M1",
         "Periksa ketersediaan stok vaksin yang membutuhkan rantai dingin di fasilitas Balige (FAC_S0_BALIGE) dan hitung rute terpendek ke RSUD Pangururan (S6).",
     ),
     (
-        "📚 Kebijakan Suhu M3",
+        "Suhu Rantai Dingin",
         "Berapa standar suhu penyimpanan cold chain vaksin sensitif beku di Puskesmas dan cold box?",
     ),
     (
-        "🔄 Lanjutan Multi-Turn",
+        "Lanjutan Multi-Turn",
         "Berdasarkan stok vaksin tersebut, alokasikan armada cold-chain yang tersedia untuk pengiriman ke RSUD_Porsea tanpa membuat pesanan dulu.",
     ),
     (
-        "🚫 Uji OOD (Luar Domain)",
+        "Uji OOD (Luar Domain)",
         "Bagaimana resep bumbu memasak ikan mas arsik khas Danau Toba?",
     ),
     (
-        "⚠️ Uji Near-OOD (Gaji)",
+        "Uji Near-OOD (Gaji)",
         "Berapa gaji dan tunjangan apoteker penanggung jawab di Puskesmas menurut Permenkes 74 Tahun 2016?",
     ),
     (
-        "🛠️ Uji Self-Correction",
+        "Uji Self-Correction",
         "Kirimkan 10 vial vaksin DPT (INV_VAC_DPT_01) dari FAC_S0_BALIGE ke FAC_S1_PORSEA dengan shipment_id SHP-WEB-005. Coba gunakan kendaraan VEH_A2 terlebih dahulu; jika ditolak karena rantai dingin, koreksi sendiri ke armada cold-chain yang sesuai.",
     ),
 ]
 
 CUSTOM_CSS = """
-.smartcare-hero {
-    background: linear-gradient(135deg, #0f4c5c 0%, #136f63 55%, #1b8a7a 100%);
-    color: #ffffff;
-    padding: 18px 22px;
-    border-radius: 14px;
-    margin-bottom: 10px;
-    box-shadow: 0 6px 20px rgba(15, 76, 92, 0.16);
+:root, .dark, body.dark, gradio-app, gradio-app.dark {
+    --body-background-fill: #FAFAFA !important;
+    --background-fill-primary: #FFFFFF !important;
+    --background-fill-secondary: #FFF5F5 !important;
+    --block-background-fill: #FFFFFF !important;
+    --panel-background-fill: #FFFFFF !important;
+    --input-background-fill: #FFFFFF !important;
+    --body-text-color: #111827 !important;
+    --body-text-color-subdued: #4B5563 !important;
+    --block-label-text-color: #111827 !important;
+    --block-label-background-fill: #FFFFFF !important;
+    --block-title-text-color: #991B1B !important;
+    --border-color-primary: #E5E7EB !important;
+    --border-color-accent: #FCA5A5 !important;
+    --code-background-fill: #FEF2F2 !important;
+    --color-accent: #DC2626 !important;
+    --color-accent-soft: #FEF2F2 !important;
+    --button-primary-background-fill: #DC2626 !important;
+    --button-primary-background-fill-hover: #B91C1C !important;
+    --button-primary-text-color: #FFFFFF !important;
+    --button-primary-border-color: #DC2626 !important;
+    --button-secondary-background-fill: #FFFFFF !important;
+    --button-secondary-background-fill-hover: #FEF2F2 !important;
+    --button-secondary-text-color: #991B1B !important;
+    --button-secondary-border-color: #FCA5A5 !important;
+    --chatbot-background-fill: #FFFFFF !important;
+    --shadow-drop: none !important;
+    color-scheme: light !important;
 }
-.smartcare-hero h1 {
-    margin: 0 0 6px 0;
-    font-size: 1.45rem;
-    font-weight: 700;
-    color: #ffffff;
+html, body, gradio-app {
+    background-color: #FAFAFA !important;
+    color: #111827 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    overflow-x: hidden !important;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
 }
-.smartcare-hero p {
-    margin: 0 0 10px 0;
-    font-size: 0.92rem;
-    color: #e6f6f4;
+.gradio-container {
+    max-width: 100% !important;
+    width: 100% !important;
+    margin: 0 auto !important;
+    padding: 14px 22px !important;
+    background-color: #FAFAFA !important;
+    color: #111827 !important;
 }
-.sc-badge-row {
+.gradio-container code {
+    color: #991B1B !important;
+    background: #FEF2F2 !important;
+    border: 1px solid #FECACA !important;
+    padding: 1px 5px !important;
+    border-radius: 4px !important;
+}
+/* Force light theme on Gradio Chatbot, Accordion, Textbox & Slider */
+.gr-box, .gr-panel, .block, .form, .accordion, [data-testid="chatbot"] {
+    background-color: #FFFFFF !important;
+    color: #111827 !important;
+    border-color: #E5E7EB !important;
+}
+[data-testid="chatbot"] .wrapper,
+[data-testid="chatbot"] .bubble-wrap,
+[data-testid="chatbot"] .message-wrap,
+[data-testid="chatbot"] .empty,
+[data-testid="chatbot"] .placeholder {
+    background-color: #FFFFFF !important;
+    color: #374151 !important;
+}
+[data-testid="chatbot"] .placeholder {
+    text-align: center !important;
+    max-width: 560px !important;
+    margin: auto !important;
+    padding: 26px 28px !important;
+    border-radius: 14px !important;
+    border: 1px solid #FECACA !important;
+    background: linear-gradient(180deg, #FFFFFF 0%, #FFF5F5 100%) !important;
+    box-shadow: 0 4px 14px rgba(220, 38, 38, 0.06) !important;
+}
+[data-testid="chatbot"] .placeholder h3 {
+    color: #991B1B !important;
+    font-size: 1.18rem !important;
+    font-weight: 700 !important;
+    margin: 0 0 10px 0 !important;
+}
+[data-testid="chatbot"] .placeholder p {
+    color: #374151 !important;
+    font-size: 0.92rem !important;
+    line-height: 1.55 !important;
+    margin: 0 !important;
+}
+[data-testid="chatbot"] .user {
+    background-color: #FEF2F2 !important;
+    border: 1px solid #FECACA !important;
+    color: #111827 !important;
+}
+[data-testid="chatbot"] .bot {
+    background-color: #FFFFFF !important;
+    border: 1px solid #E5E7EB !important;
+    color: #111827 !important;
+}
+.accordion > .label-wrap {
+    background-color: #FFFFFF !important;
+    color: #991B1B !important;
+}
+.accordion > .label-wrap span,
+.accordion > .label-wrap svg {
+    color: #991B1B !important;
+}
+/* Slim Top Navbar */
+.sc-navbar-row {
+    background: #FFFFFF !important;
+    border: 1px solid #FECACA !important;
+    border-top: 3px solid #DC2626 !important;
+    border-radius: 12px !important;
+    padding: 8px 16px !important;
+    margin-bottom: 12px !important;
+    align-items: center !important;
+    box-shadow: 0 1px 4px rgba(220, 38, 38, 0.06) !important;
+}
+.sc-brand-wrap {
     display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-}
-.sc-badge {
-    background: rgba(255, 255, 255, 0.16);
-    border: 1px solid rgba(255, 255, 255, 0.28);
-    color: #ffffff;
-    padding: 3px 10px;
-    border-radius: 999px;
-    font-size: 0.78rem;
-    font-weight: 600;
-}
-.sc-panel {
-    border: 1px solid #d7e2e6;
-    border-radius: 12px;
-    padding: 12px 14px;
-    background: #ffffff;
-    margin-bottom: 8px;
-}
-.sc-panel-title {
-    font-weight: 700;
-    font-size: 0.95rem;
-    color: #0f4c5c;
-    margin-bottom: 8px;
-    display: flex;
-    justify-content: space-between;
     align-items: center;
-}
-.sc-tool-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 7px;
-}
-.sc-tool-card {
-    border: 1px solid #e2eaed;
-    border-radius: 9px;
-    padding: 7px 9px;
-    background: #f8fbfc;
-    font-size: 0.80rem;
-}
-.sc-tool-top {
-    display: flex;
     justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+.sc-brand-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.sc-logo-box {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    background: #FEF2F2;
+    border: 1px solid #FECACA;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.sc-brand-title {
+    font-size: 1.08rem;
+    font-weight: 700;
+    color: #991B1B !important;
+    letter-spacing: -0.01em;
+}
+.sc-brand-sub {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #B91C1C !important;
+    background: #FEF2F2;
+    border: 1px solid #FECACA;
+    padding: 2px 10px;
+    border-radius: 999px;
+}
+.sc-nav-pills {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.sc-nav-pill {
+    display: inline-flex;
     align-items: center;
     gap: 6px;
-    margin-bottom: 3px;
+    font-size: 0.77rem;
+    font-weight: 600;
+    color: #1F2937 !important;
+    background: #FFFFFF;
+    border: 1px solid #E5E7EB;
+    padding: 4px 10px;
+    border-radius: 999px;
 }
-.sc-tool-name {
+.sc-dot-green {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #10B981;
+    display: inline-block;
+}
+.sc-dot-amber {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #F59E0B;
+    display: inline-block;
+}
+.sc-dot-red {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #DC2626;
+    display: inline-block;
+}
+.sc-dot-teal {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #DC2626;
+    display: inline-block;
+}
+/* Chat Workspace & Floating Composer */
+.sc-chat-stage {
+    background: #FFFFFF !important;
+    border: 1px solid #E5E7EB !important;
+    border-radius: 14px !important;
+    padding: 12px 14px !important;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04) !important;
+}
+.sc-chip-row {
+    gap: 6px !important;
+    margin-top: 6px !important;
+    margin-bottom: 4px !important;
+}
+.sc-chip-btn button {
+    background: #FFFFFF !important;
+    border: 1px solid #FCA5A5 !important;
+    color: #991B1B !important;
+    border-radius: 999px !important;
+    font-size: 0.78rem !important;
+    font-weight: 600 !important;
+    padding: 5px 12px !important;
+    box-shadow: none !important;
+}
+.sc-chip-btn button:hover {
+    background: #FEF2F2 !important;
+    border-color: #DC2626 !important;
+    color: #7F1D1D !important;
+}
+.sc-primary-btn button {
+    background: #DC2626 !important;
+    border: 1px solid #DC2626 !important;
+    color: #FFFFFF !important;
+    font-weight: 600 !important;
+}
+.sc-primary-btn button:hover {
+    background: #B91C1C !important;
+    border-color: #B91C1C !important;
+}
+.sc-composer {
+    border: 1px solid #FCA5A5 !important;
+    border-radius: 12px !important;
+    padding: 6px 8px !important;
+    background: #FFFFFF !important;
+    margin-top: 8px !important;
+    align-items: center !important;
+    box-shadow: 0 2px 8px rgba(220, 38, 38, 0.05) !important;
+}
+.sc-composer textarea {
+    border: none !important;
+    box-shadow: none !important;
+    background: #FFFFFF !important;
+    color: #111827 !important;
+}
+/* Right Transparency Inspector */
+.sc-inspector-header {
+    font-size: 1.02rem;
+    font-weight: 700;
+    color: #991B1B !important;
+    margin: 2px 0 8px 2px;
+    letter-spacing: -0.01em;
+}
+.sc-card {
+    background: #FFFFFF !important;
+    border: 1px solid #E5E7EB !important;
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+.sc-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+.sc-card-title {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: #991B1B !important;
+}
+.sc-meta-line {
+    font-size: 0.76rem;
+    color: #374151 !important;
+    margin-bottom: 8px;
+}
+.sc-chip-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.sc-mcp-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid #FECACA;
+    background: #FFF5F5;
+    font-size: 0.75rem;
+    color: #111827 !important;
+}
+.sc-mcp-chip-name {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-weight: 600;
-    font-size: 0.74rem;
-    color: #16323a;
-    word-break: break-all;
+    font-size: 0.72rem;
+    color: #111827 !important;
+}
+.sc-mcp-chip-state {
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: #991B1B !important;
 }
 .sc-pill {
-    padding: 1px 7px;
+    padding: 2px 8px;
     border-radius: 999px;
-    font-size: 0.70rem;
+    font-size: 0.69rem;
     font-weight: 700;
     white-space: nowrap;
 }
-.sc-pill-ok { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
-.sc-pill-run { background: #fef9c3; color: #854d0e; border: 1px solid #fde047; }
-.sc-pill-err { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
-.sc-pill-ready { background: #e0f2fe; color: #075985; border: 1px solid #bae6fd; }
-.sc-pill-warn { background: #ffedd5; color: #9a3412; border: 1px solid #fdba74; }
+.sc-pill-ok { background: #ECFDF5; color: #047857 !important; border: 1px solid #A7F3D0; }
+.sc-pill-run { background: #FEFCE8; color: #A16207 !important; border: 1px solid #FDE047; }
+.sc-pill-err { background: #FEF2F2; color: #B91C1C !important; border: 1px solid #FECACA; }
+.sc-pill-ready { background: #FEF2F2; color: #B91C1C !important; border: 1px solid #FECACA; }
+.sc-pill-warn { background: #FFFBEB; color: #B45309 !important; border: 1px solid #FDE68A; }
 .sc-cit-card {
-    border-left: 4px solid #136f63;
-    background: #f6fbfa;
+    border: 1px solid #FECACA;
+    border-left: 3px solid #DC2626;
+    background: #FFFDFD;
     border-radius: 8px;
-    padding: 8px 10px;
-    margin-top: 8px;
-    font-size: 0.82rem;
-}
-.sc-sim-banner {
-    border-left: 4px solid #d97706;
-    background: #fffbeb;
-    color: #78350f;
-    border-radius: 8px;
-    padding: 8px 10px;
+    padding: 9px 11px;
     margin-top: 8px;
     font-size: 0.80rem;
+    color: #111827 !important;
 }
-.sc-abstain-banner {
-    border-left: 4px solid #dc2626;
-    background: #fef2f2;
-    color: #7f1d1d;
+.sc-sim-banner {
+    border: 1px solid #FDE68A;
+    border-left: 3px solid #D97706;
+    background: #FFFBEB;
+    color: #92400E !important;
     border-radius: 8px;
     padding: 8px 10px;
     margin-top: 8px;
-    font-size: 0.81rem;
+    font-size: 0.78rem;
+}
+.sc-abstain-banner {
+    border: 1px solid #FECACA;
+    border-left: 3px solid #DC2626;
+    background: #FEF2F2;
+    color: #991B1B !important;
+    border-radius: 8px;
+    padding: 8px 10px;
+    margin-top: 8px;
+    font-size: 0.79rem;
 }
 details.sc-trace-turn {
-    border: 1px solid #d7e2e6;
+    border: 1px solid #FECACA;
     border-radius: 10px;
     padding: 8px 10px;
     margin-bottom: 8px;
-    background: #fcfdfe;
+    background: #FFFFFF;
+    color: #111827 !important;
 }
 details.sc-trace-turn > summary {
     cursor: pointer;
     font-weight: 600;
-    font-size: 0.84rem;
-    color: #0f4c5c;
+    font-size: 0.82rem;
+    color: #991B1B !important;
 }
 .sc-trace-step {
-    border-top: 1px dashed #dde6ea;
+    border: 1px solid #FEE2E2;
+    background: #FFFDFD;
+    border-radius: 8px;
     margin-top: 7px;
-    padding-top: 7px;
-    font-size: 0.80rem;
+    padding: 7px 9px;
+    font-size: 0.78rem;
+    color: #111827 !important;
 }
 .sc-trace-code {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 0.75rem;
-    background: #f1f5f9;
+    font-size: 0.72rem;
+    background: #FFFFFF;
+    border: 1px solid #E5E7EB;
     padding: 4px 6px;
     border-radius: 6px;
-    margin-top: 3px;
+    margin-top: 4px;
     white-space: pre-wrap;
     word-break: break-word;
+    color: #1F2937 !important;
+}
+"""
+
+FORCE_LIGHT_JS = """
+() => {
+    document.documentElement.classList.remove('dark');
+    document.body.classList.remove('dark');
+    document.documentElement.style.colorScheme = 'light';
 }
 """
 
@@ -257,6 +511,17 @@ def _status_pill_class(status: str) -> str:
     return "sc-pill sc-pill-ready"
 
 
+def _dot_class(status: str) -> str:
+    up = (status or "").upper()
+    if up in ("OK", "ONLINE", "GROUNDED", "SUCCESS", "COMPLETED"):
+        return "sc-dot-green"
+    if up in ("RUNNING", "THINKING"):
+        return "sc-dot-amber"
+    if up in ("ERROR", "FAILED", "TRANSPORT_ERROR", "BUSINESS_ERROR", "OUT_OF_DOMAIN", "INVALID_CITATION"):
+        return "sc-dot-red"
+    return "sc-dot-teal"
+
+
 def render_mcp_status_html(
     tool_states: Optional[Dict[str, str]] = None,
     *,
@@ -266,62 +531,59 @@ def render_mcp_status_html(
     turn_count: int = 0,
     read_only_mode: bool = False,
 ) -> str:
-    """Merender indikator status FastMCP Server, model aktif, dan 6 MCP tools."""
+    """Merender kartu `MCP Tools Status` bergaya Clinical Minimalist chips dengan dot warna."""
     states = tool_states or _default_tool_states()
     srv_label = "ONLINE" if connected else "STANDBY"
     srv_cls = "sc-pill sc-pill-ok" if connected else "sc-pill sc-pill-ready"
     ro_badge = '<span class="sc-pill sc-pill-warn">READ-ONLY LOCK</span>' if read_only_mode else ""
 
-    cards_html: List[str] = []
+    chips_html: List[str] = []
     for name, module_tag, desc in MCP_TOOL_CATALOG:
         st = states.get(name, "READY")
-        cls = _status_pill_class(st)
-        cards_html.append(
+        dot_cls = _dot_class(st)
+        title_attr = html.escape(f"{module_tag} · {desc} ({st})")
+        chips_html.append(
             f"""
-            <div class="sc-tool-card">
-                <div class="sc-tool-top">
-                    <span class="sc-tool-name">{html.escape(name)}</span>
-                    <span class="{cls}">{html.escape(st)}</span>
-                </div>
-                <div style="color:#475569;font-size:0.75rem;">
-                    <b>{html.escape(module_tag)}</b> · {html.escape(desc)}
-                </div>
+            <div class="sc-mcp-chip" title="{title_attr}">
+                <span class="{dot_cls}"></span>
+                <span class="sc-mcp-chip-name">{html.escape(name)}</span>
+                <span class="sc-mcp-chip-state">{html.escape(st)}</span>
             </div>
             """
         )
 
     return f"""
-    <div class="sc-panel">
-        <div class="sc-panel-title">
-            <span>🔌 Status FastMCP Server &amp; 6 Alat Operasional</span>
+    <div class="sc-card">
+        <div class="sc-card-head">
+            <span class="sc-card-title">MCP Tools Status (6 Alat)</span>
             <span style="display:flex;gap:6px;align-items:center;">
                 {ro_badge}
                 <span class="{srv_cls}">MCP: {html.escape(srv_label)} ({html.escape(transport)})</span>
             </span>
         </div>
-        <div style="font-size:0.78rem;color:#334155;margin-bottom:8px;">
-            <b>Model:</b> <code>{html.escape(model_name)}</code> &nbsp;|&nbsp;
-            <b>Turn Sesi Aktif:</b> {int(turn_count)}
+        <div class="sc-meta-line">
+            Model: <code>{html.escape(model_name)}</code> &nbsp;·&nbsp;
+            Turn Sesi: <b>{int(turn_count)}</b>
         </div>
-        <div class="sc-tool-grid">
-            {''.join(cards_html)}
+        <div class="sc-chip-grid">
+            {''.join(chips_html)}
         </div>
     </div>
     """
 
 
 def render_grounded_sources_html(response: Optional[AgentResponse] = None) -> str:
-    """Merender panel referensi dokumen terhubung (Grounded Sources) dan label simulasi."""
+    """Merender kartu `Grounded Sources` bergaya Clinical Minimalist dengan badge & kutipan."""
     if response is None:
         return """
-        <div class="sc-panel">
-            <div class="sc-panel-title">
-                <span>📚 Referensi Dokumen &amp; Grounded Sources</span>
+        <div class="sc-card">
+            <div class="sc-card-head">
+                <span class="sc-card-title">Grounded Sources</span>
                 <span class="sc-pill sc-pill-ready">MENUNGGU KUERI</span>
             </div>
-            <div style="font-size:0.82rem;color:#475569;">
-                Kirim pertanyaan untuk melihat status verifikasi fakta, sitasi dokumen
-                Permenkes/WHO beserta nomor halaman dan <code>chunk_id</code>, serta label sumber simulasi.
+            <div style="font-size:0.80rem;color:#64748B;line-height:1.45;">
+                Ajukan pertanyaan untuk memverifikasi rujukan dokumen Permenkes/WHO
+                (lengkap dengan halaman dan <code>chunk_id</code>) serta label provenance simulasi.
             </div>
         </div>
         """
@@ -338,20 +600,23 @@ def render_grounded_sources_html(response: Optional[AgentResponse] = None) -> st
             page_no = html.escape(str(cit.get("page_number", "?")))
             chunk_id = html.escape(str(cit.get("chunk_id", "-")))
             score = cit.get("retrieval_score")
-            score_txt = f" · Skor: {float(score):.4f}" if isinstance(score, (int, float)) else ""
+            score_txt = f" · Skor {float(score):.4f}" if isinstance(score, (int, float)) else ""
             excerpt = html.escape(str(cit.get("excerpt", "")).strip())
-            if len(excerpt) > 280:
-                excerpt = excerpt[:277] + "..."
+            if len(excerpt) > 260:
+                excerpt = excerpt[:257] + "..."
             blocks.append(
                 f"""
                 <div class="sc-cit-card">
-                    <div style="font-weight:700;color:#0f4c5c;">
-                        {idx}. [{doc_id}] {doc_name} — Hal. {page_no}
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                        <span style="font-weight:700;color:#0F172A;">
+                            {idx}. [{doc_id}] {doc_name} — Hal. {page_no}
+                        </span>
+                        <span class="sc-pill sc-pill-ok">GROUNDED</span>
                     </div>
-                    <div style="color:#475569;font-size:0.75rem;margin:2px 0;">
-                        {doc_title} &nbsp;|&nbsp; <code>{chunk_id}</code>{html.escape(score_txt)}
+                    <div style="color:#64748B;font-size:0.73rem;margin:3px 0;">
+                        {doc_title} · <code>{chunk_id}</code>{html.escape(score_txt)}
                     </div>
-                    {f'<div style="color:#1e293b;margin-top:4px;">&ldquo;{excerpt}&rdquo;</div>' if excerpt else ''}
+                    {f'<div style="color:#334155;margin-top:4px;line-height:1.4;">&ldquo;{excerpt}&rdquo;</div>' if excerpt else ''}
                 </div>
                 """
             )
@@ -370,7 +635,7 @@ def render_grounded_sources_html(response: Optional[AgentResponse] = None) -> st
         blocks.append(
             f"""
             <div class="sc-abstain-banner">
-                🛡️ <b>Mitigasi Halusinasi Aktif ({html.escape(g_status)}):</b>
+                🛡️ <b>Mitigasi Halusinasi ({html.escape(g_status)}):</b>
                 Agen melakukan <i>abstention</i> aman karena bukti korpus tidak ditemukan atau tidak mencukupi.
             </div>
             """
@@ -378,20 +643,20 @@ def render_grounded_sources_html(response: Optional[AgentResponse] = None) -> st
 
     if not blocks:
         blocks.append(
-            '<div style="font-size:0.81rem;color:#475569;">'
+            '<div style="font-size:0.80rem;color:#64748B;">'
             "Tidak ada sitasi dokumen korpus maupun data operasional MCP yang digunakan pada respons ini."
             "</div>"
         )
 
     return f"""
-    <div class="sc-panel">
-        <div class="sc-panel-title">
-            <span>📚 Referensi Dokumen &amp; Grounded Sources</span>
+    <div class="sc-card">
+        <div class="sc-card-head">
+            <span class="sc-card-title">Grounded Sources</span>
             <span class="{pill_cls}">{html.escape(g_status)}</span>
         </div>
-        <div style="font-size:0.77rem;color:#475569;margin-bottom:4px;">
-            <b>Sumber:</b> {html.escape(', '.join(response.source_types) if response.source_types else 'NONE')}
-            &nbsp;|&nbsp; <b>Sitasi Terverifikasi:</b> {len(response.verified_citations)}
+        <div class="sc-meta-line">
+            Sumber: <b>{html.escape(', '.join(response.source_types) if response.source_types else 'NONE')}</b>
+            &nbsp;·&nbsp; Sitasi Terverifikasi: <b>{len(response.verified_citations)}</b>
         </div>
         {''.join(blocks)}
     </div>
@@ -403,7 +668,7 @@ def render_reasoning_trace_html(
     *,
     live_events: Optional[List[str]] = None,
 ) -> str:
-    """Merender accordion `<details>` jejak penalaran ReAct per turn tanpa private CoT."""
+    """Merender accordion `<details>` jejak penalaran ReAct bergaya timeline bersih."""
     sections: List[str] = []
 
     if live_events:
@@ -411,8 +676,8 @@ def render_reasoning_trace_html(
         sections.append(
             f"""
             <details class="sc-trace-turn" open>
-                <summary>⚡ Proses ReAct Sedang Berjalan...</summary>
-                <ul style="margin:6px 0 0 18px;padding:0;font-size:0.80rem;color:#0f4c5c;">
+                <summary>⚡ Siklus ReAct Sedang Berjalan...</summary>
+                <ul style="margin:6px 0 0 18px;padding:0;font-size:0.78rem;color:#B91C1C;">
                     {items}
                 </ul>
             </details>
@@ -422,8 +687,8 @@ def render_reasoning_trace_html(
     traces = list(turn_traces or [])
     if not traces and not live_events:
         return (
-            '<div style="font-size:0.82rem;color:#475569;padding:6px;">'
-            "Belum ada jejak penalaran. Ajukan pertanyaan untuk melihat siklus "
+            '<div style="font-size:0.80rem;color:#4B5563;padding:4px 2px;line-height:1.45;">'
+            "Belum ada jejak penalaran. Kirim pertanyaan untuk memeriksa langkah "
             "<i>Thought → Action → Observation → Self-Correction</i> secara transparan."
             "</div>"
         )
@@ -434,7 +699,7 @@ def render_reasoning_trace_html(
         is_latest = idx == total - 1 and not live_events
         open_attr = " open" if is_latest else ""
         turn_no = entry.get("turn_number", idx + 1)
-        q_preview = html.escape(str(entry.get("user_query", ""))[:90])
+        q_preview = html.escape(str(entry.get("user_query", ""))[:85])
         final_status = html.escape(str(entry.get("final_status", "-")))
         g_status = html.escape(str(entry.get("grounding_status", "-")))
         steps = entry.get("steps") or []
@@ -456,15 +721,19 @@ def render_reasoning_trace_html(
             steps_html.append(
                 f"""
                 <div class="sc-trace-step">
-                    <div>
-                        <b>[{html.escape(str(st.get('step_index', '?')))}] {act}</b>
-                        {f' · Tool: <code>{tool}</code>' if tool != '-' else ''}
-                        &nbsp;<span class="{pill_cls}">{obs_st}</span>
-                        {f'&nbsp;<span class="sc-pill sc-pill-ready">{step_g}</span>' if step_g else ''}
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                        <span>
+                            <b>[{html.escape(str(st.get('step_index', '?')))}] {act}</b>
+                            {f' · <code>{tool}</code>' if tool != '-' else ''}
+                        </span>
+                        <span style="display:inline-flex;gap:4px;align-items:center;">
+                            <span class="{pill_cls}">{obs_st}</span>
+                            {f'<span class="sc-pill sc-pill-ready">{step_g}</span>' if step_g else ''}
+                        </span>
                     </div>
                     {f'<div class="sc-trace-code">Args: {args_str}</div>' if args_str else ''}
-                    {f'<div style="color:#334155;margin-top:3px;"><b>Observasi:</b> {summary}</div>' if summary else ''}
-                    {f'<div style="color:#9a3412;margin-top:2px;"><b>Self-Correction:</b> {corr}</div>' if corr else ''}
+                    {f'<div style="color:#334155;margin-top:4px;"><b>Observation:</b> {summary}</div>' if summary else ''}
+                    {f'<div style="color:#B45309;margin-top:3px;"><b>Self-Correction:</b> {corr}</div>' if corr else ''}
                 </div>
                 """
             )
@@ -475,9 +744,9 @@ def render_reasoning_trace_html(
                 <summary>
                     Turn #{turn_no} · {final_status} ({g_status}) — &ldquo;{q_preview}&rdquo;
                 </summary>
-                <div style="font-size:0.75rem;color:#64748b;margin-top:3px;">
-                    Session ID: <code>{html.escape(str(entry.get('session_id', '-')))}</code>
-                    &nbsp;|&nbsp; Iterasi: {html.escape(str(entry.get('iterations_used', 0)))}
+                <div style="font-size:0.73rem;color:#64748B;margin-top:4px;">
+                    Session: <code>{html.escape(str(entry.get('session_id', '-')))}</code>
+                    &nbsp;·&nbsp; Iterasi: {html.escape(str(entry.get('iterations_used', 0)))}
                 </div>
                 {''.join(steps_html)}
             </details>
@@ -768,7 +1037,6 @@ async def stream_chat_turn(
     else:
         display_text = final_answer
 
-    # Perbarui state sesi multi-turn dan riwayat trace
     state["turn_count"] = int(state.get("turn_count", 0)) + 1
     state_history: List[Dict[str, str]] = list(state.get("history") or [])
     state_history.append({"role": "user", "content": cleaned_msg})
@@ -799,7 +1067,6 @@ async def stream_chat_turn(
         read_only_mode=read_only_mode,
     )
 
-    # Pengaliran token bertahap (*streaming*) setelah jawaban terverifikasi oleh GroundingVerifier
     stream_chunks = _chunk_text_for_streaming(display_text, words_per_chunk=8)
     for idx, chunk in enumerate(stream_chunks):
         messages[-1] = {"role": "assistant", "content": chunk}
@@ -832,69 +1099,82 @@ def reset_session(
 
 
 def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Blocks:
-    """Membangun purwarupa dashboard web Gradio SmartCare Logistics (M1–M5)."""
+    """Membangun purwarupa dashboard web Gradio SmartCare Logistics bergaya Clinical Minimalist Light."""
     rt = runtime or SmartCareWebRuntime()
     initial_state = create_initial_session_state()
+    safe_model_label = html.escape(rt.base_config.model_name)
 
-    with gr.Blocks(title="SmartCare Logistics — Enterprise AI Copilot (M1–M5)") as demo:
+    with gr.Blocks(title="SmartCare Logistics — Medical AI Copilot (Toba)", fill_width=True) as demo:
         session_state = gr.State(value=initial_state)
 
-        gr.HTML(
-            """
-            <div class="smartcare-hero">
-                <h1>🚑 SmartCare Logistics — Enterprise AI Copilot (Wilayah Toba)</h1>
-                <p>
-                    Asisten otonom terintegrasi untuk optimasi rute darurat, alokasi armada rantai dingin,
-                    penelusuran regulasi kefarmasian, dan transaksi distribusi medis berbasis transparansi penalaran.
-                </p>
-                <div class="sc-badge-row">
-                    <span class="sc-badge">M1: UCS &amp; A* Route Search</span>
-                    <span class="sc-badge">M2: CSP Fleet Solver (AC-3)</span>
-                    <span class="sc-badge">M3: Hybrid RAG (ChromaDB + BM25)</span>
-                    <span class="sc-badge">M4: ReAct Agent + 6 FastMCP Tools</span>
-                    <span class="sc-badge">M5: Human-in-the-Loop Web UI</span>
-                </div>
-            </div>
-            """
-        )
+        # Slim Top Navigation Bar (Putih - Merah Medis)
+        with gr.Row(elem_classes=["sc-navbar-row"]):
+            with gr.Column(scale=9):
+                gr.HTML(
+                    f"""
+                    <div class="sc-brand-wrap">
+                        <div class="sc-brand-left">
+                            <span class="sc-logo-box" aria-hidden="true">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                                    <path d="M12 4v16M4 12h16" stroke="#DC2626" stroke-width="2.8" stroke-linecap="round"/>
+                                </svg>
+                            </span>
+                            <span class="sc-brand-title">SmartCare Logistics</span>
+                            <span class="sc-brand-sub">Medical AI Copilot (Toba)</span>
+                        </div>
+                        <div class="sc-nav-pills">
+                            <span class="sc-nav-pill"><span class="sc-dot-green"></span>MCP Active (6 Tools)</span>
+                            <span class="sc-nav-pill">Model: {safe_model_label}</span>
+                            <span class="sc-nav-pill">M1 · M2 · M3 · M4 · M5</span>
+                        </div>
+                    </div>
+                    """
+                )
+            with gr.Column(scale=2, min_width=130):
+                reset_btn = gr.Button("+ Sesi Baru", variant="primary", size="sm", elem_classes=["sc-primary-btn"])
 
+        # Main 2-Column Workspace (Left ~62% Chat, Right ~38% Transparency Inspector)
         with gr.Row():
-            with gr.Column(scale=7):
+            with gr.Column(scale=8, elem_classes=["sc-chat-stage"]):
                 chatbot = gr.Chatbot(
                     value=[],
-                    label="Dialog Operasional & Regulasi SmartCare AI",
-                    height=520,
+                    show_label=False,
+                    height=540,
                     layout="bubble",
                     buttons=["copy", "copy_all"],
                     placeholder=(
-                        "Selamat datang di SmartCare Logistics Copilot.\n"
-                        "Ajukan pertanyaan seputar stok vaksin/darah, rute M1, alokasi armada M2, "
-                        "atau regulasi cold-chain Permenkes/WHO (M3), atau klik skenario demo di bawah."
+                        "### 🚑 Selamat datang di SmartCare Logistics AI\n\n"
+                        "Saya siap membantu mengecek ketersediaan stok medis, mencari rute distribusi optimal, "
+                        "mengatur jadwal armada, serta menjawab pertanyaan seputar standar rantai dingin."
                     ),
                 )
 
-                with gr.Row():
-                    query_box = gr.Textbox(
-                        label="Pertanyaan / Instruksi Operasional",
-                        placeholder="Contoh: Periksa stok vaksin di FAC_S0_BALIGE dan hitung rute tercepat ke S6...",
-                        lines=2,
-                        scale=5,
-                        show_label=False,
-                    )
-                    send_btn = gr.Button("Kirim", variant="primary", scale=1)
-                    reset_btn = gr.Button("Sesi Baru", variant="secondary", scale=1)
-
-                gr.Markdown("**🎯 Contoh Skenario Demo Cepat (1-Klik):**")
-                with gr.Row():
+                demo_bindings: List[Tuple[gr.Button, str]] = []
+                with gr.Row(elem_classes=["sc-chip-row"]):
                     for btn_label, prompt_text in DEMO_SCENARIOS[:3]:
-                        btn = gr.Button(btn_label, size="sm")
-                        btn.click(lambda p=prompt_text: p, inputs=None, outputs=query_box)
-                with gr.Row():
+                        btn = gr.Button(btn_label, size="sm", elem_classes=["sc-chip-btn"])
+                        demo_bindings.append((btn, prompt_text))
+
+                with gr.Row(elem_classes=["sc-chip-row"]):
                     for btn_label, prompt_text in DEMO_SCENARIOS[3:]:
-                        btn = gr.Button(btn_label, size="sm")
-                        btn.click(lambda p=prompt_text: p, inputs=None, outputs=query_box)
+                        btn = gr.Button(btn_label, size="sm", elem_classes=["sc-chip-btn"])
+                        demo_bindings.append((btn, prompt_text))
+
+                with gr.Row(elem_classes=["sc-composer"]):
+                    query_box = gr.Textbox(
+                        placeholder="Tanyakan tentang SOP rantai dingin, stok vaksin, rute M1, atau alokasi armada...",
+                        lines=2,
+                        scale=6,
+                        show_label=False,
+                        container=False,
+                    )
+                    send_btn = gr.Button("Kirim", variant="primary", scale=1, min_width=90, elem_classes=["sc-primary-btn"])
+
+                for btn, prompt_text in demo_bindings:
+                    btn.click(lambda p=prompt_text: p, inputs=None, outputs=query_box)
 
             with gr.Column(scale=5):
+                gr.HTML('<div class="sc-inspector-header">Transparency Inspector</div>')
                 mcp_status_panel = gr.HTML(
                     value=render_mcp_status_html(
                         initial_state["tool_states"],
@@ -904,10 +1184,10 @@ def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Block
                     )
                 )
                 sources_panel = gr.HTML(value=render_grounded_sources_html(None))
-                with gr.Accordion("🔍 Jejak Penalaran ReAct (Reasoning Trace)", open=True):
+                with gr.Accordion("ReAct Reasoning Trace", open=True):
                     trace_panel = gr.HTML(value=render_reasoning_trace_html([]))
 
-                with gr.Accordion("⚙️ Pengaturan & Kontrol Human-in-the-Loop", open=False):
+                with gr.Accordion("Pengaturan & Kontrol Human-in-the-Loop", open=False):
                     model_input = gr.Textbox(
                         label="Model Gemini",
                         value=rt.base_config.model_name,
@@ -986,7 +1266,7 @@ def launch_app(
 ) -> Tuple[Any, str, str]:
     """Meluncurkan dashboard web Gradio SmartCare Logistics pada host dan port lokal."""
     demo = create_gradio_app(runtime=runtime)
-    theme = gr.themes.Soft(primary_hue="teal", secondary_hue="slate")
+    theme = gr.themes.Soft(primary_hue="red", neutral_hue="slate")
     return demo.launch(
         server_name=server_name,
         server_port=server_port,
@@ -995,6 +1275,7 @@ def launch_app(
         quiet=quiet,
         theme=theme,
         css=CUSTOM_CSS,
+        js=FORCE_LIGHT_JS,
     )
 
 
