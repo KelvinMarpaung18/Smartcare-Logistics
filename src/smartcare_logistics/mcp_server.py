@@ -378,6 +378,13 @@ def create_mcp_server(
             Optional[str],
             Field(default=None, description="Opsional: ID pengiriman kustom."),
         ] = None,
+        dry_run: Annotated[
+            bool,
+            Field(
+                default=False,
+                description="Jika True, hanya memvalidasi stok, rantai dingin, kapasitas, dan rute tanpa menulis order ke SQLite.",
+            ),
+        ] = False,
     ) -> Dict[str, Any]:
         try:
             if shipment_id is not None and not shipment_id.strip():
@@ -491,6 +498,33 @@ def create_mcp_server(
                     if path:
                         planned_route = " -> ".join(path)
                         total_distance_km = round(float(cost), 2)
+
+            if dry_run:
+                return {
+                    "ok": True,
+                    "status": "PENDING_CONFIRMATION",
+                    "dry_run": True,
+                    "is_simulation_data": True,
+                    "simulation_notice": SIMULATION_DATA_NOTICE,
+                    "total_estimated_weight_kg": total_weight_kg,
+                    "vehicle_max_payload_kg": (
+                        float(resolved_vehicle["max_payload_kg"]) if resolved_vehicle else None
+                    ),
+                    "proposed_order": {
+                        "origin_facility": origin_fac["facility_id"],
+                        "origin_name": origin_fac["name"],
+                        "destination_facility": dest_fac["facility_id"],
+                        "destination_name": dest_fac["name"],
+                        "vehicle_id": resolved_vehicle["vehicle_id"] if resolved_vehicle else None,
+                        "vehicle_name": resolved_vehicle["vehicle_name"] if resolved_vehicle else None,
+                        "planned_route": planned_route,
+                        "total_distance_km": total_distance_km,
+                        "priority_level": priority_level,
+                        "notes": notes,
+                        "shipment_id": shipment_id,
+                        "items": [{"item_id": it.item_id, "quantity": it.quantity} for it in items],
+                    },
+                }
 
             created = db.create_shipment(
                 origin_facility_id=origin_fac["facility_id"],

@@ -24,6 +24,8 @@ from smartcare_logistics.web_ui import (
     DEMO_SCENARIOS,
     SmartCareWebRuntime,
     WELCOME_EXAMPLES,
+    approve_pending_order,
+    cancel_pending_order,
     create_gradio_app,
     create_initial_session_state,
     format_markdown_display,
@@ -454,3 +456,88 @@ async def test_web_ui_fase4_markdown_formatting_welcome_card_and_mode_demo_accor
     assert len(textboxes) == 1
     assert textboxes[0].value in (None, "")
     assert bool(textboxes[0].placeholder)
+    assert "Setujui" in button_labels
+    assert "Batal" in button_labels
+
+
+@pytest.mark.anyio
+async def test_web_ui_order_requires_setujui_and_supports_batal(tmp_path):
+    """Order distribusi di Web UI tidak menulis SQLite sebelum Setujui ditekan dan aman dibatalkan."""
+    from smartcare_logistics.database import OperationalDatabase
+
+    db_file = tmp_path / "ui_confirm.db"
+    adapter = _ReplayGeminiAdapter([
+        lambda _i, _c: _fc_resp(
+            "create_distribution_order",
+            {
+                "origin_facility": "FAC_S0_BALIGE",
+                "destination_facility": "FAC_S1_PORSEA",
+                "vehicle_id": "VEH_A1",
+                "shipment_id": "SHP-WEB-CONFIRM",
+                "items": [{"item_id": "INV_VAC_DPT_01", "quantity": 10}],
+            },
+        ),
+        lambda _i, _c: _txt_resp("Usulan pesanan SHP-WEB-CONFIRM siap ditinjau."),
+        # Turn 2: usulan kedua untuk uji tombol Setujui
+        lambda _i, _c: _fc_resp(
+            "create_distribution_order",
+            {
+                "origin_facility": "FAC_S0_BALIGE",
+                "destination_facility": "FAC_S1_PORSEA",
+                "vehicle_id": "VEH_A1",
+                "shipment_id": "SHP-WEB-CONFIRM-OK",
+                "items": [{"item_id": "INV_VAC_DPT_01", "quantity": 10}],
+            },
+        ),
+        lambda _i, _c: _txt_resp("Usulan pesanan SHP-WEB-CONFIRM-OK siap ditinjau."),
+    ])
+    runtime = SmartCareWebRuntime(
+        db_path=db_file,
+        retriever=_StubRetriever(),
+        llm_client=adapter,
+        environ={"GEMINI_API_KEY": "dummy_key"},
+        stream_delay_seconds=0.0,
+    )
+
+    state = create_initial_session_state()
+    chat_hist: List[Dict[str, str]] = []
+    frames = []
+    async for frame in stream_chat_turn(
+        runtime,
+        "Buat pesanan pengiriman 10 vial vaksin DPT ke RSUD Porsea.",
+        chat_hist,
+        state,
+    ):
+        frames.append(frame)
+
+    _, chat_hist, state, *_ = frames[-1]
+    assert state["pending_order"] is not None
+    db = OperationalDatabase(db_path=db_file)
+    # Belum ada perubahan SQLite sebelum Setujui ditekan
+    assert db.get_table_counts()["shipments"] == 3
+    assert db.get_inventory_item("INV_VAC_DPT_01")["quantity_available"] == 320
+
+    # Uji tombol Batal -> database tetap tidak berubah
+    chat_hist, state, *_ = cancel_pending_order(runtime, chat_hist, state)
+    assert state["pending_order"] is None
+    assert "dibatalkan" in chat_hist[-1]["content"].lower()
+    assert db.get_table_counts()["shipments"] == 3
+
+    # Buat usulan lagi lalu tekan Setujui -> baru menulis ke SQLite
+    frames2 = []
+    async for frame in stream_chat_turn(
+        runtime,
+        "Siapkan pesanan pengiriman 10 vial vaksin DPT ke RSUD Porsea.",
+        chat_hist,
+        state,
+    ):
+        frames2.append(frame)
+    _, chat_hist, state, *_ = frames2[-1]
+    assert state["pending_order"] is not None
+    assert db.get_table_counts()["shipments"] == 3
+
+    chat_hist, state, *_ = await approve_pending_order(runtime, chat_hist, state)
+    assert state["pending_order"] is None
+    assert "disetujui" in chat_hist[-1]["content"].lower()
+    assert db.get_table_counts()["shipments"] == 4
+    assert db.get_inventory_item("INV_VAC_DPT_01")["quantity_available"] == 310

@@ -213,6 +213,7 @@ class AgentResponse:
     trace: AgentTrace
     error_code: Optional[str] = None
     termination_reason: str = "COMPLETED"
+    pending_order: Optional[Dict[str, Any]] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -226,6 +227,7 @@ class AgentResponse:
             "iterations_used": self.iterations_used,
             "error_code": self.error_code,
             "termination_reason": self.termination_reason,
+            "pending_order": self.pending_order,
             "trace": self.trace.to_dict(),
         }
 
@@ -496,6 +498,14 @@ def _summarize_tool_observation(tool_name: str, call_res: Dict[str, Any], g_res:
         return f"Ditemukan {data.get('total_items', 0)} item inventaris (simulasi)."
 
     if tool_name in ("get_shipment_status", "create_distribution_order"):
+        if data.get("status") == "PENDING_CONFIRMATION" and isinstance(data.get("proposed_order"), dict):
+            prop = data["proposed_order"]
+            return (
+                f"Usulan order divalidasi (dry-run, belum ditulis ke SQLite): "
+                f"{prop.get('origin_facility')} -> {prop.get('destination_facility')}, "
+                f"armada={prop.get('vehicle_id') or 'None'}, rute={prop.get('planned_route')}, "
+                f"menunggu konfirmasi Setujui/Batal."
+            )
         shp = data.get("shipment") or {}
         # Menangani perbedaan key aktual antara get_shipment_status ('shipment_status') & create_distribution_order ('status')
         shp_status = shp.get("shipment_status") or shp.get("status") or "UNKNOWN"
@@ -681,6 +691,7 @@ class SmartCareReActAgent:
         conversation_history: Optional[List[Dict[str, str]]] = None,
         on_event: Optional[Callable[[Dict[str, Any]], Any]] = None,
         force_read_only: bool = False,
+        require_order_confirmation: bool = False,
     ) -> AgentResponse:
         """
         Menjalankan satu sesi ReAct Agent lengkap terhadap query pengguna.
@@ -827,6 +838,7 @@ class SmartCareReActAgent:
         tool_failure_counts: Dict[str, int] = {}
         last_friendly_tool_error: Optional[str] = None
         pending_correction_hint: Optional[str] = None
+        pending_order: Optional[Dict[str, Any]] = None
         allow_order_creation = (not force_read_only) and _has_order_creation_intent(cleaned_query)
         needs_kb = _requires_knowledge_base(cleaned_query)
         needs_ops = _requires_operational_or_algorithm(cleaned_query)
@@ -1073,16 +1085,21 @@ class SmartCareReActAgent:
                         )
                         continue
 
+                    tool_call_args = dict(args_dict)
+                    if fc_name == "create_distribution_order" and require_order_confirmation:
+                        # Penegakan di kode: saat mode konfirmasi aktif, create_distribution_order dilarang menulis DB
+                        tool_call_args["dry_run"] = True
+
                     # 5. Eksekusi melalui MCPToolBridge (satu-satunya jalur menuju tools)
                     await _emit({
                         "type": "tool_start",
                         "iteration": iteration,
                         "tool_name": fc_name,
-                        "tool_args": _sanitize_trace_args(args_dict, self.config.gemini_api_key),
+                        "tool_args": _sanitize_trace_args(tool_call_args, self.config.gemini_api_key),
                     })
                     call_res = await self.mcp_bridge.call_tool(
                         fc_name,
-                        args_dict,
+                        tool_call_args,
                         timeout=self.config.mcp_call_timeout_seconds,
                     )
 
@@ -1157,6 +1174,20 @@ class SmartCareReActAgent:
                             f"Koreksi pilihan/parameter setelah business error '{call_res.get('error_code')}'."
                         )
                         action_kind = "SELF_CORRECTION" if corr_note else "TOOL_ERROR"
+                    elif (
+                        fc_name == "create_distribution_order"
+                        and require_order_confirmation
+                        and str((call_res.get("data") or {}).get("status") or "").upper() == "PENDING_CONFIRMATION"
+                    ):
+                        obs_status = "PENDING_CONFIRMATION"
+                        action_kind = "SELF_CORRECTION" if corr_note else "TOOL_CALL"
+                        staged_data = call_res.get("data") or {}
+                        pending_order = {
+                            "tool_args": {k: v for k, v in args_dict.items() if k != "dry_run"},
+                            "preview": dict(staged_data.get("proposed_order") or {}),
+                            "total_estimated_weight_kg": staged_data.get("total_estimated_weight_kg"),
+                            "vehicle_max_payload_kg": staged_data.get("vehicle_max_payload_kg"),
+                        }
                     else:
                         obs_status = "OK"
                         action_kind = "SELF_CORRECTION" if corr_note else "TOOL_CALL"
@@ -1195,6 +1226,20 @@ class SmartCareReActAgent:
                             "instruction": (
                                 "Hasil RAG ditolak atau tidak mencukupi substansi pertanyaan. "
                                 "Lakukan abstention, JANGAN mengarang fakta regulasi atau sitasi."
+                            ),
+                        }
+                    elif obs_status == "PENDING_CONFIRMATION":
+                        llm_obs_payload = {
+                            "ok": True,
+                            "status": "PENDING_CONFIRMATION",
+                            "dry_run": True,
+                            "data": call_res.get("data"),
+                            "grounding": g_res.to_dict(),
+                            "instruction": (
+                                "VALIDASI DRY-RUN BERHASIL, TETAPI PESANAN BELUM DIBUAT DI DATABASE. "
+                                "Penegakan konfirmasi pengguna aktif di kode: order baru hanya akan dibuat "
+                                "setelah pengguna menekan tombol Setujui (atau dibatalkan lewat Batal). "
+                                "Sampaikan ringkasan usulan pesanan dan minta pengguna memilih Setujui atau Batal."
                             ),
                         }
                     else:
@@ -1465,6 +1510,11 @@ class SmartCareReActAgent:
                 _format_cit_tags_for_display(answer_text),
                 self.config.gemini_api_key,
             )
+            if pending_order is not None and "setujui" not in cleaned_answer.lower():
+                cleaned_answer = (
+                    f"{cleaned_answer}\n\n⏳ **Menunggu Konfirmasi Pengguna:** Pesanan belum dibuat di database. "
+                    "Tekan tombol **Setujui** untuk membuat pesanan atau **Batal** untuk membatalkan."
+                )
             if (
                 failed_rag_statuses
                 and verifier.store.count() == 0
@@ -1549,6 +1599,7 @@ class SmartCareReActAgent:
                 iterations_used=iterations_used,
                 trace=trace,
                 termination_reason=term_reason,
+                pending_order=pending_order,
             )
 
         # 3. Batas iterasi maksimum tercapai (mencegah infinite loop)

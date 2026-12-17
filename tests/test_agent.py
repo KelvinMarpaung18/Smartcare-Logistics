@@ -1112,3 +1112,38 @@ async def test_agent_blocks_repeated_calls_after_timeout_and_returns_friendly_me
     assert res.grounding_status == STATUS_INSUFFICIENT_EVIDENCE
     assert "model embedding" in res.answer.lower() or "batas waktu" in res.answer.lower()
     assert any(s.observation_status == "RETRY_LIMIT_BLOCKED" for s in res.trace.steps)
+
+
+@pytest.mark.anyio
+async def test_agent_require_order_confirmation_forces_dry_run_and_never_writes_db(tmp_path):
+    """Penegakan konfirmasi di kode: require_order_confirmation=True menahan write SQLite meski model kirim dry_run=False."""
+    db_file = tmp_path / "confirm_gate.db"
+    adapter = _ReplayGeminiAdapter([
+        lambda _i, _c: _resp_fc(
+            "create_distribution_order",
+            {
+                "origin_facility": "FAC_S0_BALIGE",
+                "destination_facility": "FAC_S1_PORSEA",
+                "vehicle_id": "VEH_A1",
+                "shipment_id": "SHP-CONFIRM-001",
+                "items": [{"item_id": "INV_VAC_DPT_01", "quantity": 10}],
+                "dry_run": False,
+            },
+        ),
+        lambda _i, _c: _resp_text("Usulan order SHP-CONFIRM-001 siap dikonfirmasi."),
+    ])
+    agent, bridge = _make_agent(db_file, adapter)
+    async with bridge:
+        res = await agent.run(
+            "Buat pesanan 10 vial vaksin DPT dari Pasar Balige ke RSUD Porsea.",
+            require_order_confirmation=True,
+        )
+
+    assert res.status == "SUCCESS"
+    assert res.pending_order is not None
+    assert res.pending_order["tool_args"]["shipment_id"] == "SHP-CONFIRM-001"
+    assert any(s.observation_status == "PENDING_CONFIRMATION" for s in res.trace.steps)
+    # Database tetap tidak berubah (hanya 3 shipment seed & stok 320 utuh)
+    db = OperationalDatabase(db_path=db_file)
+    assert db.get_table_counts()["shipments"] == 3
+    assert db.get_inventory_item("INV_VAC_DPT_01")["quantity_available"] == 320

@@ -225,6 +225,14 @@ html, body, gradio-app {
     border-color: #FCA5A5 !important;
     color: #991B1B !important;
 }
+.sc-confirm-card {
+    background: #FFFBEB !important;
+    border: 1px solid #FDE68A !important;
+    border-left: 4px solid #D97706 !important;
+    border-radius: 12px !important;
+    padding: 12px 14px !important;
+    margin-top: 8px !important;
+}
 [data-testid="chatbot"] .placeholder h3 {
     color: #991B1B !important;
     font-size: 1.18rem !important;
@@ -578,7 +586,43 @@ def create_initial_session_state() -> Dict[str, Any]:
         "turn_traces": [],
         "tool_states": _default_tool_states(),
         "turn_count": 0,
+        "pending_order": None,
     }
+
+
+def render_pending_order_html(pending_order: Optional[Dict[str, Any]]) -> str:
+    """Merender kartu konfirmasi usulan pesanan distribusi sebelum dieksekusi ke SQLite."""
+    if not pending_order or not isinstance(pending_order, dict):
+        return ""
+    preview = pending_order.get("preview") or {}
+    args = pending_order.get("tool_args") or {}
+    origin = html.escape(str(preview.get("origin_name") or args.get("origin_facility") or "-"))
+    dest = html.escape(str(preview.get("destination_name") or args.get("destination_facility") or "-"))
+    vehicle = html.escape(str(preview.get("vehicle_name") or args.get("vehicle_id") or "Belum dipilih"))
+    route_txt = html.escape(format_markdown_display(str(preview.get("planned_route") or "-")))
+    dist_txt = html.escape(str(preview.get("total_distance_km") if preview.get("total_distance_km") is not None else "-"))
+    prio = html.escape(str(preview.get("priority_level") or args.get("priority_level") or "NORMAL"))
+    weight = html.escape(str(pending_order.get("total_estimated_weight_kg") or "-"))
+    items = preview.get("items") or args.get("items") or []
+    items_desc = ", ".join(
+        f"{html.escape(str(it.get('item_id')))} × {html.escape(str(it.get('quantity')))}"
+        for it in items
+    ) or "-"
+    return f"""
+    <div style="font-size:0.86rem;color:#111827;line-height:1.5;">
+        <div style="font-weight:700;color:#92400E;margin-bottom:4px;">
+            ⏳ Konfirmasi Pembuatan Pesanan Distribusi (DATA SIMULASI)
+        </div>
+        <div>
+            <b>Asal:</b> {origin} &nbsp;→&nbsp; <b>Tujuan:</b> {dest}<br/>
+            <b>Armada:</b> {vehicle} &nbsp;·&nbsp; <b>Rute:</b> {route_txt} ({dist_txt} km)<br/>
+            <b>Item:</b> {items_desc} &nbsp;·&nbsp; <b>Estimasi Berat:</b> {weight} kg &nbsp;·&nbsp; <b>Prioritas:</b> {prio}
+        </div>
+        <div style="font-size:0.78rem;color:#78350F;margin-top:4px;">
+            Pesanan belum disimpan ke database. Klik <b>Setujui</b> untuk menyimpan pesanan, atau <b>Batal</b> untuk membatalkan.
+        </div>
+    </div>
+    """
 
 
 def _status_pill_class(status: str) -> str:
@@ -1050,6 +1094,7 @@ async def stream_chat_turn(
                 conversation_history=list(state.get("history") or []),
                 on_event=_on_event,
                 force_read_only=bool(read_only_mode),
+                require_order_confirmation=True,
             )
         finally:
             await event_queue.put(None)
@@ -1168,6 +1213,7 @@ async def stream_chat_turn(
     })
     state["turn_traces"] = turn_traces[-10:]
     state["tool_states"] = tool_states
+    state["pending_order"] = response.pending_order
 
     sources_html = render_grounded_sources_html(response)
     trace_html = render_reasoning_trace_html(state["turn_traces"])
@@ -1186,6 +1232,144 @@ async def stream_chat_turn(
         yield ("", messages, state, sources_html, trace_html, mcp_html)
         if runtime.stream_delay_seconds > 0 and idx < len(stream_chunks) - 1:
             await asyncio.sleep(runtime.stream_delay_seconds)
+
+
+async def approve_pending_order(
+    runtime: SmartCareWebRuntime,
+    chat_history: Optional[List[Dict[str, str]]],
+    session_state: Optional[Dict[str, Any]],
+    *,
+    model_name: str = DEFAULT_GEMINI_MODEL,
+    read_only_mode: bool = False,
+) -> Tuple[List[Dict[str, str]], Dict[str, Any], str, str, str]:
+    """Menjalankan `create_distribution_order` (dry_run=False) HANYA setelah pengguna menekan Setujui."""
+    state = copy.deepcopy(session_state) if session_state else create_initial_session_state()
+    messages: List[Dict[str, str]] = list(chat_history or [])
+    pending = state.get("pending_order")
+    tool_states = dict(state.get("tool_states") or _default_tool_states())
+
+    if not pending or not isinstance(pending, dict) or not isinstance(pending.get("tool_args"), dict):
+        messages.append({
+            "role": "assistant",
+            "content": "ℹ️ Tidak ada usulan pesanan distribusi yang menunggu persetujuan.",
+        })
+        return (
+            messages,
+            state,
+            render_grounded_sources_html(None),
+            render_reasoning_trace_html(state.get("turn_traces")),
+            render_mcp_status_html(
+                tool_states,
+                connected=False,
+                model_name=model_name or runtime.base_config.model_name,
+                turn_count=state.get("turn_count", 0),
+                read_only_mode=read_only_mode,
+            ),
+        )
+
+    if read_only_mode:
+        messages.append({
+            "role": "assistant",
+            "content": "⛔ **[ORDER_NOT_AUTHORIZED]** Mode Read-Only aktif. Nonaktifkan Mode Read-Only jika ingin menyetujui pesanan.",
+        })
+        return (
+            messages,
+            state,
+            render_grounded_sources_html(None),
+            render_reasoning_trace_html(state.get("turn_traces")),
+            render_mcp_status_html(
+                tool_states,
+                connected=False,
+                model_name=model_name or runtime.base_config.model_name,
+                turn_count=state.get("turn_count", 0),
+                read_only_mode=True,
+            ),
+        )
+
+    config = runtime.build_turn_config(model_name=model_name, require_api_key=False)
+    bridge = runtime.create_bridge(config)
+    exec_args = dict(pending["tool_args"])
+    exec_args["dry_run"] = False
+    async with bridge:
+        call_res = await bridge.call_tool(
+            "create_distribution_order",
+            exec_args,
+            timeout=config.mcp_call_timeout_seconds,
+        )
+
+    state["pending_order"] = None
+    data = call_res.get("data") or {}
+    if call_res.get("ok"):
+        shp = data.get("shipment") or {}
+        shp_id = shp.get("shipment_id", "-")
+        route_txt = format_markdown_display(str(shp.get("planned_route") or "-"))
+        msg = (
+            f"✅ **Pesanan Distribusi Disetujui & Dibuat (`{shp_id}`)**\n"
+            f"- Tujuan: `{shp.get('destination_facility_id', '-')}` · Armada: `{shp.get('vehicle_id', '-')}`\n"
+            f"- Rute: {route_txt} ({shp.get('total_distance_km', '-')} km)\n\n"
+            f"[DATA SIMULASI — Informasi berasal dari SQLite simulasi SmartCare Logistics.]"
+        )
+        tool_states["create_distribution_order"] = "OK"
+    else:
+        err_msg = sanitize_error_text(
+            str(call_res.get("message") or data.get("message") or "Gagal membuat pesanan."),
+            config.gemini_api_key,
+        )
+        msg = f"❌ **Pembuatan pesanan gagal setelah persetujuan:** {err_msg}"
+        tool_states["create_distribution_order"] = "ERROR"
+
+    messages.append({"role": "assistant", "content": format_markdown_display(msg)})
+    state_history: List[Dict[str, str]] = list(state.get("history") or [])
+    state_history.append({"role": "assistant", "content": msg})
+    state["history"] = state_history[-20:]
+    state["tool_states"] = tool_states
+
+    return (
+        messages,
+        state,
+        render_grounded_sources_html(None),
+        render_reasoning_trace_html(state.get("turn_traces")),
+        render_mcp_status_html(
+            tool_states,
+            connected=True,
+            transport=bridge.transport_mode,
+            model_name=config.model_name,
+            turn_count=state.get("turn_count", 0),
+            read_only_mode=read_only_mode,
+        ),
+    )
+
+
+def cancel_pending_order(
+    runtime: SmartCareWebRuntime,
+    chat_history: Optional[List[Dict[str, str]]],
+    session_state: Optional[Dict[str, Any]],
+    *,
+    model_name: str = DEFAULT_GEMINI_MODEL,
+    read_only_mode: bool = False,
+) -> Tuple[List[Dict[str, str]], Dict[str, Any], str, str, str]:
+    """Membatalkan usulan pesanan tanpa menulis apa pun ke SQLite."""
+    state = copy.deepcopy(session_state) if session_state else create_initial_session_state()
+    messages: List[Dict[str, str]] = list(chat_history or [])
+    state["pending_order"] = None
+    tool_states = dict(state.get("tool_states") or _default_tool_states())
+    messages.append({
+        "role": "assistant",
+        "content": "❌ **Pesanan dibatalkan oleh pengguna.** Tidak ada perubahan pada stok atau database pengiriman.",
+    })
+    return (
+        messages,
+        state,
+        render_grounded_sources_html(None),
+        render_reasoning_trace_html(state.get("turn_traces")),
+        render_mcp_status_html(
+            tool_states,
+            connected=False,
+            model_name=model_name or runtime.base_config.model_name,
+            turn_count=state.get("turn_count", 0),
+            read_only_mode=read_only_mode,
+        ),
+    )
 
 
 def reset_session(
@@ -1281,6 +1465,16 @@ def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Block
                     placeholder="Mulai percakapan logistik farmasi Kabupaten Toba.",
                 )
 
+                with gr.Column(visible=False, elem_classes=["sc-confirm-card"]) as order_confirm_box:
+                    order_confirm_html = gr.HTML(value="")
+                    with gr.Row():
+                        approve_order_btn = gr.Button(
+                            "Setujui", variant="primary", size="sm", elem_classes=["sc-primary-btn"]
+                        )
+                        cancel_order_btn = gr.Button(
+                            "Batal", variant="secondary", size="sm", elem_classes=["sc-chip-btn"]
+                        )
+
                 with gr.Row(elem_classes=["sc-composer"]):
                     query_box = gr.Textbox(
                         placeholder="Tanyakan stok vaksin di Pasar Balige, rute UCS atau A-star, alokasi armada, atau SOP rantai dingin...",
@@ -1358,10 +1552,13 @@ def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Block
                 max_iterations=int(mx_it),
                 read_only_mode=bool(ro_mode),
             ):
+                pending = (st_val or {}).get("pending_order")
                 yield (
                     q_val,
                     gr.update(value=chat_val, visible=True),
                     gr.update(visible=False),
+                    gr.update(visible=bool(pending)),
+                    render_pending_order_html(pending),
                     st_val,
                     src_val,
                     tr_val,
@@ -1376,6 +1573,55 @@ def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Block
                 q_val,
                 gr.update(value=chat_val, visible=False),
                 gr.update(visible=True),
+                gr.update(visible=False),
+                "",
+                st_val,
+                src_val,
+                tr_val,
+                mcp_val,
+            )
+
+        async def _on_approve_order(
+            hist: List[Dict[str, str]],
+            st: Dict[str, Any],
+            mdl: str,
+            ro_mode: bool,
+        ):
+            chat_val, st_val, src_val, tr_val, mcp_val = await approve_pending_order(
+                rt,
+                hist,
+                st,
+                model_name=mdl,
+                read_only_mode=bool(ro_mode),
+            )
+            pending = (st_val or {}).get("pending_order")
+            return (
+                gr.update(value=chat_val, visible=True),
+                gr.update(visible=bool(pending)),
+                render_pending_order_html(pending),
+                st_val,
+                src_val,
+                tr_val,
+                mcp_val,
+            )
+
+        def _on_cancel_order(
+            hist: List[Dict[str, str]],
+            st: Dict[str, Any],
+            mdl: str,
+            ro_mode: bool,
+        ):
+            chat_val, st_val, src_val, tr_val, mcp_val = cancel_pending_order(
+                rt,
+                hist,
+                st,
+                model_name=mdl,
+                read_only_mode=bool(ro_mode),
+            )
+            return (
+                gr.update(value=chat_val, visible=True),
+                gr.update(visible=False),
+                "",
                 st_val,
                 src_val,
                 tr_val,
@@ -1386,6 +1632,17 @@ def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Block
             query_box,
             chatbot,
             welcome_card,
+            order_confirm_box,
+            order_confirm_html,
+            session_state,
+            sources_panel,
+            trace_panel,
+            mcp_status_panel,
+        ]
+        confirm_outputs = [
+            chatbot,
+            order_confirm_box,
+            order_confirm_html,
             session_state,
             sources_panel,
             trace_panel,
@@ -1405,6 +1662,16 @@ def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Block
             _on_reset,
             inputs=[model_input, read_only_checkbox],
             outputs=outputs,
+        )
+        approve_order_btn.click(
+            _on_approve_order,
+            inputs=[chatbot, session_state, model_input, read_only_checkbox],
+            outputs=confirm_outputs,
+        )
+        cancel_order_btn.click(
+            _on_cancel_order,
+            inputs=[chatbot, session_state, model_input, read_only_checkbox],
+            outputs=confirm_outputs,
         )
 
     return demo
