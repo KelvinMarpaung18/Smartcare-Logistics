@@ -34,6 +34,7 @@ from smartcare_logistics.database import (
     ValidationError as DBValidationError,
 )
 from smartcare_logistics.search import (
+    C_MIN,
     GRAPH,
     LOCATIONS,
     a_star_search,
@@ -113,10 +114,12 @@ def create_mcp_server(
     retriever: Optional["KnowledgeBaseRetriever"] = None,
     *,
     auto_seed: bool = True,
+    preload_kb: bool = False,
 ) -> FastMCP:
     """
     Factory untuk membangun instance FastMCP Server terintegrasi dengan SQLite, M1, M2, dan M3.
-    Mendukung dependency injection `db_path` dan `retriever` untuk pengujian terisolasi.
+    Mendukung dependency injection `db_path` dan `retriever` untuk pengujian terisolasi,
+    serta `preload_kb=True` untuk memeriksa/memuat model embedding saat aplikasi dimulai.
     """
     db = OperationalDatabase(db_path=db_path or DEFAULT_DB_PATH)
     if auto_seed:
@@ -131,15 +134,28 @@ def create_mcp_server(
             # Pastikan cache HF lokal dipakai bila tersedia dan stdout tidak tercemar log HF saat mode stdio
             os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
             with redirect_stdout(io.StringIO()):
-                from smartcare_logistics.knowledge_base.retriever import KnowledgeBaseRetriever
+                from smartcare_logistics.knowledge_base import embedding as kb_embedding
+                from smartcare_logistics.knowledge_base import retriever as kb_retriever_mod
 
-                retriever_holder["instance"] = KnowledgeBaseRetriever()
+                retriever_cls = kb_retriever_mod.KnowledgeBaseRetriever
+                is_default_retriever = getattr(retriever_cls, "__module__", "").startswith(
+                    "smartcare_logistics.knowledge_base"
+                )
+                if is_default_retriever and os.environ.get("SMARTCARE_ALLOW_HF_DOWNLOAD", "").strip() != "1":
+                    avail = kb_embedding.check_embedding_model_availability()
+                    if not avail["available"]:
+                        raise kb_embedding.EmbeddingModelNotReadyError(avail["message"])
+
+                retriever_holder["instance"] = retriever_cls()
         return retriever_holder["instance"]
+
+    if preload_kb and retriever_holder["instance"] is None:
+        _get_retriever()
 
     mcp = FastMCP(
         name="SmartCare Logistics Enterprise MCP Server",
         instructions=(
-            "Server alat operasional dan pengetahuan untuk SmartCare Logistics (Wilayah Toba). "
+            "Server alat operasional dan pengetahuan untuk SmartCare Logistics (Kabupaten Toba). "
             "Seluruh data inventaris, fasilitas, kendaraan, dan pengiriman awal bersifat SIMULASI."
         ),
         version="0.1.0",
@@ -153,7 +169,7 @@ def create_mcp_server(
     @mcp.tool(
         name="check_inventory_stock",
         description=(
-            "Memeriksa ketersediaan stok obat, vaksin, kantong darah, atau BMHP pada database "
+            "Memeriksa ketersediaan stok obat, vaksin, atau BMHP pada database "
             "operasional (data simulasi). Mendukung filter fasilitas, kueri item/SKU, kategori, "
             "dan kebutuhan rantai dingin."
         ),
@@ -528,7 +544,7 @@ def create_mcp_server(
     @mcp.tool(
         name="optimize_delivery_route",
         description=(
-            "Menghitung rute distribusi obat/darah terpendek di wilayah Toba menggunakan algoritma "
+            "Menghitung rute distribusi obat dan vaksin terpendek di Kabupaten Toba menggunakan algoritma "
             "UCS dan/atau A* Search dari Milestone 1 pada graf berbobot resmi S0–S7."
         ),
     )
@@ -539,7 +555,7 @@ def create_mcp_server(
         ],
         destination_node: Annotated[
             str,
-            Field(..., min_length=1, description="Node graf tujuan (S0–S7) atau facility_code terpetakan (misal 'S6')."),
+            Field(..., min_length=1, description="Node graf tujuan (S0–S7) atau facility_code terpetakan (misal 'S1')."),
         ],
         algorithm: Annotated[
             Literal["astar", "ucs", "both"],
@@ -592,7 +608,7 @@ def create_mcp_server(
                     "path_names": get_full_path_names(astar_path),
                     "total_distance_km": round(float(astar_cost), 2),
                     "nodes_explored": int(astar_exp),
-                    "heuristic_used": "h(n) = min_hops(n, goal) * 19.42 km (admissible)",
+                    "heuristic_used": f"h(n) = min_hops(n, goal) * {C_MIN:.2f} km (admissible)",
                 }
 
             primary = results["astar"] if "astar" in results else results["ucs"]
@@ -827,27 +843,25 @@ def create_mcp_server(
 
             unary_restrictions: Dict[str, List[str]] = {}
             for hosp in cleaned_hospitals:
-                fac = label_to_facility[hosp]
                 restricted: List[str] = list(explicit_forbidden.get(hosp, []))
 
-                # Aturan domain M2: Pangururan (S6) tidak boleh dilayani kendaraan non-cold-chain
-                if (
-                    fac.get("graph_node") == "S6"
-                    or "pangururan" in fac["name"].lower()
-                    or "pangururan" in fac["facility_id"].lower()
-                ):
-                    for v in vehicle_records:
-                        if int(v["supports_cold_chain"]) == 0:
-                            restricted.append(v["vehicle_name"])
-
-                if hosp in cold_req_set or hosp in deep_req_set:
-                    for v in vehicle_records:
-                        if int(v["supports_cold_chain"]) != 1:
-                            restricted.append(v["vehicle_name"])
-
+                # Aturan domain T02/T05:
+                # Tidak ada larangan per nama fasilitas; penyaringan berbasis kompatibilitas suhu,
+                # kapasitas muatan, dan ketersediaan armada.
+                # - Ambulance_02 (General) tidak boleh membawa muatan cold-chain (2-8°C maupun beku).
+                # - ColdChain_Van_A (DeepFreezer, -25 s.d. -15°C) hanya untuk muatan beku, bukan 2-8°C.
                 if hosp in deep_req_set:
                     for v in vehicle_records:
-                        if float(v["min_temp_c"]) > -15.0:
+                        v_min = float(v["min_temp_c"])
+                        v_max = float(v["max_temp_c"])
+                        if int(v["supports_cold_chain"]) != 1 or v_min > -15.0 or v_max < -25.0:
+                            restricted.append(v["vehicle_name"])
+
+                if hosp in cold_req_set:
+                    for v in vehicle_records:
+                        v_min = float(v["min_temp_c"])
+                        v_max = float(v["max_temp_c"])
+                        if int(v["supports_cold_chain"]) != 1 or v_min > 8.0 or v_max < 2.0:
                             restricted.append(v["vehicle_name"])
 
                 if hosp in payload_req_map:
@@ -1047,6 +1061,21 @@ def create_mcp_server(
                 "total_results": len(citations),
                 "citations": citations,
             }
+        except RuntimeError as exc:
+            if type(exc).__name__ == "EmbeddingModelNotReadyError":
+                return _error_payload(
+                    "EMBEDDING_MODEL_NOT_READY",
+                    str(exc),
+                    status="SERVICE_UNAVAILABLE",
+                    extra={
+                        "rejected": True,
+                        "is_out_of_domain": False,
+                        "has_sufficient_evidence": False,
+                        "citations": [],
+                    },
+                )
+            logger.exception("Kesalahan internal pada search_policy_knowledge_base")
+            raise ToolError("Terjadi kesalahan internal saat mencari Knowledge Base.") from exc
         except Exception as exc:
             logger.exception("Kesalahan internal pada search_policy_knowledge_base")
             raise ToolError("Terjadi kesalahan internal saat mencari Knowledge Base.") from exc

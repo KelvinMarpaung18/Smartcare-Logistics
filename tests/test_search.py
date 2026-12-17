@@ -5,75 +5,72 @@ import os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from smartcare_logistics.search import (
-    GRAPH, 
-    HEURISTIC_S6, 
-    compute_admissible_heuristic, 
-    uniform_cost_search, 
-    a_star_search
+    C_MIN,
+    GRAPH,
+    HEURISTIC_S1,
+    LOCATIONS,
+    compute_admissible_heuristic,
+    uniform_cost_search,
+    a_star_search,
 )
 
 
-def test_main_scenario_s0_to_s6():
-    """Memverifikasi hasil skenario utama S0 -> S6 sesuai laporan (105.00 km, UCS=8 state, A*=6 state)."""
-    ucs_path, ucs_cost, ucs_explored = uniform_cost_search(GRAPH, "S0", "S6")
-    astar_path, astar_cost, astar_explored = a_star_search(GRAPH, "S0", "S6", HEURISTIC_S6)
+def test_main_scenario_s0_to_s1_rsud_porsea():
+    """Memverifikasi skenario utama rumah sakit Toba: Pasar Balige (S0) -> RSUD Porsea (S1) = 19.00 km."""
+    ucs_path, ucs_cost, ucs_explored = uniform_cost_search(GRAPH, "S0", "S1")
+    astar_path, astar_cost, astar_explored = a_star_search(GRAPH, "S0", "S1", HEURISTIC_S1)
 
-    assert ucs_path == ["S0", "S7", "S6"]
-    assert round(ucs_cost, 2) == 105.00
-    assert ucs_explored == 8
-
-    assert astar_path == ["S0", "S7", "S6"]
-    assert round(astar_cost, 2) == 105.00
-    assert astar_explored == 6
-
-    # Memastikan A* mengeksplorasi state lebih sedikit dibanding UCS
-    assert astar_explored < ucs_explored
+    assert ucs_path == ["S0", "S1"]
+    assert round(ucs_cost, 2) == 19.00
+    assert astar_path == ["S0", "S1"]
+    assert round(astar_cost, 2) == 19.00
+    assert astar_explored <= ucs_explored
 
 
-def test_scenario_s0_to_s3():
-    """Memverifikasi hasil skenario S0 -> S3 sesuai laporan (42.22 km, UCS=4 state, A*=3 state)."""
-    ucs_path, ucs_cost, ucs_explored = uniform_cost_search(GRAPH, "S0", "S3")
-    heuristic_s3 = compute_admissible_heuristic(GRAPH, "S3")
-    astar_path, astar_cost, astar_explored = a_star_search(GRAPH, "S0", "S3", heuristic_s3)
+def test_all_seven_toba_destinations_ucs_vs_astar():
+    """Memverifikasi UCS dan A* menemukan biaya optimal identik untuk seluruh 7 tujuan Kabupaten Toba."""
+    expected_routes = {
+        "S1": (["S0", "S1"], 19.00),          # RSUD Porsea
+        "S2": (["S0", "S2"], 2.70),           # RSU HKBP Balige
+        "S3": (["S0", "S3"], 3.00),           # Puskesmas Tandang Buhit
+        "S4": (["S0", "S4"], 5.00),           # Puskesmas Soposurung
+        "S5": (["S0", "S5"], 7.70),           # Puskesmas Laguboti
+        "S6": (["S0", "S5", "S6"], 20.70),    # Puskesmas Porsea via Laguboti
+        "S7": (["S0", "S7"], 45.00),          # Puskesmas Parsoburan
+    }
+    assert len(GRAPH) == 8
+    assert set(LOCATIONS.keys()) == {"S0", "S1", "S2", "S3", "S4", "S5", "S6", "S7"}
+    assert C_MIN == 1.10
 
-    assert ucs_path == ["S0", "S2", "S3"]
-    assert round(ucs_cost, 2) == 42.22
-    assert ucs_explored == 4
+    for goal, (exp_path, exp_cost) in expected_routes.items():
+        ucs_path, ucs_cost, ucs_explored = uniform_cost_search(GRAPH, "S0", goal)
+        h = compute_admissible_heuristic(GRAPH, goal)
+        astar_path, astar_cost, astar_explored = a_star_search(GRAPH, "S0", goal, h)
 
-    assert astar_path == ["S0", "S2", "S3"]
-    assert round(astar_cost, 2) == 42.22
-    assert astar_explored == 3
-
-
-def test_scenario_s0_to_s4():
-    """Memverifikasi hasil skenario S0 -> S4 sesuai laporan (51.33 km, UCS=5 state, A*=3 state)."""
-    ucs_path, ucs_cost, ucs_explored = uniform_cost_search(GRAPH, "S0", "S4")
-    heuristic_s4 = compute_admissible_heuristic(GRAPH, "S4")
-    astar_path, astar_cost, astar_explored = a_star_search(GRAPH, "S0", "S4", heuristic_s4)
-
-    assert ucs_path == ["S0", "S2", "S4"]
-    assert round(ucs_cost, 2) == 51.33
-    assert ucs_explored == 5
-
-    assert astar_path == ["S0", "S2", "S4"]
-    assert round(astar_cost, 2) == 51.33
-    assert astar_explored == 3
+        assert ucs_path == exp_path
+        assert astar_path == exp_path
+        assert round(ucs_cost, 2) == exp_cost
+        assert round(astar_cost, 2) == exp_cost
+        assert astar_explored <= ucs_explored
 
 
-def test_heuristic_admissibility_proof():
-    """Memverifikasi bahwa heuristik h(n) <= h*(n) (biaya minimum aktual ke goal S6) untuk seluruh simpul."""
-    goal = "S6"
-    for node in GRAPH:
-        _, true_cost, _ = uniform_cost_search(GRAPH, node, goal)
-        h_val = HEURISTIC_S6[node]
-        assert h_val <= true_cost, f"Heuristik terlalu tinggi pada simpul {node}: {h_val} > {true_cost}"
+def test_heuristic_admissibility_proof_all_toba_goals():
+    """Membuktikan h(n) <= h*(n) untuk seluruh simpul n dan seluruh 7 tujuan Kabupaten Toba."""
+    for goal in ("S1", "S2", "S3", "S4", "S5", "S6", "S7"):
+        heuristic = compute_admissible_heuristic(GRAPH, goal)
+        for node in GRAPH:
+            _, true_cost, _ = uniform_cost_search(GRAPH, node, goal)
+            h_val = heuristic[node]
+            assert h_val <= true_cost + 1e-9, (
+                f"Heuristik terlalu tinggi pada {node} -> {goal}: {h_val} > {true_cost}"
+            )
 
 
 def test_dynamic_heuristic_generator():
-    """Memverifikasi generator compute_admissible_heuristic dinamis menghasilkan nilai admissible yang valid."""
-    heuristic_s6_calc = compute_admissible_heuristic(GRAPH, "S6")
+    """Memverifikasi generator compute_admissible_heuristic untuk S1 cocok dengan HEURISTIC_S1."""
+    heuristic_s1_calc = compute_admissible_heuristic(GRAPH, "S1")
     for node in GRAPH:
-        assert heuristic_s6_calc[node] == HEURISTIC_S6[node]
+        assert heuristic_s1_calc[node] == HEURISTIC_S1[node]
 
 
 def test_edge_case_unreachable_node():

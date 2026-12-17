@@ -325,7 +325,7 @@ async def test_cli_interactive_exit_and_ctrl_c_shutdown_cleanly(tmp_path):
     bridge_1 = _TrackingBridge(server=server_1)
     adapter_1 = _ReplayCLIAdapter([
         lambda _i, _c: _fc("optimize_delivery_route", {"origin_node": "S0", "destination_node": "S1"}),
-        lambda _i, _c: _txt("Rute terpendek S0 -> S1 berjarak 22.0 km."),
+        lambda _i, _c: _txt("Rute terpendek S0 -> S1 berjarak 19.0 km."),
     ])
     out_1 = io.StringIO()
     code_1 = await run_cli_session(

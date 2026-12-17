@@ -2,47 +2,47 @@ import heapq
 from collections import deque
 from typing import Dict, List, Tuple, Optional
 
-# Definisi Graf Ruang Keadaan untuk Distribusi Pasokan Medis di Wilayah Toba
-# Simpul (Nodes): Fasilitas Kesehatan & Pusat Distribusi Medis (S0 hingga S7)
-# Busur (Edges): Graf tak berarah (undirected) dengan bobot jarak perjalanan nyata dalam kilometer (km)
+# Definisi Graf Ruang Keadaan untuk Distribusi Pasokan Medis Wilayah Kabupaten Toba (Acuan T02/T05)
+# Simpul (Nodes): Depot Pasar Balige (S0) dan 7 Fasilitas Kesehatan Tujuan Kab. Toba (S1 hingga S7)
+# Busur (Edges): Graf tak berarah (undirected) dengan bobot jarak mobil Google Maps (17 Desember 2026) dalam km
 GRAPH: Dict[str, Dict[str, float]] = {
-    "S0": {"S1": 22.00, "S2": 22.80, "S7": 52.00},
-    "S1": {"S0": 22.00},
-    "S2": {"S0": 22.80, "S3": 19.42, "S4": 28.53},
-    "S3": {"S2": 19.42},
-    "S4": {"S2": 28.53, "S5": 40.00},
-    "S5": {"S4": 40.00, "S6": 22.00},
-    "S6": {"S5": 22.00, "S7": 53.00},
-    "S7": {"S0": 52.00, "S6": 53.00}
+    "S0": {"S1": 19.0, "S2": 2.7, "S3": 3.0, "S4": 5.0, "S5": 7.7, "S7": 45.0},
+    "S1": {"S0": 19.0, "S5": 12.0, "S6": 1.9, "S7": 43.0},
+    "S2": {"S0": 2.7, "S3": 1.1, "S4": 3.0},
+    "S3": {"S0": 3.0, "S2": 1.1},
+    "S4": {"S0": 5.0, "S2": 3.0},
+    "S5": {"S0": 7.7, "S1": 12.0, "S6": 13.0, "S7": 38.0},
+    "S6": {"S1": 1.9, "S5": 13.0},
+    "S7": {"S0": 45.0, "S1": 43.0, "S5": 38.0},
 }
 
-# Pemetaan kode state ke nama fasilitas kesehatan dan lokasi lengkap
+# Pemetaan kode state ke nama fasilitas kesehatan dan lokasi resmi Kabupaten Toba
 LOCATIONS: Dict[str, str] = {
-    "S0": "S0 - Balige (titik distribusi medis)",
+    "S0": "S0 - Pasar Balige (Depot Simulasi)",
     "S1": "S1 - RSUD Porsea",
-    "S2": "S2 - Siborong-Borong",
-    "S3": "S3 - RSUD Tarutung",
-    "S4": "S4 - RSUD Dolok Sanggul",
-    "S5": "S5 - Tele",
-    "S6": "S6 - RSUD dr. Hadrianus Sinaga, Pangururan",
-    "S7": "S7 - Parsoburan"
+    "S2": "S2 - RSU HKBP Balige",
+    "S3": "S3 - Puskesmas Tandang Buhit",
+    "S4": "S4 - Puskesmas Soposurung",
+    "S5": "S5 - Puskesmas Laguboti",
+    "S6": "S6 - Puskesmas Porsea",
+    "S7": "S7 - Puskesmas Parsoburan",
 }
 
-# Bobot edge terkecil pada seluruh graf (digunakan untuk formulasi heuristik admissible)
-C_MIN: float = 19.42
+# Bobot edge terkecil pada seluruh graf Kab. Toba: S2 (RSU HKBP Balige) <-> S3 (PKM Tandang Buhit) = 1.10 km
+C_MIN: float = 1.10
 
-# Fungsi Heuristik Default h(n) untuk Goal Utama S6 (Pangururan)
-# Formula: h(n) = d_hop(n, S6) * C_MIN (di mana C_MIN = 19.42 km)
+# Fungsi Heuristik Default h(n) untuk Goal Utama Rumah Sakit Demo S1 (RSUD Porsea)
+# Formula: h(n) = d_hop(n, S1) * C_MIN (di mana C_MIN = 1.10 km)
 # Terbukti Admissible: h(n) <= h*(n) untuk seluruh simpul n
-HEURISTIC_S6: Dict[str, float] = {
-    "S0": 38.84,  # hop minimum = 2 -> 2 * 19.42
-    "S1": 58.26,  # hop minimum = 3 -> 3 * 19.42
-    "S2": 58.26,  # hop minimum = 3 -> 3 * 19.42
-    "S3": 77.68,  # hop minimum = 4 -> 4 * 19.42
-    "S4": 38.84,  # hop minimum = 2 -> 2 * 19.42
-    "S5": 19.42,  # hop minimum = 1 -> 1 * 19.42
-    "S6": 0.00,   # hop minimum = 0 -> 0 * 19.42
-    "S7": 19.42   # hop minimum = 1 -> 1 * 19.42
+HEURISTIC_S1: Dict[str, float] = {
+    "S0": 1.10,  # hop minimum = 1 -> 1 * 1.10
+    "S1": 0.00,  # hop minimum = 0 -> 0 * 1.10
+    "S2": 2.20,  # hop minimum = 2 -> 2 * 1.10
+    "S3": 2.20,  # hop minimum = 2 -> 2 * 1.10
+    "S4": 2.20,  # hop minimum = 2 -> 2 * 1.10
+    "S5": 1.10,  # hop minimum = 1 -> 1 * 1.10
+    "S6": 1.10,  # hop minimum = 1 -> 1 * 1.10
+    "S7": 1.10,  # hop minimum = 1 -> 1 * 1.10
 }
 
 

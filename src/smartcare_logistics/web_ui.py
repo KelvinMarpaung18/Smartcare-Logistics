@@ -39,6 +39,7 @@ from smartcare_logistics.grounding import (
     STATUS_INVALID_EVIDENCE,
     STATUS_OUT_OF_DOMAIN,
 )
+from smartcare_logistics.knowledge_base.embedding import check_embedding_model_availability
 from smartcare_logistics.mcp_client import MCPToolBridge
 from smartcare_logistics.mcp_server import create_mcp_server
 
@@ -49,7 +50,7 @@ MCP_TOOL_CATALOG: List[Tuple[str, str, str]] = [
     ("check_inventory_stock", "M4 SQLite", "Cek stok obat, vaksin & syarat suhu"),
     ("get_shipment_status", "M4 SQLite", "Lacak status pengiriman & log suhu"),
     ("create_distribution_order", "M4 ACID", "Buat order distribusi transaksional"),
-    ("optimize_delivery_route", "M1 Search", "Rute optimal graf Toba (UCS / A*)"),
+    ("optimize_delivery_route", "M1 Search", "Rute optimal Kab. Toba (UCS / A-Star)"),
     ("allocate_coldchain_fleet", "M2 CSP", "Alokasi armada AC-3 + MRV/LCV/FC"),
     ("search_policy_knowledge_base", "M3 RAG", "Pencarian Hybrid ChromaDB + BM25"),
 ]
@@ -57,7 +58,7 @@ MCP_TOOL_CATALOG: List[Tuple[str, str, str]] = [
 DEMO_SCENARIOS: List[Tuple[str, str]] = [
     (
         "Stok & Rute M1",
-        "Periksa ketersediaan stok vaksin yang membutuhkan rantai dingin di fasilitas Balige (FAC_S0_BALIGE) dan hitung rute terpendek ke RSUD Pangururan (S6).",
+        "Periksa ketersediaan stok vaksin yang membutuhkan rantai dingin di Pasar Balige (FAC_S0_BALIGE) dan hitung rute terpendek ke RSUD Porsea (S1).",
     ),
     (
         "Suhu Rantai Dingin",
@@ -65,11 +66,11 @@ DEMO_SCENARIOS: List[Tuple[str, str]] = [
     ),
     (
         "Lanjutan Multi-Turn",
-        "Berdasarkan stok vaksin tersebut, alokasikan armada cold-chain yang tersedia untuk pengiriman ke RSUD_Porsea tanpa membuat pesanan dulu.",
+        "Berdasarkan stok vaksin tersebut, alokasikan armada untuk sesi 1 (RSUD_Porsea, RSU_HKBP_Balige, Puskesmas_Tandang_Buhit, Puskesmas_Laguboti) tanpa membuat pesanan dulu.",
     ),
     (
         "Uji OOD (Luar Domain)",
-        "Bagaimana resep bumbu memasak ikan mas arsik khas Danau Toba?",
+        "Bagaimana resep bumbu memasak ikan mas arsik khas Balige Danau Toba?",
     ),
     (
         "Uji Near-OOD (Gaji)",
@@ -530,12 +531,18 @@ def render_mcp_status_html(
     model_name: str = DEFAULT_GEMINI_MODEL,
     turn_count: int = 0,
     read_only_mode: bool = False,
+    kb_warning: Optional[str] = None,
 ) -> str:
     """Merender kartu `MCP Tools Status` bergaya Clinical Minimalist chips dengan dot warna."""
     states = tool_states or _default_tool_states()
     srv_label = "ONLINE" if connected else "STANDBY"
     srv_cls = "sc-pill sc-pill-ok" if connected else "sc-pill sc-pill-ready"
     ro_badge = '<span class="sc-pill sc-pill-warn">READ-ONLY LOCK</span>' if read_only_mode else ""
+    kb_warn_html = (
+        f'<div class="sc-abstain-banner" style="margin-top:8px;">⚠️ {html.escape(kb_warning)}</div>'
+        if kb_warning
+        else ""
+    )
 
     chips_html: List[str] = []
     for name, module_tag, desc in MCP_TOOL_CATALOG:
@@ -568,6 +575,7 @@ def render_mcp_status_html(
         <div class="sc-chip-grid">
             {''.join(chips_html)}
         </div>
+        {kb_warn_html}
     </div>
     """
 
@@ -771,6 +779,7 @@ class SmartCareWebRuntime:
         base_config: Optional[AgentConfig] = None,
         environ: Optional[Dict[str, str]] = None,
         stream_delay_seconds: float = 0.015,
+        preload_kb: bool = False,
     ) -> None:
         self.environ = dict(environ) if environ is not None else load_dotenv_file()
         self.base_config = base_config or AgentConfig.from_env(
@@ -780,11 +789,32 @@ class SmartCareWebRuntime:
         self.db_path = Path(db_path) if db_path is not None else DEFAULT_WEB_DB_PATH
         self.llm_client = llm_client
         self.stream_delay_seconds = float(stream_delay_seconds)
-        self._mcp_server = create_mcp_server(
-            db_path=self.db_path,
-            retriever=retriever,
-            auto_seed=True,
+        self.kb_startup_error: Optional[str] = None
+        self.kb_model_status: Dict[str, Any] = (
+            {"available": True, "source": "injected", "message": "Retriever terinjeksi."}
+            if retriever is not None
+            else check_embedding_model_availability()
         )
+        should_preload = bool(preload_kb and retriever is None)
+        if should_preload and not self.kb_model_status["available"]:
+            self.kb_startup_error = str(self.kb_model_status["message"])
+            should_preload = False
+
+        try:
+            self._mcp_server = create_mcp_server(
+                db_path=self.db_path,
+                retriever=retriever,
+                auto_seed=True,
+                preload_kb=should_preload,
+            )
+        except Exception as exc:
+            self.kb_startup_error = sanitize_error_text(str(exc), self.base_config.gemini_api_key)
+            self._mcp_server = create_mcp_server(
+                db_path=self.db_path,
+                retriever=retriever,
+                auto_seed=True,
+                preload_kb=False,
+            )
 
     def build_turn_config(
         self,
@@ -1181,6 +1211,7 @@ def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Block
                         connected=False,
                         model_name=rt.base_config.model_name,
                         turn_count=0,
+                        kb_warning=rt.kb_startup_error,
                     )
                 )
                 sources_panel = gr.HTML(value=render_grounded_sources_html(None))
@@ -1263,9 +1294,16 @@ def launch_app(
     prevent_thread_lock: bool = False,
     quiet: bool = False,
     runtime: Optional[SmartCareWebRuntime] = None,
+    preload_kb: bool = True,
 ) -> Tuple[Any, str, str]:
     """Meluncurkan dashboard web Gradio SmartCare Logistics pada host dan port lokal."""
-    demo = create_gradio_app(runtime=runtime)
+    active_runtime = runtime or SmartCareWebRuntime(preload_kb=preload_kb)
+    if not quiet:
+        if active_runtime.kb_startup_error:
+            print(f"[WARN] Knowledge Base M3: {active_runtime.kb_startup_error}")
+        elif active_runtime.kb_model_status.get("available"):
+            print(f"[INFO] Knowledge Base M3: {active_runtime.kb_model_status.get('message')}")
+    demo = create_gradio_app(runtime=active_runtime)
     theme = gr.themes.Soft(primary_hue="red", neutral_hue="slate")
     return demo.launch(
         server_name=server_name,

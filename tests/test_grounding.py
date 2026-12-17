@@ -366,7 +366,7 @@ async def test_source_separation_and_simulation_labels_on_real_mcp_outputs(tmp_p
         # 17. Optimasi rute M1 -> SIMULATION_DATA / ALGORITHM_COMPUTATION
         route_res = await bridge.call_tool(
             "optimize_delivery_route",
-            {"origin_node": "S0", "destination_node": "S6", "algorithm": "astar"},
+            {"origin_node": "S0", "destination_node": "S1", "algorithm": "astar"},
         )
         g_route = verifier.verify_mcp_tool_result(
             tool_name="optimize_delivery_route",
@@ -382,7 +382,7 @@ async def test_source_separation_and_simulation_labels_on_real_mcp_outputs(tmp_p
         fleet_res = await bridge.call_tool(
             "allocate_coldchain_fleet",
             {
-                "destination_facilities": ["RSUD_Porsea", "S6_RSUD_Pangururan"],
+                "destination_facilities": ["RSUD_Porsea", "RSU_HKBP_Balige"],
                 "cold_chain_required_facilities": ["RSUD_Porsea"],
             },
         )

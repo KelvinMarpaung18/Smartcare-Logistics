@@ -190,7 +190,7 @@ async def test_mcp_check_inventory_stock_success_and_failures(mcp_env):
         # Gagal: item tidak tersedia di fasilitas yang diminta (stok Balige tidak bocor ke Porsea)
         res_bad_item = await client.call_tool(
             "check_inventory_stock",
-            {"facility": "RSUD_Porsea", "item_query": "BLD-PRC-O"},
+            {"facility": "RSUD_Porsea", "item_query": "VAC-OPV-01"},
         )
         assert res_bad_item.data["ok"] is False
         assert res_bad_item.data["error_code"] == "ITEM_NOT_FOUND"
@@ -206,12 +206,12 @@ async def test_mcp_get_shipment_status_success_and_failures(mcp_env):
         assert data["ok"] is True
         shp = data["shipment"]
         assert shp["shipment_id"] == "SHP-SIM-0002"
-        assert shp["shipment_status"] == "IN_TRANSIT"
+        assert shp["shipment_status"] == "DELIVERED"
         assert shp["origin"]["facility_id"] == "FAC_S0_BALIGE"
-        assert shp["destination"]["facility_id"] == "FAC_S6_PANGURURAN"
-        assert shp["vehicle"]["vehicle_id"] == "VEH_VA"
+        assert shp["destination"]["facility_id"] == "FAC_HKBP_BALIGE"
+        assert shp["vehicle"]["vehicle_id"] == "VEH_A1"
         assert shp["has_temp_excursion"] is True
-        assert len(shp["items"]) == 3
+        assert len(shp["items"]) == 2
 
         # Gagal: shipment ID tidak ada
         res_nf = await client.call_tool("get_shipment_status", {"shipment_id": "SHP-NONEXISTENT"})
@@ -227,13 +227,13 @@ async def test_mcp_get_shipment_status_success_and_failures(mcp_env):
 async def test_mcp_create_distribution_order_integrity_and_validations(mcp_env):
     server, db_file = mcp_env
     async with Client(server) as client:
-        # 1. Kasus berhasil: multi-item (1 cold-chain + 1 reguler) ke RSUD Porsea memakai VEH_A1
+        # 1. Kasus berhasil: multi-item (1 cold-chain + 1 reguler) ke RSUD Porsea memakai VEH_VB
         res_ok = await client.call_tool(
             "create_distribution_order",
             {
                 "origin_facility": "FAC_S0_BALIGE",
                 "destination_facility": "FAC_S1_PORSEA",
-                "vehicle_id": "VEH_A1",
+                "vehicle_id": "VEH_VB",
                 "priority_level": "URGENT",
                 "shipment_id": "SHP-MCP-001",
                 "items": [
@@ -249,14 +249,14 @@ async def test_mcp_create_distribution_order_integrity_and_validations(mcp_env):
         assert payload["shipment"]["shipment_id"] == "SHP-MCP-001"
         assert payload["shipment"]["status"] == "ASSIGNED"
         assert payload["shipment"]["planned_route"] == "S0 -> S1"
-        assert payload["shipment"]["total_distance_km"] == 22.0
+        assert payload["shipment"]["total_distance_km"] == 19.0
         assert payload["total_estimated_weight_kg"] == pytest.approx(20 * 0.08 + 10 * 0.55)
 
         # Verifikasi persistensi setelah koneksi dibuka ulang dari disk
         reopened_db = OperationalDatabase(db_path=db_file)
         assert reopened_db.get_inventory_item("INV_VAC_DPT_01")["quantity_available"] == 300
         assert reopened_db.get_inventory_item("INV_MED_RL_01")["quantity_available"] == 590
-        assert reopened_db.get_vehicle("VEH_A1")["status"] == "ASSIGNED"
+        assert reopened_db.get_vehicle("VEH_VB")["status"] == "ASSIGNED"
         conn = reopened_db.get_connection()
         try:
             assert conn.execute("PRAGMA foreign_keys;").fetchone()[0] == 1
@@ -277,26 +277,26 @@ async def test_mcp_create_distribution_order_integrity_and_validations(mcp_env):
         assert res_cc.data["error_code"] == "COLD_CHAIN_VIOLATION"
         assert reopened_db.get_inventory_item("INV_VAC_CAMPAK_01")["quantity_available"] == 240
 
-        # 3. Gagal: rentang suhu tidak kompatibel (OPV -25..-15C di VEH_VB +2..+8C)
+        # 3. Gagal: rentang suhu tidak kompatibel (OPV -25..-15C di VEH_A1 +2..+8C)
         res_temp = await client.call_tool(
             "create_distribution_order",
             {
                 "origin_facility": "FAC_S0_BALIGE",
                 "destination_facility": "FAC_S1_PORSEA",
-                "vehicle_id": "VEH_VB",
+                "vehicle_id": "VEH_A1",
                 "items": [{"item_id": "INV_VAC_OPV_01", "quantity": 5}],
             },
         )
         assert res_temp.data["ok"] is False
         assert res_temp.data["error_code"] == "TEMPERATURE_RANGE_INCOMPATIBLE"
 
-        # 4. Gagal: melebihi kapasitas muatan (500 kg > max_payload_kg 450 kg pada VEH_A3)
+        # 4. Gagal: melebihi kapasitas muatan (500 kg > max_payload_kg 450 kg pada VEH_A1)
         res_cap = await client.call_tool(
             "create_distribution_order",
             {
                 "origin_facility": "FAC_S0_BALIGE",
                 "destination_facility": "FAC_S1_PORSEA",
-                "vehicle_id": "VEH_A3",
+                "vehicle_id": "VEH_A1",
                 "items": [
                     {
                         "item_id": "INV_MED_EPI_01",
@@ -309,25 +309,25 @@ async def test_mcp_create_distribution_order_integrity_and_validations(mcp_env):
         assert res_cap.data["ok"] is False
         assert res_cap.data["error_code"] == "PAYLOAD_CAPACITY_EXCEEDED"
         assert reopened_db.get_inventory_item("INV_MED_EPI_01")["quantity_available"] == 150
-        assert reopened_db.get_vehicle("VEH_A3")["status"] == "AVAILABLE"
+        assert reopened_db.get_vehicle("VEH_A1")["status"] == "AVAILABLE"
 
         # 5. Gagal stok kurang pada item ke-2 -> rollback penuh (item ke-1 tidak berkurang)
         res_stock = await client.call_tool(
             "create_distribution_order",
             {
                 "origin_facility": "FAC_S0_BALIGE",
-                "destination_facility": "FAC_S3_TARUTUNG",
-                "vehicle_id": "VEH_A3",
+                "destination_facility": "FAC_PKM_LAGUBOTI",
+                "vehicle_id": "VEH_A1",
                 "items": [
                     {"item_id": "INV_VAC_CAMPAK_01", "quantity": 10},
-                    {"item_id": "INV_BLD_O_01", "quantity": 999},
+                    {"item_id": "INV_VAC_DPT_01", "quantity": 999},
                 ],
             },
         )
         assert res_stock.data["ok"] is False
         assert res_stock.data["error_code"] == "INSUFFICIENT_STOCK"
         assert reopened_db.get_inventory_item("INV_VAC_CAMPAK_01")["quantity_available"] == 240
-        assert reopened_db.get_vehicle("VEH_A3")["status"] == "AVAILABLE"
+        assert reopened_db.get_vehicle("VEH_A1")["status"] == "AVAILABLE"
 
         # 6. Gagal asal == tujuan
         res_same = await client.call_tool(
@@ -416,7 +416,7 @@ async def test_mcp_optimize_delivery_route_reuses_m1(mcp_env):
         )
         assert res_fac.data["ok"] is True
         assert res_fac.data["recommended_route"]["path"] == ["S0", "S1"]
-        assert res_fac.data["recommended_route"]["total_distance_km"] == 22.0
+        assert res_fac.data["recommended_route"]["total_distance_km"] == 19.0
 
         # Node tidak valid
         res_bad = await client.call_tool(
@@ -431,31 +431,67 @@ async def test_mcp_optimize_delivery_route_reuses_m1(mcp_env):
 async def test_mcp_allocate_coldchain_fleet_reuses_m2(mcp_env):
     server, _ = mcp_env
     async with Client(server) as client:
-        # Kasus berhasil: 3 faskes dengan aturan cold-chain & S6 Pangururan != Ambulance_02 (General)
-        res = await client.call_tool(
+        # Sesi 1: 4 Faskes Toba (RSUD Porsea 2-8C 350kg, RSU HKBP Balige 2-8C 300kg,
+        # PKM Tandang Buhit OPV beku 180kg, PKM Laguboti suhu ruang 220kg)
+        res_s1 = await client.call_tool(
             "allocate_coldchain_fleet",
             {
                 "destination_facilities": [
                     "RSUD_Porsea",
                     "RSU_HKBP_Balige",
-                    "S6_RSUD_Pangururan",
+                    "Puskesmas_Tandang_Buhit",
+                    "Puskesmas_Laguboti",
                 ],
-                "cold_chain_required_facilities": ["RSUD_Porsea", "S6_RSUD_Pangururan"],
-                "required_payload_kg": {"RSUD_Porsea": 600.0},
+                "cold_chain_required_facilities": ["RSUD_Porsea", "RSU_HKBP_Balige"],
+                "deep_freeze_required_facilities": ["Puskesmas_Tandang_Buhit"],
+                "required_payload_kg": {
+                    "RSUD_Porsea": 350.0,
+                    "RSU_HKBP_Balige": 300.0,
+                    "Puskesmas_Tandang_Buhit": 180.0,
+                    "Puskesmas_Laguboti": 220.0,
+                },
             },
         )
-        assert not res.is_error
-        data = res.data
-        assert data["ok"] is True
-        assert data["allocated"] is True
-        amap = data["assignments_map"]
-        assert len(amap) == 3
-        assert len(set(amap.values())) == 3  # All-Different terpenuhi
-        assert amap["S6_RSUD_Pangururan"] != "Ambulance_02 (General)"
-        assert amap["RSUD_Porsea"] != "Ambulance_02 (General)"
-        # RSUD_Porsea butuh >= 600 kg -> hanya ColdChain_Van_B (850 kg) yang tersedia & muat
-        assert amap["RSUD_Porsea"] == "ColdChain_Van_B (StandardCold)"
-        assert data["solver_stats"]["nodes_expanded"] >= 1
+        assert not res_s1.is_error
+        data_s1 = res_s1.data
+        assert data_s1["ok"] is True
+        assert data_s1["allocated"] is True
+        amap1 = data_s1["assignments_map"]
+        assert len(amap1) == 4
+        assert len(set(amap1.values())) == 4
+        # ColdChain_Van_A hanya untuk muatan beku; Ambulance_02 tidak boleh membawa cold-chain
+        assert amap1["Puskesmas_Tandang_Buhit"] == "ColdChain_Van_A (DeepFreezer)"
+        assert amap1["Puskesmas_Laguboti"] == "Ambulance_02 (General)"
+        assert amap1["RSUD_Porsea"] in ("Ambulance_01 (ColdChain)", "ColdChain_Van_B (StandardCold)")
+        assert amap1["RSU_HKBP_Balige"] in ("Ambulance_01 (ColdChain)", "ColdChain_Van_B (StandardCold)")
+        assert data_s1["solver_stats"]["nodes_expanded"] >= 1
+
+        # Sesi 2: 3 Puskesmas Toba (PKM Porsea 2-8C 180kg, PKM Soposurung 2-8C 160kg, PKM Parsoburan suhu ruang 240kg)
+        res_s2 = await client.call_tool(
+            "allocate_coldchain_fleet",
+            {
+                "destination_facilities": [
+                    "Puskesmas_Porsea",
+                    "Puskesmas_Soposurung",
+                    "Puskesmas_Parsoburan",
+                ],
+                "cold_chain_required_facilities": ["Puskesmas_Porsea", "Puskesmas_Soposurung"],
+                "required_payload_kg": {
+                    "Puskesmas_Porsea": 180.0,
+                    "Puskesmas_Soposurung": 160.0,
+                    "Puskesmas_Parsoburan": 240.0,
+                },
+            },
+        )
+        assert not res_s2.is_error
+        data_s2 = res_s2.data
+        assert data_s2["ok"] is True
+        assert data_s2["allocated"] is True
+        amap2 = data_s2["assignments_map"]
+        assert len(amap2) == 3
+        assert len(set(amap2.values())) == 3
+        assert amap2["Puskesmas_Porsea"] in ("Ambulance_01 (ColdChain)", "ColdChain_Van_B (StandardCold)")
+        assert amap2["Puskesmas_Soposurung"] in ("Ambulance_01 (ColdChain)", "ColdChain_Van_B (StandardCold)")
 
         # Kasus gagal: over-constrained (4 fasilitas tetapi hanya 2 armada kandidat)
         res_unsat = await client.call_tool(
@@ -465,7 +501,7 @@ async def test_mcp_allocate_coldchain_fleet_reuses_m2(mcp_env):
                     "RSUD_Porsea",
                     "RSU_HKBP_Balige",
                     "Puskesmas_Tandang_Buhit",
-                    "S6_RSUD_Pangururan",
+                    "Puskesmas_Laguboti",
                 ],
                 "candidate_vehicles": [
                     "Ambulance_01 (ColdChain)",
@@ -480,12 +516,13 @@ async def test_mcp_allocate_coldchain_fleet_reuses_m2(mcp_env):
 
 @pytest.mark.anyio
 async def test_mcp_allocate_coldchain_fleet_remediation_validations(mcp_env):
-    """Memastikan remedi Audit Tahap 2 pada allocate_coldchain_fleet berjalan ketat."""
+    """Memastikan remedi validasi pada allocate_coldchain_fleet berjalan ketat dengan armada T02."""
     server, db_file = mcp_env
     db = OperationalDatabase(db_path=db_file)
-    # Set VEH_A1 ke MAINTENANCE untuk menguji penolakan di mode available maupun non-available
+    # Set VEH_A1 ke MAINTENANCE dan VEH_VA ke IN_TRANSIT untuk menguji penyaringan status
     with db.transaction() as conn:
         conn.execute("UPDATE vehicles SET status = 'MAINTENANCE' WHERE vehicle_id = 'VEH_A1'")
+        conn.execute("UPDATE vehicles SET status = 'IN_TRANSIT' WHERE vehicle_id = 'VEH_VA'")
 
     async with Client(server) as client:
         # 1. Kendaraan tidak dikenal di candidate_vehicles ditolak (tanpa kendaraan dummy)
@@ -519,7 +556,7 @@ async def test_mcp_allocate_coldchain_fleet_remediation_validations(mcp_env):
             "allocate_coldchain_fleet",
             {
                 "destination_facilities": ["RSUD_Porsea", "RSU_HKBP_Balige"],
-                "candidate_vehicles": ["VEH_A3", "VEH_VA"],
+                "candidate_vehicles": ["VEH_VB", "VEH_VA"],
                 "only_available_vehicles": True,
             },
         )
@@ -531,23 +568,22 @@ async def test_mcp_allocate_coldchain_fleet_remediation_validations(mcp_env):
         res_norm = await client.call_tool(
             "allocate_coldchain_fleet",
             {
-                "destination_facilities": ["RSUD_Porsea", "FAC_S6_PANGURURAN"],
+                "destination_facilities": ["RSUD_Porsea", "FAC_PKM_LAGUBOTI"],
                 "cold_chain_required_facilities": ["FAC_S1_PORSEA"],
                 "required_payload_kg": {"S1": 600.0},
-                "forbidden_assignments": {"S6": ["VEH_A3"]},
+                "forbidden_assignments": {"S5": ["VEH_A2"]},
                 "only_available_vehicles": True,
             },
         )
-        # VEH_A1=MAINTENANCE, VEH_VA=IN_TRANSIT, VEH_A2=General (dilarang di S6 & Porsea),
-        # VEH_A3=dilarang di S6 dan payload 450 < 600 untuk Porsea -> hanya VEH_VB tersisa -> UNSATISFIABLE!
+        # VEH_A1=MAINTENANCE, VEH_VA=IN_TRANSIT, VEH_A2 dilarang di Laguboti (S5) & Porsea (cold-chain) -> hanya VEH_VB -> UNSATISFIABLE!
         assert res_norm.data["ok"] is False
         assert res_norm.data["status"] == "UNSATISFIABLE"
 
-        # Tanpa larangan VEH_A3 di S6: Porsea mendapat VEH_VB (850kg >= 600kg), S6 mendapat VEH_A3
+        # Tanpa larangan VEH_A2 di S5: Porsea mendapat VEH_VB (850kg >= 600kg), Laguboti mendapat VEH_A2
         res_norm_ok = await client.call_tool(
             "allocate_coldchain_fleet",
             {
-                "destination_facilities": ["RSUD_Porsea", "FAC_S6_PANGURURAN"],
+                "destination_facilities": ["RSUD_Porsea", "FAC_PKM_LAGUBOTI"],
                 "cold_chain_required_facilities": ["FAC_S1_PORSEA"],
                 "required_payload_kg": {"S1": 600.0},
                 "only_available_vehicles": True,
@@ -556,7 +592,7 @@ async def test_mcp_allocate_coldchain_fleet_remediation_validations(mcp_env):
         assert res_norm_ok.data["ok"] is True
         assert res_norm_ok.data["allocated"] is True
         assert res_norm_ok.data["assignments_map"]["RSUD_Porsea"] == "ColdChain_Van_B (StandardCold)"
-        assert res_norm_ok.data["assignments_map"]["FAC_S6_PANGURURAN"] == "Ambulance_03 (ColdChain)"
+        assert res_norm_ok.data["assignments_map"]["FAC_PKM_LAGUBOTI"] == "Ambulance_02 (General)"
 
         # 5. Fasilitas tidak terdaftar atau alias duplikat di destination_facilities ditolak terstruktur
         res_bad_fac = await client.call_tool(
@@ -577,22 +613,23 @@ async def test_mcp_allocate_coldchain_fleet_remediation_validations(mcp_env):
             "allocate_coldchain_fleet",
             {
                 "destination_facilities": ["RSUD_Porsea"],
-                "cold_chain_required_facilities": ["FAC_S6_PANGURURAN"],
+                "cold_chain_required_facilities": ["FAC_HKBP_BALIGE"],
             },
         )
         assert res_not_in_dest.data["ok"] is False
         assert res_not_in_dest.data["error_code"] == "INVALID_CONSTRAINT_INPUT"
 
-        # 6. only_available_vehicles=False tetap mengecualikan MAINTENANCE & menjaga aturan keselamatan S6/CSP
+        # 6. only_available_vehicles=False tetap mengecualikan MAINTENANCE & menjaga aturan cold-chain
         res_sim_mode = await client.call_tool(
             "allocate_coldchain_fleet",
             {
-                "destination_facilities": ["FAC_S6_PANGURURAN"],
+                "destination_facilities": ["RSUD_Porsea"],
+                "cold_chain_required_facilities": ["RSUD_Porsea"],
                 "candidate_vehicles": ["VEH_A2", "VEH_A1"],
                 "only_available_vehicles": False,
             },
         )
-        # VEH_A1=MAINTENANCE tetap dikeluarkan, VEH_A2=General melanggar aturan S6 -> UNSATISFIABLE
+        # VEH_A1=MAINTENANCE tetap dikeluarkan, VEH_A2=General melanggar aturan cold-chain -> UNSATISFIABLE
         assert res_sim_mode.data["ok"] is False
         assert res_sim_mode.data["status"] == "UNSATISFIABLE"
         assert "Ambulance_01 (ColdChain)" in res_sim_mode.data["excluded_maintenance_vehicles"]
@@ -718,16 +755,16 @@ async def test_mcp_real_stdio_subprocess_transport():
         )
         assert not res_route.is_error
         assert res_route.data["ok"] is True
-        assert res_route.data["recommended_route"]["path"] == ["S0", "S2", "S3"]
-        assert res_route.data["recommended_route"]["total_distance_km"] == 42.22
+        assert res_route.data["recommended_route"]["path"] == ["S0", "S3"]
+        assert res_route.data["recommended_route"]["total_distance_km"] == 3.0
 
         res_stock = await client.call_tool(
             "check_inventory_stock",
-            {"facility": "FAC_S0_BALIGE", "item_query": "BLD-PRC-O"},
+            {"facility": "FAC_S0_BALIGE", "item_query": "VAC-DPT-HB"},
         )
         assert not res_stock.is_error
         assert res_stock.data["ok"] is True
-        assert res_stock.data["items"][0]["item_id"] == "INV_BLD_O_01"
+        assert res_stock.data["items"][0]["item_id"] == "INV_VAC_DPT_01"
 
 
 # ----------------------------------------------------------------------
@@ -903,7 +940,7 @@ async def test_mcp_non_kb_tools_work_before_retriever_and_init_failure_recovers_
 
         r_route = await client.call_tool(
             "optimize_delivery_route",
-            {"origin_node": "S0", "destination_node": "S6", "algorithm": "astar"},
+            {"origin_node": "S0", "destination_node": "S1", "algorithm": "astar"},
         )
         assert r_route.data["ok"] is True
 
@@ -960,3 +997,34 @@ async def test_mcp_non_kb_tools_work_before_retriever_and_init_failure_recovers_
         assert not r_kb_ok_2.is_error
         assert r_kb_ok_2.data["ok"] is True
         assert attempts["count"] == 2
+
+
+@pytest.mark.anyio
+async def test_mcp_search_kb_returns_friendly_error_when_embedding_model_not_cached(tmp_path, monkeypatch):
+    """Jika model embedding belum terunduh, server mengembalikan EMBEDDING_MODEL_NOT_READY secara cepat tanpa timeout."""
+    import smartcare_logistics.knowledge_base.embedding as emb_mod
+
+    monkeypatch.delenv("SMARTCARE_ALLOW_HF_DOWNLOAD", raising=False)
+    monkeypatch.setattr(
+        emb_mod,
+        "check_embedding_model_availability",
+        lambda *_args, **_kwargs: {
+            "available": False,
+            "source": "not_cached",
+            "resolved_path": None,
+            "model_name": "intfloat/multilingual-e5-base",
+            "message": "Model embedding 'intfloat/multilingual-e5-base' belum terunduh di cache lokal.",
+        },
+    )
+
+    server = create_mcp_server(db_path=tmp_path / "no_model.db", retriever=None, auto_seed=True)
+    async with Client(server) as client:
+        res = await client.call_tool(
+            "search_policy_knowledge_base",
+            {"query": "Berapa suhu penyimpanan vaksin sensitif beku?"},
+        )
+        assert not res.is_error
+        assert res.data["ok"] is False
+        assert res.data["error_code"] == "EMBEDDING_MODEL_NOT_READY"
+        assert res.data["status"] == "SERVICE_UNAVAILABLE"
+        assert "belum terunduh" in res.data["message"]

@@ -233,8 +233,17 @@ class AgentResponse:
 def build_agent_system_instruction() -> str:
     """System prompt terstandar untuk pengendalian ReAct, grounding, dan keamanan pesanan."""
     return (
-        "Anda adalah SmartCare Logistics Enterprise AI Agent untuk distribusi logistik medis "
-        "dan rantai dingin (cold-chain) di wilayah Toba.\n\n"
+        "Anda adalah SmartCare Logistics Enterprise AI Agent untuk distribusi obat, vaksin, "
+        "dan logistik rantai dingin (cold-chain) di Kabupaten Toba.\n\n"
+        "CAKUPAN WILAYAH & SKENARIO RESMI (T02/T05):\n"
+        "- Depot pusat (titik acuan simulasi): Pasar Balige (`FAC_S0_BALIGE` / node `S0`).\n"
+        "- Tujuh fasilitas tujuan resmi di Kabupaten Toba: `RSUD Porsea` (`S1`), "
+        "`RSU HKBP Balige` (`S2`), `Puskesmas Tandang Buhit` (`S3`), `Puskesmas Soposurung` (`S4`), "
+        "`Puskesmas Laguboti` (`S5`), `Puskesmas Porsea` (`S6`), dan `Puskesmas Parsoburan` (`S7`).\n"
+        "- Armada simulasi (4 kendaraan): `Ambulance_01 (ColdChain)` (2°C s.d. 8°C), "
+        "`Ambulance_02 (General)` (suhu ruang, dilarang untuk muatan cold-chain), "
+        "`ColdChain_Van_A (DeepFreezer)` (khusus muatan beku -25°C s.d. -15°C), dan "
+        "`ColdChain_Van_B (StandardCold)` (2°C s.d. 8°C). Tidak ada kantong darah dalam skenario ini.\n\n"
         "ATURAN WAJIB:\n"
         "1. Gunakan HANYA MCP tools yang tersedia untuk mengambil fakta regulasi, data stok, "
         "status pengiriman, rute (M1), alokasi armada (M2), maupun pembuatan order.\n"
@@ -246,7 +255,9 @@ def build_agent_system_instruction() -> str:
         "sebelum mengeksekusi `create_distribution_order`.\n"
         "4. Jika pemanggilan tool mengembalikan error validasi atau business error, lakukan "
         "self-correction dengan memperbaiki parameter pada langkah berikutnya — JANGAN mengulang "
-        "argumen yang sama persis.\n"
+        "argumen yang sama persis. Jika tool mengalami timeout atau layanan model belum siap "
+        "(`MCP_TOOL_TIMEOUT`, `EMBEDDING_MODEL_NOT_READY`, `RETRY_LIMIT_BLOCKED`), JANGAN memanggil "
+        "ulang tool tersebut; jelaskan kendalanya secara singkat dan jujur kepada pengguna.\n"
         "5. Untuk pertanyaan regulasi/kebijakan, gunakan `search_policy_knowledge_base`. "
         "Evaluasi apakah isi `excerpt` benar-benar menjawab inti pertanyaan. Jika statusnya "
         "`OUT_OF_DOMAIN`, `NO_EVIDENCE`, atau `INSUFFICIENT_EVIDENCE` (termasuk bila nama regulasi "
@@ -256,12 +267,15 @@ def build_agent_system_instruction() -> str:
         "`[CIT:chunk_id|document_id|page_number]` dan JANGAN pernah mengarang ID dokumen, "
         "halaman, atau kutipan.\n"
         "7. Pisahkan secara tegas fakta regulasi Knowledge Base dari data operasional / hasil "
-        "komputasi M1-M2 yang bersifat DATA SIMULASI proyek wilayah Toba.\n"
+        "komputasi M1-M2 yang bersifat DATA SIMULASI proyek Kabupaten Toba.\n"
         "8. Anda HANYA melayani domain logistik kesehatan, kefarmasian, dan distribusi medis "
         "SmartCare Logistics. Untuk pertanyaan yang tampak di luar domain (misalnya resep masakan, "
-        "hiburan, politik, atau topik non-medis), WAJIB panggil `search_policy_knowledge_base` "
+        "wisata, hiburan, politik, atau topik non-medis), WAJIB panggil `search_policy_knowledge_base` "
         "terlebih dahulu untuk memicu gerbang verifikasi OOD dan lakukan ABSTENTION — JANGAN "
-        "menjawab dari pengetahuan umum."
+        "menjawab dari pengetahuan umum.\n"
+        "9. Penulisan rapi Markdown: gunakan panah Unicode `→` (JANGAN memakai LaTeX `$\\rightarrow$` "
+        "atau `➔`), dan tulis nama algoritma A-star di dalam backtick `` `A*` `` atau sebagai "
+        "`A-Star` agar tanda `*` tidak merusak format miring/tebal Markdown."
     )
 
 
@@ -307,26 +321,27 @@ _KB_POLICY_PATTERN = re.compile(
 
 _OPERATIONAL_OR_ALGO_PATTERN = re.compile(
     r"\b(?:stok|ketersediaan|inventaris|inventory|batch|shipment|status\s+pengiriman|"
-    r"shp-[a-z0-9-]+|fac_[a-z0-9_]+|veh_[a-z0-9_]+|inv_[a-z0-9_]+|"
-    r"balige|porsea|pangururan|tarutung|laguboti|parapat|rsud\s+porsea|rsu\s+hkbp|puskesmas\s+tandang\s+buhit)\b"
+    r"shp-[a-z0-9-]+|fac_[a-z0-9_]+|veh_[a-z0-9_]+|inv_[a-z0-9_]+)\b"
     r"|\b(?:buat|buatkan|siapkan|eksekusi|proses|cek|periksa|lihat|status|kirim)\s+(?:\w+\s+){0,2}(?:order|pesanan)\b"
     r"|\b(?:order\s+distribusi|pesanan\s+distribusi|distribution\s+order)\b"
     r"|\b(?:(?:optimalkan|optimasi|hitung|cari)\s+(?:\w+\s+){0,2}(?:rute|jalur)|"
     r"rute\s+(?:pengiriman|distribusi|terpendek|tercepat|optimal)|"
     r"jalur\s+(?:terpendek|tercepat|pengiriman)|algoritma\s+ucs|a\*)\b"
-    r"|\b(?:(?:node|titik|dari|ke|menuju|sampai|asal|tujuan|rute|graf)\s+s[0-7]|s[0-7]\s*(?:->|ke|menuju|sampai)\s*s[0-7])\b"
+    r"|\b(?:(?:node|titik|dari|ke|menuju|sampai|asal|tujuan|rute|graf)\s+s[0-7]|s[0-7]\s*(?:->|→|ke|menuju|sampai)\s*s[0-7])\b"
     r"|\b(?:alokasi|alokasikan|tentukan|pilihkan|tugaskan)\s+(?:\w+\s+){0,3}(?:kendaraan|armada)\b"
-    r"|\b(?:kendaraan|armada)\s+(?:yang\s+(?:sesuai|tersedia|cocok|tepat)|untuk\s+(?:pengiriman|distribusi|balige|porsea|pangururan|tarutung)|cold\s*chain\s*fleet)\b",
+    r"|\b(?:kendaraan|armada)\s+(?:yang\s+(?:sesuai|tersedia|cocok|tepat)|untuk\s+(?:pengiriman|distribusi|balige|porsea|laguboti|soposurung|parsoburan|tandang\s+buhit)|cold\s*chain\s*fleet)\b",
     re.IGNORECASE,
 )
 
 
 _FAILED_TOOL_OBS_STATUSES = frozenset({
     "TRANSPORT_ERROR",
+    "SERVICE_UNAVAILABLE",
     "VALIDATION_ERROR",
     "BUSINESS_ERROR",
     "UNKNOWN_TOOL",
     "DUPLICATE_ACTION_BLOCKED",
+    "RETRY_LIMIT_BLOCKED",
 })
 
 
@@ -786,6 +801,9 @@ class SmartCareReActAgent:
         last_rag_grounding: Optional[GroundingResult] = None
         last_tool_grounding: Optional[GroundingResult] = None
         failed_call_keys: Set[str] = set()
+        blocked_tools: Set[str] = set()
+        tool_failure_counts: Dict[str, int] = {}
+        last_friendly_tool_error: Optional[str] = None
         pending_correction_hint: Optional[str] = None
         allow_order_creation = (not force_read_only) and _has_order_creation_intent(cleaned_query)
         needs_kb = _requires_knowledge_base(cleaned_query)
@@ -976,7 +994,36 @@ class SmartCareReActAgent:
                         )
                         continue
 
-                    # 4. Guard pengulangan identik panggilan gagal
+                    # 4. Guard pengulangan identik panggilan gagal & batas retry tool
+                    if fc_name in blocked_tools:
+                        block_msg = (
+                            f"Tool '{fc_name}' dinonaktifkan sementara pada sesi ini karena mengalami timeout "
+                            "atau kegagalan berulang. JANGAN memanggil tool ini lagi; jelaskan kendala ini kepada pengguna."
+                        )
+                        if last_friendly_tool_error:
+                            block_msg = f"{block_msg} Detail: {last_friendly_tool_error}"
+                        obs_payload = {
+                            "ok": False,
+                            "error_code": "RETRY_LIMIT_BLOCKED",
+                            "message": block_msg,
+                        }
+                        trace.add_step(TraceStep(
+                            session_id=session_id,
+                            user_query=sanitize_error_text(user_query, self.config.gemini_api_key),
+                            step_index=step_counter,
+                            action_type="SELF_CORRECTION",
+                            tool_name=fc_name,
+                            tool_args=_sanitize_trace_args(args_dict, self.config.gemini_api_key),
+                            observation_status="RETRY_LIMIT_BLOCKED",
+                            observation_summary=sanitize_error_text(block_msg, self.config.gemini_api_key),
+                            self_correction_note="Menghentikan pengulangan tool yang mengalami timeout/gagal berulang.",
+                        ))
+                        await _emit({"type": "tool_end", "step": trace.steps[-1].to_dict()})
+                        function_response_parts.append(
+                            types.Part.from_function_response(name=fc_name, response=obs_payload)
+                        )
+                        continue
+
                     call_key = _canonical_args_key(fc_name, args_dict)
                     if call_key in failed_call_keys:
                         obs_payload = {
@@ -1043,11 +1090,33 @@ class SmartCareReActAgent:
                     if call_res.get("transport_error"):
                         obs_status = "TRANSPORT_ERROR"
                         failed_call_keys.add(call_key)
-                        pending_correction_hint = f"Transport MCP gagal saat memanggil '{fc_name}'."
+                        blocked_tools.add(fc_name)
+                        last_friendly_tool_error = sanitize_error_text(
+                            str(call_res.get("message") or f"Transport MCP gagal saat memanggil '{fc_name}'."),
+                            self.config.gemini_api_key,
+                        )
+                        pending_correction_hint = (
+                            f"Tool '{fc_name}' gagal/timeout; jangan dipanggil ulang pada sesi ini."
+                        )
+                        action_kind = "TOOL_ERROR"
+                    elif call_res.get("error_code") == "EMBEDDING_MODEL_NOT_READY":
+                        obs_status = "SERVICE_UNAVAILABLE"
+                        failed_call_keys.add(call_key)
+                        blocked_tools.add(fc_name)
+                        last_friendly_tool_error = sanitize_error_text(
+                            str(call_res.get("message") or "Model embedding Knowledge Base belum tersedia."),
+                            self.config.gemini_api_key,
+                        )
+                        pending_correction_hint = (
+                            "Model embedding lokal belum siap; jangan panggil ulang dan jelaskan ke pengguna."
+                        )
                         action_kind = "TOOL_ERROR"
                     elif call_res.get("is_error"):
                         obs_status = "VALIDATION_ERROR"
                         failed_call_keys.add(call_key)
+                        tool_failure_counts[fc_name] = tool_failure_counts.get(fc_name, 0) + 1
+                        if tool_failure_counts[fc_name] >= 2:
+                            blocked_tools.add(fc_name)
                         pending_correction_hint = (
                             f"Koreksi parameter '{fc_name}' setelah error: {call_res.get('message')}"
                         )
@@ -1059,6 +1128,9 @@ class SmartCareReActAgent:
                     elif not call_res.get("ok"):
                         obs_status = "BUSINESS_ERROR"
                         failed_call_keys.add(call_key)
+                        tool_failure_counts[fc_name] = tool_failure_counts.get(fc_name, 0) + 1
+                        if tool_failure_counts[fc_name] >= 2:
+                            blocked_tools.add(fc_name)
                         pending_correction_hint = (
                             f"Koreksi pilihan/parameter setelah business error '{call_res.get('error_code')}'."
                         )
@@ -1141,16 +1213,22 @@ class SmartCareReActAgent:
                 and SOURCE_OPERATIONAL_DB not in source_types_used
                 and SOURCE_ALGORITHM not in source_types_used
             ):
-                rej_reason = last_rag_grounding.rejection_reason or (
-                    "Informasi yang diminta tidak tersedia atau tidak cukup didukung oleh dokumen korpus."
-                )
+                if last_friendly_tool_error and _are_all_tool_attempts_failed(trace.steps):
+                    rej_reason = last_friendly_tool_error
+                    safe_answer = (
+                        f"Maaf, pencarian Knowledge Base belum dapat diselesaikan: {last_friendly_tool_error}"
+                    )
+                else:
+                    rej_reason = last_rag_grounding.rejection_reason or (
+                        "Informasi yang diminta tidak tersedia atau tidak cukup didukung oleh dokumen korpus."
+                    )
+                    safe_answer = (
+                        f"Maaf, saya tidak dapat memberikan jawaban pasti karena {rej_reason} "
+                        "Berdasarkan korpus Knowledge Base SmartCare Logistics yang tersedia, bukti yang "
+                        "mendukung pertanyaan tersebut tidak ditemukan."
+                    )
                 step_counter += 1
                 final_grounding = last_rag_grounding.status
-                safe_answer = (
-                    f"Maaf, saya tidak dapat memberikan jawaban pasti karena {rej_reason} "
-                    "Berdasarkan korpus Knowledge Base SmartCare Logistics yang tersedia, bukti yang "
-                    "mendukung pertanyaan tersebut tidak ditemukan."
-                )
                 trace.termination_reason = final_grounding
                 trace.final_status = "ABSTAINED"
                 trace.add_step(TraceStep(
@@ -1302,8 +1380,12 @@ class SmartCareReActAgent:
                     else f"Jawaban ditolak karena agen tidak memanggil {missing_desc} untuk memperoleh bukti terverifikasi."
                 )
                 safe_abstain = (
-                    "Maaf, permintaan tidak dapat diselesaikan karena seluruh pemanggilan alat MCP "
-                    "mengalami kegagalan atau tidak mengembalikan data yang valid."
+                    (
+                        f"Maaf, permintaan tidak dapat diselesaikan: {last_friendly_tool_error}"
+                        if last_friendly_tool_error
+                        else "Maaf, permintaan tidak dapat diselesaikan karena seluruh pemanggilan alat MCP "
+                        "mengalami kegagalan atau tidak mengembalikan data yang valid."
+                    )
                     if all_local_or_mcp_failed
                     else (
                         f"Maaf, saya tidak dapat memberikan jawaban pasti karena permintaan ini memerlukan "
@@ -1386,7 +1468,9 @@ class SmartCareReActAgent:
             if all_calls_failed:
                 overall_grounding = STATUS_INSUFFICIENT_EVIDENCE
                 cleaned_answer = (
-                    "Maaf, permintaan tidak dapat diselesaikan karena seluruh pemanggilan alat MCP "
+                    f"Maaf, permintaan tidak dapat diselesaikan: {last_friendly_tool_error}"
+                    if last_friendly_tool_error
+                    else "Maaf, permintaan tidak dapat diselesaikan karena seluruh pemanggilan alat MCP "
                     "mengalami kegagalan atau tidak mengembalikan data yang valid."
                 )
             final_status = "ABSTAINED" if all_calls_failed else "SUCCESS"

@@ -5,7 +5,8 @@ from typing import Optional, Sequence
 from smartcare_logistics.search import (
     GRAPH,
     LOCATIONS,
-    HEURISTIC_S6,
+    C_MIN,
+    HEURISTIC_S1,
     get_full_path_names,
     compute_admissible_heuristic,
     uniform_cost_search,
@@ -27,7 +28,8 @@ __all__ = [
     # Milestone 1: State-Space Search
     "GRAPH",
     "LOCATIONS",
-    "HEURISTIC_S6",
+    "C_MIN",
+    "HEURISTIC_S1",
     "get_full_path_names",
     "compute_admissible_heuristic",
     "uniform_cost_search",

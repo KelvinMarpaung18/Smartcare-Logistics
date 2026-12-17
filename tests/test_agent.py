@@ -221,13 +221,13 @@ async def test_agent_scenario_02_mcp_tools_only_with_simulation_label(tmp_path):
     """Skenario 2 & 13: Hanya MCP tools (stok & rute M1) + verifikasi label data simulasi otomatis."""
     adapter = _ReplayGeminiAdapter([
         lambda _i, _c: _resp_fc("check_inventory_stock", {"facility": "FAC_S0_BALIGE", "item_query": "Vaksin"}),
-        lambda _i, _c: _resp_fc("optimize_delivery_route", {"origin_node": "S0", "destination_node": "S6", "algorithm": "astar"}),
+        lambda _i, _c: _resp_fc("optimize_delivery_route", {"origin_node": "S0", "destination_node": "S1", "algorithm": "astar"}),
         # Sengaja tidak menulis kata 'simulasi' di teks LLM untuk menguji penegakan label otomatis oleh agent_core
-        lambda _i, _c: _resp_text("Tersedia 320 vial DPT di Balige dan rute terpendek ke Pangururan adalah S0 -> S7 -> S6 (105 km)."),
+        lambda _i, _c: _resp_text("Tersedia 320 vial DPT di Pasar Balige dan rute terpendek ke RSUD Porsea adalah S0 -> S1 (19.0 km)."),
     ])
     agent, bridge = _make_agent(tmp_path / "s02.db", adapter)
     async with bridge:
-        res = await agent.run("Cek stok vaksin di Balige dan hitung rute tercepat ke Pangururan.")
+        res = await agent.run("Cek stok vaksin di Pasar Balige dan hitung rute tercepat ke RSUD Porsea.")
 
     assert res.status == "SUCCESS"
     assert res.grounding_status == STATUS_SIMULATION_DATA
@@ -1082,3 +1082,33 @@ async def test_agent_all_local_tool_failures_produce_abstained_and_insufficient_
     assert res.termination_reason == "TOOL_FAILURE_ABSTENTION"
     assert sentinel_secret not in res.answer
     assert sentinel_secret not in str(res.trace.to_dict())
+
+
+@pytest.mark.anyio
+async def test_agent_blocks_repeated_calls_after_timeout_and_returns_friendly_message(tmp_path):
+    """Setelah tool mengalami timeout (MCP_TOOL_TIMEOUT), pengulangan dengan argumen berbeda diblokir."""
+    call_counter = {"count": 0}
+    adapter = _ReplayGeminiAdapter([
+        lambda _i, _c: _resp_fc("search_policy_knowledge_base", {"query": "standar suhu vaksin"}),
+        # LLM mencoba memanggil ulang tool yang sama dengan query berbeda -> harus diblokir RETRY_LIMIT_BLOCKED
+        lambda _i, _c: _resp_fc("search_policy_knowledge_base", {"query": "suhu cold chain puskesmas"}),
+        lambda _i, _c: _resp_text("Maaf, pencarian mengalami kendala."),
+    ])
+    agent, bridge = _make_agent(tmp_path / "timeout_block.db", adapter)
+    async with bridge:
+        class _TimeoutClient:
+            async def call_tool(self, *args, **kwargs):
+                call_counter["count"] += 1
+                raise TimeoutError("Request 'tools/call' timed out")
+
+            async def __aexit__(self, *args):
+                return None
+
+        bridge._client = _TimeoutClient()  # type: ignore[assignment]
+        res = await agent.run("Berapa standar suhu penyimpanan vaksin sensitif beku?")
+
+    assert call_counter["count"] == 1
+    assert res.status == "ABSTAINED"
+    assert res.grounding_status == STATUS_INSUFFICIENT_EVIDENCE
+    assert "model embedding" in res.answer.lower() or "batas waktu" in res.answer.lower()
+    assert any(s.observation_status == "RETRY_LIMIT_BLOCKED" for s in res.trace.steps)

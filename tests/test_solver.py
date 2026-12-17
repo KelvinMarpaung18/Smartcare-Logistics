@@ -17,21 +17,21 @@ from smartcare_logistics.solver import (
 
 def test_csp_creation_and_neighbors():
     """Memverifikasi inisialisasi formal tiga serangkai CSP <X, D, C> dan pembentukan graf tetangga."""
-    hospitals = ["S1_Porsea", "S3_Tarutung", "S4_DolokSanggul"]
-    vehicles = ["Ambulance_01", "ColdChain_Van_A", "Drone_Alpha"]
+    hospitals = ["RSUD_Porsea", "RSU_HKBP_Balige", "Puskesmas_Laguboti"]
+    vehicles = ["Ambulance_01", "ColdChain_Van_A", "ColdChain_Van_B"]
 
     csp = create_medical_fleet_csp(hospitals, vehicles)
 
     assert len(csp.variables) == 3
-    assert csp.domains["S1_Porsea"] == ["Ambulance_01", "ColdChain_Van_A", "Drone_Alpha"]
-    assert len(csp.neighbors["S1_Porsea"]) == 2
-    assert "S3_Tarutung" in csp.neighbors["S1_Porsea"]
+    assert csp.domains["RSUD_Porsea"] == ["Ambulance_01", "ColdChain_Van_A", "ColdChain_Van_B"]
+    assert len(csp.neighbors["RSUD_Porsea"]) == 2
+    assert "RSU_HKBP_Balige" in csp.neighbors["RSUD_Porsea"]
 
 
 def test_ac3_arc_consistency():
     """Memverifikasi algoritma AC-3 berjalan pada graf CSP konsisten."""
-    hospitals = ["S1_Porsea", "S3_Tarutung", "S4_DolokSanggul"]
-    vehicles = ["Ambulance_01", "ColdChain_Van_A", "Drone_Alpha"]
+    hospitals = ["RSUD_Porsea", "RSU_HKBP_Balige", "Puskesmas_Laguboti"]
+    vehicles = ["Ambulance_01", "ColdChain_Van_A", "ColdChain_Van_B"]
 
     csp = create_medical_fleet_csp(hospitals, vehicles)
     is_ok, arcs_processed = ac3(csp)
@@ -42,7 +42,7 @@ def test_ac3_arc_consistency():
 
 def test_backtracking_search_mrv_lcv_fc():
     """Memverifikasi Backtracking Search berhasil menemukan alokasi armada yang lengkap dan konsisten."""
-    hospitals = ["S1_Porsea", "S3_Tarutung", "S4_DolokSanggul", "S6_Pangururan"]
+    hospitals = ["RSUD_Porsea", "RSU_HKBP_Balige", "Puskesmas_Tandang_Buhit", "Puskesmas_Laguboti"]
     vehicles = ["Ambulance_01", "Ambulance_02", "ColdChain_Van_A", "ColdChain_Van_B"]
 
     csp = create_medical_fleet_csp(hospitals, vehicles)
@@ -58,8 +58,8 @@ def test_backtracking_search_mrv_lcv_fc():
 
 def test_unary_constraints_and_edge_case_unsolvable():
     """Memverifikasi CSP mampu mendeteksi skenario overconstrained/tidak ada solusi (misal armada lebih sedikit dari RS)."""
-    hospitals = ["S1_Porsea", "S3_Tarutung", "S4_DolokSanggul"]
-    vehicles = ["Ambulance_01", "ColdChain_Van_A"]  # Hanya 2 kendaraan untuk 3 rumah sakit
+    hospitals = ["RSUD_Porsea", "RSU_HKBP_Balige", "Puskesmas_Laguboti"]
+    vehicles = ["Ambulance_01", "ColdChain_Van_A"]  # Hanya 2 kendaraan untuk 3 fasilitas
 
     csp = create_medical_fleet_csp(hospitals, vehicles)
     solution, stats = backtracking_search(csp, use_mrv=True, use_lcv=True, use_fc=True)
@@ -70,13 +70,13 @@ def test_unary_constraints_and_edge_case_unsolvable():
 
 def test_sensitivity_analysis_scale():
     """Memverifikasi performa solver dapat berskala dari skenario kecil ke skenario besar."""
-    # Skala kecil: 3 rumah sakit, 4 armada
-    small_hosp = ["S1_Porsea", "S3_Tarutung", "S4_DolokSanggul"]
+    # Skala kecil: 3 faskes, 4 armada
+    small_hosp = ["RSUD_Porsea", "RSU_HKBP_Balige", "Puskesmas_Laguboti"]
     small_veh = ["V1", "V2", "V3", "V4"]
     csp_small = create_medical_fleet_csp(small_hosp, small_veh)
     sol_small, stats_small = backtracking_search(csp_small)
 
-    # Skala besar: 7 rumah sakit, 8 armada
+    # Skala besar: 7 faskes, 8 armada
     large_hosp = ["S1", "S2", "S3", "S4", "S5", "S6", "S7"]
     large_veh = [f"V{i}" for i in range(1, 9)]
     csp_large = create_medical_fleet_csp(large_hosp, large_veh)
@@ -93,24 +93,24 @@ def test_sensitivity_analysis_scale():
 # ==============================================================================
 
 def test_unary_restriction_valid():
-    """Memverifikasi bahwa unary restriction yang valid hanya memangkas armada terlarang pada RS yang bersangkutan."""
-    hospitals = ["S1_RSUD_Porsea", "S6_RSUD_Pangururan"]
+    """Memverifikasi bahwa unary restriction yang valid hanya memangkas armada terlarang pada faskes yang bersangkutan."""
+    hospitals = ["RSUD_Porsea", "Puskesmas_Laguboti"]
     vehicles = ["Ambulance_01", "Ambulance_02", "ColdChain_Van_A"]
     unary_restrictions = {
-        "S6_RSUD_Pangururan": ["Ambulance_02"]
+        "RSUD_Porsea": ["Ambulance_02"]
     }
 
     csp = create_medical_fleet_csp(hospitals, vehicles, unary_restrictions)
 
-    # RS S1 harus tetap memiliki semua 3 armada
-    assert len(csp.domains["S1_RSUD_Porsea"]) == 3
-    assert "Ambulance_02" in csp.domains["S1_RSUD_Porsea"]
+    # Laguboti harus tetap memiliki semua 3 armada
+    assert len(csp.domains["Puskesmas_Laguboti"]) == 3
+    assert "Ambulance_02" in csp.domains["Puskesmas_Laguboti"]
 
-    # RS S6 harus terfilter (hanya 2 armada)
-    assert len(csp.domains["S6_RSUD_Pangururan"]) == 2
-    assert "Ambulance_02" not in csp.domains["S6_RSUD_Pangururan"]
-    assert "Ambulance_01" in csp.domains["S6_RSUD_Pangururan"]
-    assert "ColdChain_Van_A" in csp.domains["S6_RSUD_Pangururan"]
+    # RSUD Porsea harus terfilter (hanya 2 armada)
+    assert len(csp.domains["RSUD_Porsea"]) == 2
+    assert "Ambulance_02" not in csp.domains["RSUD_Porsea"]
+    assert "Ambulance_01" in csp.domains["RSUD_Porsea"]
+    assert "ColdChain_Van_A" in csp.domains["RSUD_Porsea"]
 
 
 def test_unary_restriction_empty_domain():
@@ -266,19 +266,19 @@ def test_search_configurations_comparison():
     4. MRV + LCV + Forward Checking (use_mrv=True, use_lcv=True, use_fc=True)
     """
     hospitals = [
-        "S1_RSUD_Porsea",
-        "S3_RSUD_Tarutung",
-        "S4_RSUD_DolokSanggul",
-        "S6_RSUD_Pangururan"
+        "RSUD_Porsea",
+        "RSU_HKBP_Balige",
+        "Puskesmas_Tandang_Buhit",
+        "Puskesmas_Laguboti",
     ]
     vehicles = [
         "Ambulance_01 (ColdChain)",
         "Ambulance_02 (General)",
         "ColdChain_Van_A (DeepFreezer)",
-        "ColdChain_Van_B (Standard)"
+        "ColdChain_Van_B (StandardCold)",
     ]
     unary_restrictions = {
-        "S6_RSUD_Pangururan": ["Ambulance_02 (General)"]
+        "RSUD_Porsea": ["Ambulance_02 (General)"]
     }
 
     configs = [
@@ -302,7 +302,7 @@ def test_search_configurations_comparison():
         assert len(solution) == 4
         assert len(set(solution.values())) == 4
         # Batasan unary tetap terpenuhi
-        assert solution["S6_RSUD_Pangururan"] != "Ambulance_02 (General)"
+        assert solution["RSUD_Porsea"] != "Ambulance_02 (General)"
         assert stats["nodes_expanded"] > 0
 
     # Uji verifikasi efisiensi Forward Checking pada kasus overconstrained (4 RS, 2 Armada)
@@ -423,17 +423,17 @@ def test_ac3_chain_wipeout():
 
 
 def test_all_different_large_scale_validity():
-    """Memverifikasi validitas alokasi All-Different untuk 7 fasilitas di kawasan Toba."""
+    """Memverifikasi validitas alokasi All-Different untuk 7 fasilitas di Kabupaten Toba."""
     toba_hospitals = [
-        "S1_RSUD_Porsea",
-        "S2_Siborong_Borong",
-        "S3_RSUD_Tarutung",
-        "S4_RSUD_Dolok_Sanggul",
-        "S5_Tele",
-        "S6_RSUD_Pangururan",
-        "S7_Parsoburan"
+        "RSUD_Porsea",
+        "RSU_HKBP_Balige",
+        "Puskesmas_Tandang_Buhit",
+        "Puskesmas_Soposurung",
+        "Puskesmas_Laguboti",
+        "Puskesmas_Porsea",
+        "Puskesmas_Parsoburan",
     ]
-    vehicles = [f"MedVehicle_{i:02d}" for i in range(1, 9)]  # 8 kendaraan untuk 7 RS
+    vehicles = [f"MedVehicle_{i:02d}" for i in range(1, 9)]  # 8 kendaraan untuk 7 faskes
 
     csp = create_medical_fleet_csp(toba_hospitals, vehicles)
     solution, stats = backtracking_search(csp, use_mrv=True, use_lcv=True, use_fc=True)
@@ -607,18 +607,47 @@ def test_milestone2_toba_revision_scenarios():
     assert len(sol_7) == 7
     assert len(set(sol_7.values())) == 7
 
-    # 2. Uji Sesi 1 (4 Faskes Toba) dengan Unary Restriction
+    # 2. Uji Sesi 1 (4 Faskes Toba: RSUD Porsea 2-8C/350kg, RSU HKBP Balige 2-8C/300kg,
+    #    PKM Tandang Buhit OPV beku/180kg, PKM Laguboti suhu ruang/220kg)
     faskes_sesi_1 = ["RSUD_Porsea", "RSU_HKBP_Balige", "Puskesmas_Tandang_Buhit", "Puskesmas_Laguboti"]
     vehicles_4 = vehicles_fleet_8[:4]
-    restrictions = {"RSUD_Porsea": ["Ambulance_02 (General)"]}
+    restrictions_sesi_1 = {
+        "RSUD_Porsea": ["Ambulance_02 (General)", "ColdChain_Van_A (DeepFreezer)"],
+        "RSU_HKBP_Balige": ["Ambulance_02 (General)", "ColdChain_Van_A (DeepFreezer)"],
+        "Puskesmas_Tandang_Buhit": [
+            "Ambulance_01 (ColdChain)",
+            "Ambulance_02 (General)",
+            "ColdChain_Van_B (StandardCold)",
+        ],
+    }
 
-    csp_sesi_1 = create_medical_fleet_csp(faskes_sesi_1, vehicles_4, unary_restrictions=restrictions)
+    csp_sesi_1 = create_medical_fleet_csp(faskes_sesi_1, vehicles_4, unary_restrictions=restrictions_sesi_1)
     sol_sesi_1, stats_sesi_1 = backtracking_search(csp_sesi_1, use_mrv=True, use_lcv=True, use_fc=True)
     assert sol_sesi_1 is not None
     assert len(sol_sesi_1) == 4
-    assert sol_sesi_1["RSUD_Porsea"] != "Ambulance_02 (General)"
+    assert len(set(sol_sesi_1.values())) == 4
+    assert sol_sesi_1["Puskesmas_Tandang_Buhit"] == "ColdChain_Van_A (DeepFreezer)"
+    assert sol_sesi_1["RSUD_Porsea"] in ("Ambulance_01 (ColdChain)", "ColdChain_Van_B (StandardCold)")
+    assert sol_sesi_1["RSU_HKBP_Balige"] in ("Ambulance_01 (ColdChain)", "ColdChain_Van_B (StandardCold)")
+    assert sol_sesi_1["Puskesmas_Laguboti"] == "Ambulance_02 (General)"
 
-    # 3. Uji Overconstrained Skenario Krisis (4 Faskes, 2 Armada)
-    csp_crisis = create_medical_fleet_csp(faskes_sesi_1, vehicles_4[:2], unary_restrictions=restrictions)
+    # 3. Uji Sesi 2 (3 Puskesmas Toba: PKM Porsea 2-8C/180kg, PKM Soposurung 2-8C/160kg, PKM Parsoburan suhu ruang/240kg)
+    faskes_sesi_2 = ["Puskesmas_Porsea", "Puskesmas_Soposurung", "Puskesmas_Parsoburan"]
+    restrictions_sesi_2 = {
+        "Puskesmas_Porsea": ["Ambulance_02 (General)", "ColdChain_Van_A (DeepFreezer)"],
+        "Puskesmas_Soposurung": ["Ambulance_02 (General)", "ColdChain_Van_A (DeepFreezer)"],
+        "Puskesmas_Parsoburan": ["ColdChain_Van_A (DeepFreezer)"],
+    }
+    csp_sesi_2 = create_medical_fleet_csp(faskes_sesi_2, vehicles_4, unary_restrictions=restrictions_sesi_2)
+    sol_sesi_2, stats_sesi_2 = backtracking_search(csp_sesi_2, use_mrv=True, use_lcv=True, use_fc=True)
+    assert sol_sesi_2 is not None
+    assert len(sol_sesi_2) == 3
+    assert len(set(sol_sesi_2.values())) == 3
+    assert sol_sesi_2["Puskesmas_Porsea"] in ("Ambulance_01 (ColdChain)", "ColdChain_Van_B (StandardCold)")
+    assert sol_sesi_2["Puskesmas_Soposurung"] in ("Ambulance_01 (ColdChain)", "ColdChain_Van_B (StandardCold)")
+    assert sol_sesi_2["Puskesmas_Parsoburan"] != "ColdChain_Van_A (DeepFreezer)"
+
+    # 4. Uji Overconstrained Skenario Krisis (4 Faskes, 2 Armada)
+    csp_crisis = create_medical_fleet_csp(faskes_sesi_1, vehicles_4[:2], unary_restrictions=restrictions_sesi_1)
     sol_crisis, stats_crisis = backtracking_search(csp_crisis, use_mrv=True, use_lcv=True, use_fc=True)
     assert sol_crisis is None

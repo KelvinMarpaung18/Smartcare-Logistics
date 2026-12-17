@@ -395,6 +395,29 @@ class MCPToolBridge:
             )
         except Exception as exc:
             logger.exception("Kegagalan transport/eksekusi saat memanggil MCP tool '%s'", tool_name)
+            exc_text = str(exc)
+            is_timeout = isinstance(exc, TimeoutError) or "timed out" in exc_text.lower() or "timeout" in exc_text.lower()
+            if is_timeout:
+                if tool_name == "search_policy_knowledge_base":
+                    friendly_msg = (
+                        f"Pencarian dokumen kebijakan ('{tool_name}') melebihi batas waktu "
+                        f"({effective_timeout:.0f} detik). Kemungkinan model embedding "
+                        "'intfloat/multilingual-e5-base' belum terunduh di cache lokal atau "
+                        "masih dimuat. Siapkan model terlebih dahulu sesuai panduan di README."
+                    )
+                else:
+                    friendly_msg = (
+                        f"Eksekusi alat '{tool_name}' melebihi batas waktu ({effective_timeout:.0f} detik)."
+                    )
+                return {
+                    "ok": False,
+                    "tool_name": tool_name,
+                    "is_error": True,
+                    "transport_error": True,
+                    "error_code": "MCP_TOOL_TIMEOUT",
+                    "message": friendly_msg,
+                    "data": None,
+                }
             return {
                 "ok": False,
                 "tool_name": tool_name,

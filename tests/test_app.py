@@ -115,7 +115,7 @@ async def test_agent_multi_turn_history_passed_and_evidence_isolated(tmp_path):
     bridge = MCPToolBridge(server=server)
     adapter = _ReplayGeminiAdapter([
         lambda _i, _c: _fc_resp("optimize_delivery_route", {"origin_node": "S0", "destination_node": "S1", "algorithm": "astar"}),
-        lambda _i, _c: _txt_resp("Rute ke RSUD Porsea adalah S0 -> S1 (22.0 km)."),
+        lambda _i, _c: _txt_resp("Rute ke RSUD Porsea adalah S0 -> S1 (19.0 km)."),
     ])
     cfg = AgentConfig(model_name="gemini-3.5-flash-lite", gemini_api_key="dummy_key_for_test")
     agent = SmartCareReActAgent(config=cfg, mcp_bridge=bridge, llm_client=adapter)
@@ -257,7 +257,7 @@ async def test_web_ui_streaming_rag_and_multi_turn_session(tmp_path):
             "optimize_delivery_route",
             {"origin_node": "S0", "destination_node": "S1", "algorithm": "astar"},
         ),
-        lambda _i, _c: _txt_resp("Rute tercepat menuju RSUD Porsea adalah S0 -> S1 sejauh 22.0 km."),
+        lambda _i, _c: _txt_resp("Rute tercepat menuju RSUD Porsea adalah S0 -> S1 sejauh 19.0 km."),
     ])
     runtime = SmartCareWebRuntime(
         db_path=tmp_path / "web_stream.db",
@@ -364,3 +364,29 @@ async def test_web_ui_handles_empty_query_and_missing_api_key_gracefully(tmp_pat
     _, err_msgs, *_ = err_frames[0]
     assert "Konfigurasi Error" in err_msgs[-1]["content"]
     assert "GEMINI_API_KEY" in err_msgs[-1]["content"]
+
+
+def test_web_runtime_startup_model_check_surfaces_friendly_warning_without_hanging(tmp_path, monkeypatch):
+    """Startup preload_kb=True saat model belum terunduh mencatat warning ramah tanpa mengunduh/hang."""
+    import smartcare_logistics.web_ui as web_ui_mod
+
+    monkeypatch.setattr(
+        web_ui_mod,
+        "check_embedding_model_availability",
+        lambda *_args, **_kwargs: {
+            "available": False,
+            "source": "not_cached",
+            "resolved_path": None,
+            "model_name": "intfloat/multilingual-e5-base",
+            "message": "Model embedding 'intfloat/multilingual-e5-base' belum terunduh di cache lokal.",
+        },
+    )
+    rt = SmartCareWebRuntime(
+        db_path=tmp_path / "startup_warn.db",
+        retriever=None,
+        environ={"GEMINI_API_KEY": "dummy_key"},
+        preload_kb=True,
+    )
+    assert rt.kb_model_status["available"] is False
+    assert rt.kb_startup_error is not None
+    assert "belum terunduh" in rt.kb_startup_error

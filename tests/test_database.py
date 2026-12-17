@@ -69,11 +69,11 @@ def test_idempotent_repeated_seeding(tmp_path):
     counts_3 = db.seed_simulation_data()
 
     assert counts_1 == counts_2 == counts_3
-    assert counts_1["facilities"] == 13
-    assert counts_1["vehicles"] == 5
-    assert counts_1["medical_inventory"] == 9
+    assert counts_1["facilities"] == 8
+    assert counts_1["vehicles"] == 4
+    assert counts_1["medical_inventory"] == 7
     assert counts_1["shipments"] == 3
-    assert counts_1["shipment_items"] == 5
+    assert counts_1["shipment_items"] == 4
     assert counts_1["cold_chain_logs"] == 3
 
     # Pastikan seluruh baris ditandai sebagai data simulasi
@@ -132,25 +132,25 @@ def test_crud_inventory_shipment_and_cold_chain_logs(seeded_db):
     shipment = seeded_db.create_shipment(
         shipment_id="SHP-TEST-100",
         origin_facility_id="FAC_S0_BALIGE",
-        destination_facility_id="FAC_S6_PANGURURAN",
+        destination_facility_id="FAC_S1_PORSEA",
         vehicle_id="VEH_A1",
-        planned_route="S0 -> S7 -> S6",
-        total_distance_km=105.0,
+        planned_route="S0 -> S1",
+        total_distance_km=19.0,
         priority_level="EMERGENCY",
         items=[
             {"item_id": "INV_VAC_DPT_01", "quantity": 40},
-            {"item_id": "INV_BLD_O_01", "quantity": 5},
+            {"item_id": "INV_VAC_CAMPAK_01", "quantity": 5},
         ],
         notes="Uji CRUD pengiriman darurat",
     )
     assert shipment["status"] == "ASSIGNED"
     assert shipment["vehicle_id"] == "VEH_A1"
     assert len(shipment["items"]) == 2
-    assert shipment["total_cost_idr"] == pytest.approx(40 * 85000.0 + 5 * 360000.0)
+    assert shipment["total_cost_idr"] == pytest.approx(40 * 85000.0 + 5 * 72000.0)
 
     # Stok berkurang & kendaraan menjadi ASSIGNED
-    assert seeded_db.get_inventory_item("INV_VAC_DPT_01")["quantity_available"] == 300
-    assert seeded_db.get_inventory_item("INV_BLD_O_01")["quantity_available"] == 40
+    assert seeded_db.get_inventory_item("INV_VAC_DPT_01")["quantity_available"] == 280
+    assert seeded_db.get_inventory_item("INV_VAC_CAMPAK_01")["quantity_available"] == 235
     assert seeded_db.get_vehicle("VEH_A1")["status"] == "ASSIGNED"
 
     # Update status -> IN_TRANSIT
@@ -158,7 +158,7 @@ def test_crud_inventory_shipment_and_cold_chain_logs(seeded_db):
     assert in_transit["status"] == "IN_TRANSIT"
     assert seeded_db.get_vehicle("VEH_A1")["status"] == "IN_TRANSIT"
 
-    # Catat log suhu normal (4.5°C dalam rentang ketat 2.0-6.0°C) & ekskursi (10.2°C)
+    # Catat log suhu normal (4.5°C dalam rentang 2.0-8.0°C) & ekskursi (10.2°C)
     log_ok = seeded_db.record_cold_chain_log(
         "SHP-TEST-100", "VEH_A1", 4.5, "COLD_BOX_MAIN", "Normal"
     )
@@ -177,8 +177,8 @@ def test_crud_inventory_shipment_and_cold_chain_logs(seeded_db):
     cancelled = seeded_db.update_shipment_status("SHP-TEST-100", "CANCELLED")
     assert cancelled["status"] == "CANCELLED"
     assert seeded_db.get_vehicle("VEH_A1")["status"] == "AVAILABLE"
-    assert seeded_db.get_inventory_item("INV_VAC_DPT_01")["quantity_available"] == 340
-    assert seeded_db.get_inventory_item("INV_BLD_O_01")["quantity_available"] == 45
+    assert seeded_db.get_inventory_item("INV_VAC_DPT_01")["quantity_available"] == 320
+    assert seeded_db.get_inventory_item("INV_VAC_CAMPAK_01")["quantity_available"] == 240
 
     # Delete shipment -> ON DELETE CASCADE menghapus shipment_items & cold_chain_logs
     assert seeded_db.delete_shipment("SHP-TEST-100") is True
@@ -203,7 +203,7 @@ def test_invalid_inputs_and_business_rule_rejections(seeded_db):
     """4. Menguji penolakan data tidak valid dan proteksi SQL injection."""
     # Stok tidak boleh menjadi negatif
     with pytest.raises(ValidationError):
-        seeded_db.update_inventory_stock("INV_BLD_O_01", -999)
+        seeded_db.update_inventory_stock("INV_VAC_DPT_01", -999)
 
     # Item non-existent
     with pytest.raises(RecordNotFoundError):
@@ -227,6 +227,8 @@ def test_invalid_inputs_and_business_rule_rejections(seeded_db):
         )
 
     # Armada sedang IN_TRANSIT tidak boleh ditugaskan
+    with seeded_db.transaction() as conn:
+        conn.execute("UPDATE vehicles SET status = 'IN_TRANSIT' WHERE vehicle_id = 'VEH_VA'")
     with pytest.raises(ValidationError):
         seeded_db.create_shipment(
             origin_facility_id="FAC_S0_BALIGE",
@@ -234,6 +236,8 @@ def test_invalid_inputs_and_business_rule_rejections(seeded_db):
             vehicle_id="VEH_VA",
             items=[{"item_id": "INV_MED_RL_01", "quantity": 5}],
         )
+    with seeded_db.transaction() as conn:
+        conn.execute("UPDATE vehicles SET status = 'AVAILABLE' WHERE vehicle_id = 'VEH_VA'")
 
     # Kuantitas <= 0 atau duplikat item dalam satu order ditolak
     with pytest.raises(ValidationError):
@@ -256,7 +260,7 @@ def test_invalid_inputs_and_business_rule_rejections(seeded_db):
     with pytest.raises(ValidationError):
         seeded_db.create_shipment(
             origin_facility_id="FAC_S0_BALIGE",
-            destination_facility_id="FAC_S3_TARUTUNG",
+            destination_facility_id="FAC_PKM_LAGUBOTI",
             items=[{"item_id": "INV_VAC_DPT_PORSEA", "quantity": 1}],
         )
 
@@ -272,10 +276,10 @@ def test_invalid_inputs_and_business_rule_rejections(seeded_db):
 def test_transaction_rollback_on_mid_operation_failure(seeded_db):
     """5. Memastikan ROLLBACK penuh bila transaksi gagal di tengah operasi multi-langkah."""
     dpt_before = seeded_db.get_inventory_item("INV_VAC_DPT_01")["quantity_available"]
-    bld_before = seeded_db.get_inventory_item("INV_BLD_O_01")["quantity_available"]
+    campak_before = seeded_db.get_inventory_item("INV_VAC_CAMPAK_01")["quantity_available"]
     shipments_before = seeded_db.get_table_counts()["shipments"]
 
-    # Item 1 valid (10 vial), tetapi Item 2 melebihi stok (9999 kantong) -> harus gagal & rollback
+    # Item 1 valid (10 vial), tetapi Item 2 melebihi stok (9999 vial) -> harus gagal & rollback
     with pytest.raises(ValidationError):
         seeded_db.create_shipment(
             shipment_id="SHP-ROLLBACK-01",
@@ -284,13 +288,13 @@ def test_transaction_rollback_on_mid_operation_failure(seeded_db):
             vehicle_id="VEH_A1",
             items=[
                 {"item_id": "INV_VAC_DPT_01", "quantity": 10},
-                {"item_id": "INV_BLD_O_01", "quantity": 9999},
+                {"item_id": "INV_VAC_CAMPAK_01", "quantity": 9999},
             ],
         )
 
     # Stok item 1, item 2, jumlah shipment, dan status kendaraan harus tetap utuh
     assert seeded_db.get_inventory_item("INV_VAC_DPT_01")["quantity_available"] == dpt_before
-    assert seeded_db.get_inventory_item("INV_BLD_O_01")["quantity_available"] == bld_before
+    assert seeded_db.get_inventory_item("INV_VAC_CAMPAK_01")["quantity_available"] == campak_before
     assert seeded_db.get_table_counts()["shipments"] == shipments_before
     assert seeded_db.get_vehicle("VEH_A1")["status"] == "AVAILABLE"
 
@@ -316,9 +320,9 @@ def test_persistence_across_close_and_reopen(tmp_path):
         shipment_id="SHP-PERSIST-01",
         origin_facility_id="FAC_S0_BALIGE",
         destination_facility_id="FAC_PKM_LAGUBOTI",
-        vehicle_id="VEH_A3",
-        planned_route="S0 -> Laguboti",
-        total_distance_km=9.5,
+        vehicle_id="VEH_A1",
+        planned_route="S0 -> S5",
+        total_distance_km=7.7,
         items=[{"item_id": "INV_VAC_CAMPAK_01", "quantity": 25}],
     )
     assert created["shipment_id"] == "SHP-PERSIST-01"
@@ -331,7 +335,7 @@ def test_persistence_across_close_and_reopen(tmp_path):
     assert reloaded["destination_code"] == "Puskesmas_Laguboti"
     assert reloaded["items"][0]["quantity"] == 25
     assert db_session_2.get_inventory_item("INV_VAC_CAMPAK_01")["quantity_available"] == 215
-    assert db_session_2.get_vehicle("VEH_A3")["status"] == "ASSIGNED"
+    assert db_session_2.get_vehicle("VEH_A1")["status"] == "ASSIGNED"
 
 
 def test_seed_shipment_cost_consistency_and_deterministic_facility_lookup(seeded_db):
@@ -377,39 +381,29 @@ def test_whitespace_shipment_id_rejected(seeded_db):
 
 
 def test_facilities_provenance_classification_and_sources(seeded_db):
-    """10. Memastikan seluruh 13 fasilitas memiliki metadata provenance yang akurat tanpa mengarang sumber."""
+    """10. Memastikan seluruh 8 fasilitas Kab. Toba memiliki metadata provenance akurat tanpa mengarang sumber."""
     counts = seeded_db.get_table_counts()
-    assert counts["facilities"] == 13
-    assert counts["vehicles"] == 5
+    assert counts["facilities"] == 8
+    assert counts["vehicles"] == 4
 
     facilities = seeded_db.list_facilities()
-    assert len(facilities) == 13
+    assert len(facilities) == 8
 
     by_id = {f["facility_id"]: f for f in facilities}
-    expected_model_hubs = {"FAC_S0_BALIGE", "FAC_S2_SIBORONG", "FAC_S5_TELE"}
+    expected_model_hubs = {"FAC_S0_BALIGE"}
     expected_real_refs = {
         "FAC_S1_PORSEA",
-        "FAC_S3_TARUTUNG",
-        "FAC_S4_DOLOKSANGGUL",
-        "FAC_S6_PANGURURAN",
-        "FAC_S7_PARSOBURAN",
         "FAC_HKBP_BALIGE",
         "FAC_PKM_TANDANGBUHIT",
         "FAC_PKM_SOPOSURUNG",
         "FAC_PKM_LAGUBOTI",
         "FAC_PKM_PORSEA",
-    }
-    expected_bps_toba_refs = {
-        "FAC_S1_PORSEA",
         "FAC_S7_PARSOBURAN",
-        "FAC_HKBP_BALIGE",
-        "FAC_PKM_TANDANGBUHIT",
-        "FAC_PKM_SOPOSURUNG",
-        "FAC_PKM_LAGUBOTI",
-        "FAC_PKM_PORSEA",
     }
+    expected_bps_toba_refs = expected_real_refs
 
     assert set(by_id.keys()) == (expected_model_hubs | expected_real_refs)
+    assert all(f["regency"] == "Kabupaten Toba" for f in facilities)
 
     for fac in facilities:
         assert fac["is_simulation"] == 1
@@ -501,8 +495,8 @@ def test_legacy_database_migration_and_idempotency(tmp_path):
     counts_second = db.initialize_and_seed()
 
     assert counts_first == counts_second
-    assert counts_first["facilities"] == 14
-    assert counts_first["vehicles"] == 5
+    assert counts_first["facilities"] == 9
+    assert counts_first["vehicles"] == 4
 
     balige = db.get_facility("FAC_S0_BALIGE")
     porsea = db.get_facility("FAC_S1_PORSEA")
@@ -569,8 +563,8 @@ def test_seed_preserves_user_modified_facility_provenance(tmp_path):
     counts = db.seed_simulation_data()
     counts_reinit = db.initialize_and_seed()
     assert counts == counts_reinit
-    assert counts["facilities"] == 13
-    assert counts["vehicles"] == 5
+    assert counts["facilities"] == 8
+    assert counts["vehicles"] == 4
 
     # Keempat kombinasi perubahan pengguna wajib tetap utuh
     porsea_after = db.get_facility("FAC_S1_PORSEA")
@@ -632,7 +626,7 @@ def test_partial_single_column_migrations_and_constraint_preservation(tmp_path):
     counts_a1 = db_a.initialize_and_seed()
     counts_a2 = db_a.initialize_and_seed()
     assert counts_a1 == counts_a2
-    assert counts_a1["facilities"] == 14
+    assert counts_a1["facilities"] == 9
 
     # Kolom entity_origin yang sudah ada TIDAK boleh ditimpa saat source_reference bermigrasi
     assert db_a.get_facility("FAC_S0_BALIGE")["entity_origin"] == ENTITY_ORIGIN_REAL_REFERENCE
@@ -678,7 +672,7 @@ def test_partial_single_column_migrations_and_constraint_preservation(tmp_path):
     counts_b1 = db_b.initialize_and_seed()
     counts_b2 = db_b.initialize_and_seed()
     assert counts_b1 == counts_b2
-    assert counts_b1["facilities"] == 14
+    assert counts_b1["facilities"] == 9
 
     # entity_origin ter-backfill akurat sementara source_reference lama tetap terjaga
     porsea_b = db_b.get_facility("FAC_S1_PORSEA")
@@ -791,8 +785,8 @@ def test_migration_rollback_leaves_no_partial_columns(tmp_path):
     # Migrasi normal berikutnya harus berhasil bersih tanpa sisa kerusakan skema
     clean_db = OperationalDatabase(db_path=legacy_db_path)
     counts = clean_db.initialize_and_seed()
-    assert counts["facilities"] == 13
-    assert counts["vehicles"] == 5
+    assert counts["facilities"] == 8
+    assert counts["vehicles"] == 4
     assert clean_db.get_facility("FAC_S1_PORSEA")["entity_origin"] == ENTITY_ORIGIN_REAL_REFERENCE
 
 

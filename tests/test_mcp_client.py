@@ -275,15 +275,15 @@ async def test_mcp_bridge_call_tool_and_server_validation_preserved(tmp_path):
     """Tool berhasil dieksekusi via MCP Client dan input tidak valid tetap ditolak server tanpa crash."""
     server = create_mcp_server(db_path=tmp_path / "call_test.db", retriever=_StubRetriever(), auto_seed=True)
     async with MCPToolBridge(server=server) as bridge:
-        # 1. Pemanggilan berhasil (M1 route)
+        # 1. Pemanggilan berhasil (M1 route: S0 -> S6 Puskesmas Porsea = 20.7 km)
         route_res = await bridge.call_tool(
             "optimize_delivery_route",
             {"origin_node": "S0", "destination_node": "S6", "algorithm": "astar"},
         )
         assert route_res["ok"] is True
         assert route_res["is_error"] is False
-        assert route_res["data"]["recommended_route"]["path"] == ["S0", "S7", "S6"]
-        assert route_res["data"]["recommended_route"]["total_distance_km"] == 105.0
+        assert route_res["data"]["recommended_route"]["path"] == ["S0", "S5", "S6"]
+        assert route_res["data"]["recommended_route"]["total_distance_km"] == 20.7
 
         # 2. Pemanggilan berhasil nested object (create_distribution_order)
         order_res = await bridge.call_tool(
@@ -384,11 +384,11 @@ async def test_mcp_bridge_real_stdio_subprocess_connection():
 
         res = await bridge.call_tool(
             "check_inventory_stock",
-            {"facility": "FAC_S0_BALIGE", "item_query": "BLD-PRC-O"},
+            {"facility": "FAC_S0_BALIGE", "item_query": "VAC-DPT-HB"},
         )
         assert res["ok"] is True
         assert res["is_error"] is False
-        assert res["data"]["items"][0]["item_id"] == "INV_BLD_O_01"
+        assert res["data"]["items"][0]["item_id"] == "INV_VAC_DPT_01"
 
 
 def test_mcp_bridge_stdio_transport_strips_gemini_api_key_from_child_env(monkeypatch):

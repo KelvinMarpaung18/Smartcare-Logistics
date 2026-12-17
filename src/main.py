@@ -5,13 +5,14 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from smartcare_logistics.search import (
-    GRAPH, 
-    LOCATIONS, 
-    HEURISTIC_S6, 
+    GRAPH,
+    LOCATIONS,
+    C_MIN,
+    HEURISTIC_S1,
     get_full_path_names,
-    compute_admissible_heuristic, 
-    uniform_cost_search, 
-    a_star_search
+    compute_admissible_heuristic,
+    uniform_cost_search,
+    a_star_search,
 )
 from smartcare_logistics.solver import (
     CSP,
@@ -32,18 +33,22 @@ def print_main_header():
 
 def run_milestone1_experiments():
     print("=" * 88)
-    print(" [MILESTONE 1] OPTIMASI RUTE DISTRIBUSI OBAT & DARAH DARURAT (UCS & A* SEARCH)")
+    print(" [MILESTONE 1] OPTIMASI RUTE DISTRIBUSI OBAT & VAKSIN KABUPATEN TOBA (UCS & A* SEARCH)")
     print("=" * 88)
-    print(" Titik Awal / Initial State (S0) : S0 - Balige (titik distribusi medis)")
-    print(" Satuan Biaya Perjalanan (Cost) : Jarak Tempuh (Kilometer / km)")
-    print(" Metodologi Heuristik A*       : h(n) = d_hop(n, Goal) * c_min (c_min = 19.42 km)")
+    print(" Titik Awal / Initial State (S0) : S0 - Pasar Balige (Depot Simulasi)")
+    print(" Satuan Biaya Perjalanan (Cost) : Jarak Tempuh Mobil Google Maps (km)")
+    print(f" Metodologi Heuristik A*       : h(n) = d_hop(n, Goal) * c_min (c_min = {C_MIN:.2f} km)")
     print(" Sifat Heuristik                : Admissible (h(n) <= h*(n))")
     print("=" * 88 + "\n")
 
     scenarios = [
-        ("Skenario 1 (Utama)", "S0", "S6"),
-        ("Skenario 2 (Uji S3)", "S0", "S3"),
-        ("Skenario 3 (Uji S4)", "S0", "S4"),
+        ("Tujuan 1 (RSUD Porsea)", "S0", "S1"),
+        ("Tujuan 2 (RSU HKBP Balige)", "S0", "S2"),
+        ("Tujuan 3 (PKM Tandang Buhit)", "S0", "S3"),
+        ("Tujuan 4 (PKM Soposurung)", "S0", "S4"),
+        ("Tujuan 5 (PKM Laguboti)", "S0", "S5"),
+        ("Tujuan 6 (PKM Porsea)", "S0", "S6"),
+        ("Tujuan 7 (PKM Parsoburan)", "S0", "S7"),
     ]
 
     print("+" + "-" * 86 + "+")
@@ -103,52 +108,43 @@ def run_milestone2_experiments():
     print("\n" + "=" * 88)
     print(" [MILESTONE 2] ALOKASI ARMADA MEDIS COLD-CHAIN DENGAN CONSTRAINT SATISFACTION (CSP)")
     print("=" * 88)
-    print(" Pusat Logistik / Depo Distribusi : Balige Medical Logistics Hub (Kabupaten Toba)")
+    print(" Pusat Logistik / Depo Distribusi : Pasar Balige Medical Logistics Depot (Kabupaten Toba)")
     print(" Cakupan Geografis Resmi          : Kabupaten Toba (BPS 2025: 2 RS Umum & 19 Puskesmas)")
     print(" Sampel Fasilitas Model           : 2 RS (RSUD Porsea, RSU HKBP Balige) & 5 Puskesmas Toba")
     print(" Algoritma Solver                 : Backtracking Search + Heuristik MRV, LCV, & Forward Checking")
     print("=" * 88 + "\n")
 
-    # Sampel 7 Fasilitas Kesehatan Resmi Kabupaten Toba (sesuai dokumen perbaikan M2)
-    faskes_toba_7 = [
-        "RSUD_Porsea",
-        "RSU_HKBP_Balige",
-        "Puskesmas_Tandang_Buhit",
-        "Puskesmas_Soposurung",
-        "Puskesmas_Laguboti",
-        "Puskesmas_Porsea",
-        "Puskesmas_Parsoburan"
-    ]
-
-    # Sesi 1: 4 Fasilitas (2 Rumah Sakit + 2 Puskesmas)
+    # Sesi 1 (4 Fasilitas: RSUD Porsea, RSU HKBP Balige, PKM Tandang Buhit, PKM Laguboti)
     faskes_sesi_1 = ["RSUD_Porsea", "RSU_HKBP_Balige", "Puskesmas_Tandang_Buhit", "Puskesmas_Laguboti"]
+    # Sesi 2 (3 Fasilitas: PKM Porsea, PKM Soposurung, PKM Parsoburan)
+    faskes_sesi_2 = ["Puskesmas_Porsea", "Puskesmas_Soposurung", "Puskesmas_Parsoburan"]
 
     vehicles_base = [
         "Ambulance_01 (ColdChain)",
         "Ambulance_02 (General)",
         "ColdChain_Van_A (DeepFreezer)",
-        "ColdChain_Van_B (StandardCold)"
-    ]
-
-    vehicles_fleet_8 = [
-        "Ambulance_01 (ColdChain)",
-        "Ambulance_02 (General)",
-        "ColdChain_Van_A (DeepFreezer)",
         "ColdChain_Van_B (StandardCold)",
-        "Ambulance_03 (ColdChain)",
-        "Ambulance_04 (General)",
-        "ColdChain_Van_C (DeepFreezer)",
-        "ColdChain_Van_D (StandardCold)"
     ]
 
+    # Aturan kompatibilitas suhu & kapasitas (tanpa larangan nama fasilitas)
     restrictions_sesi_1 = {
-        "RSUD_Porsea": ["Ambulance_02 (General)"]  # Faskes memerlukan kendaraan rantai dingin
+        "RSUD_Porsea": ["Ambulance_02 (General)", "ColdChain_Van_A (DeepFreezer)"],       # 2-8C, 350 kg
+        "RSU_HKBP_Balige": ["Ambulance_02 (General)", "ColdChain_Van_A (DeepFreezer)"],   # 2-8C, 300 kg
+        "Puskesmas_Tandang_Buhit": [                                                       # OPV beku, 180 kg
+            "Ambulance_01 (ColdChain)",
+            "Ambulance_02 (General)",
+            "ColdChain_Van_B (StandardCold)",
+        ],
+    }
+    restrictions_sesi_2 = {
+        "Puskesmas_Porsea": ["Ambulance_02 (General)", "ColdChain_Van_A (DeepFreezer)"],      # 2-8C, 180 kg
+        "Puskesmas_Soposurung": ["Ambulance_02 (General)", "ColdChain_Van_A (DeepFreezer)"],  # 2-8C, 160 kg
     }
 
     scenarios = [
-        ("Skenario 1 (Sesi 1: 4 Faskes Toba, 4 Armada)", faskes_sesi_1, vehicles_base, restrictions_sesi_1),
-        ("Skenario 2 (Skala Besar: 7 Faskes Toba, 8 Armada)", faskes_toba_7, vehicles_fleet_8, None),
-        ("Skenario 3 (Overconstrained: 4 Faskes Toba, 2 Armada)", faskes_sesi_1, vehicles_base[:2], restrictions_sesi_1),
+        ("Sesi 1 (4 Faskes Toba, 4 Armada)", faskes_sesi_1, vehicles_base, restrictions_sesi_1),
+        ("Sesi 2 (3 Puskesmas Toba, 4 Armada)", faskes_sesi_2, vehicles_base, restrictions_sesi_2),
+        ("Overconstrained (4 Faskes, 2 Armada)", faskes_sesi_1, vehicles_base[:2], restrictions_sesi_1),
     ]
 
     solver_configs = [
