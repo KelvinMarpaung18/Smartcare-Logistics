@@ -17,6 +17,7 @@ import copy
 import html
 import json
 from pathlib import Path
+import re
 from typing import Any, AsyncGenerator, Dict, List, Optional, Sequence, Tuple
 import gradio as gr
 
@@ -55,6 +56,13 @@ MCP_TOOL_CATALOG: List[Tuple[str, str, str]] = [
     ("search_policy_knowledge_base", "M3 RAG", "Pencarian Hybrid ChromaDB + BM25"),
 ]
 
+WELCOME_EXAMPLES: List[str] = [
+    "Berapa stok vaksin cold-chain di Pasar Balige dan rute terdekat ke RSUD Porsea?",
+    "Bandingkan rute UCS dan A-star dari Pasar Balige ke RSU HKBP Balige.",
+    "Alokasikan armada untuk pengiriman Sesi 1 ke RSUD Porsea dan RSU HKBP Balige.",
+    "Berapa suhu penyimpanan vaksin sensitif beku di Puskesmas?",
+]
+
 DEMO_SCENARIOS: List[Tuple[str, str]] = [
     (
         "Stok & Rute M1",
@@ -86,7 +94,7 @@ CUSTOM_CSS = """
 :root, .dark, body.dark, gradio-app, gradio-app.dark {
     --body-background-fill: #FAFAFA !important;
     --background-fill-primary: #FFFFFF !important;
-    --background-fill-secondary: #FFF5F5 !important;
+    --background-fill-secondary: #FAFAFA !important;
     --block-background-fill: #FFFFFF !important;
     --panel-background-fill: #FFFFFF !important;
     --input-background-fill: #FFFFFF !important;
@@ -152,13 +160,70 @@ html, body, gradio-app {
 }
 [data-testid="chatbot"] .placeholder {
     text-align: center !important;
-    max-width: 560px !important;
+    max-width: 520px !important;
     margin: auto !important;
-    padding: 26px 28px !important;
-    border-radius: 14px !important;
+    padding: 18px 22px !important;
+    border-radius: 12px !important;
+    border: 1px solid #E5E7EB !important;
+    background: #FFFFFF !important;
+}
+.sc-welcome-card {
+    background: #FFFFFF !important;
     border: 1px solid #FECACA !important;
-    background: linear-gradient(180deg, #FFFFFF 0%, #FFF5F5 100%) !important;
-    box-shadow: 0 4px 14px rgba(220, 38, 38, 0.06) !important;
+    border-top: 3px solid #DC2626 !important;
+    border-radius: 14px !important;
+    padding: 20px 22px !important;
+    margin-bottom: 10px !important;
+}
+.sc-welcome-head {
+    margin-bottom: 14px;
+}
+.sc-welcome-badge {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #991B1B;
+    background: #FEF2F2;
+    border: 1px solid #FECACA;
+    border-radius: 999px;
+    padding: 2px 10px;
+    margin-bottom: 8px;
+}
+.sc-welcome-title {
+    margin: 0 0 6px 0 !important;
+    font-size: 1.2rem !important;
+    font-weight: 700 !important;
+    color: #111827 !important;
+}
+.sc-welcome-desc {
+    margin: 0 !important;
+    font-size: 0.88rem !important;
+    color: #4B5563 !important;
+    line-height: 1.5 !important;
+}
+.sc-example-grid {
+    gap: 8px !important;
+    margin-bottom: 8px !important;
+}
+.sc-example-card-btn button {
+    background: #FFFFFF !important;
+    border: 1px solid #E5E7EB !important;
+    color: #111827 !important;
+    border-radius: 10px !important;
+    font-size: 0.82rem !important;
+    font-weight: 500 !important;
+    text-align: left !important;
+    justify-content: flex-start !important;
+    white-space: normal !important;
+    line-height: 1.4 !important;
+    padding: 10px 12px !important;
+    min-height: 58px !important;
+    box-shadow: none !important;
+}
+.sc-example-card-btn button:hover {
+    background: #FEF2F2 !important;
+    border-color: #FCA5A5 !important;
+    color: #991B1B !important;
 }
 [data-testid="chatbot"] .placeholder h3 {
     color: #991B1B !important;
@@ -485,6 +550,23 @@ FORCE_LIGHT_JS = """
 """
 
 
+_LATEX_RIGHTARROW_RE = re.compile(r"\$\s*\\+rightarrow\s*\$|\\+rightarrow(?=\s|$|[^A-Za-z])")
+_LATEX_LEFTARROW_RE = re.compile(r"\$\s*\\+leftarrow\s*\$|\\+leftarrow(?=\s|$|[^A-Za-z])")
+_LATEX_LEFTRIGHTARROW_RE = re.compile(r"\$\s*\\+leftrightarrow\s*\$|\\+leftrightarrow(?=\s|$|[^A-Za-z])")
+_ASTAR_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_])A\\?\*(?![A-Za-z0-9_])")
+
+
+def format_markdown_display(text: Optional[str]) -> str:
+    """Menormalisasi panah LaTeX (menjadi →) dan token `A*` (menjadi `A-star`) agar Markdown Gradio rapi."""
+    if not text:
+        return ""
+    cleaned = _LATEX_LEFTRIGHTARROW_RE.sub("↔", text)
+    cleaned = _LATEX_RIGHTARROW_RE.sub("→", cleaned)
+    cleaned = _LATEX_LEFTARROW_RE.sub("←", cleaned)
+    cleaned = _ASTAR_TOKEN_RE.sub("A-star", cleaned)
+    return cleaned
+
+
 def _default_tool_states() -> Dict[str, str]:
     return {name: "READY" for name, _, _ in MCP_TOOL_CATALOG}
 
@@ -680,7 +762,7 @@ def render_reasoning_trace_html(
     sections: List[str] = []
 
     if live_events:
-        items = "".join(f"<li>{html.escape(ev)}</li>" for ev in live_events[-8:])
+        items = "".join(f"<li>{html.escape(format_markdown_display(ev))}</li>" for ev in live_events[-8:])
         sections.append(
             f"""
             <details class="sc-trace-turn" open>
@@ -718,8 +800,8 @@ def render_reasoning_trace_html(
             tool = html.escape(str(st.get("tool_name") or "-"))
             obs_st = html.escape(str(st.get("observation_status", "")))
             step_g = html.escape(str(st.get("grounding_status") or ""))
-            summary = html.escape(str(st.get("observation_summary") or ""))
-            corr = html.escape(str(st.get("self_correction_note") or ""))
+            summary = html.escape(format_markdown_display(str(st.get("observation_summary") or "")))
+            corr = html.escape(format_markdown_display(str(st.get("self_correction_note") or "")))
             args_obj = st.get("tool_args")
             args_str = ""
             if args_obj is not None:
@@ -883,7 +965,7 @@ async def stream_chat_turn(
 
     if not cleaned_msg:
         notice_msg = (
-            "Silakan ketik pertanyaan atau pilih salah satu skenario demo di bawah sebelum menekan Kirim."
+            "Silakan ketik pertanyaan atau pilih salah satu contoh pertanyaan sebelum menekan Kirim."
         )
         temp_messages = messages + [{"role": "assistant", "content": f"ℹ️ {notice_msg}"}]
         yield (
@@ -1066,6 +1148,7 @@ async def stream_chat_turn(
         display_text = f"⚠️ **[{response.error_code}]** {final_answer}"
     else:
         display_text = final_answer
+    display_text = format_markdown_display(display_text)
 
     state["turn_count"] = int(state.get("turn_count", 0)) + 1
     state_history: List[Dict[str, str]] = list(state.get("history") or [])
@@ -1166,33 +1249,41 @@ def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Block
         # Main 2-Column Workspace (Left ~62% Chat, Right ~38% Transparency Inspector)
         with gr.Row():
             with gr.Column(scale=8, elem_classes=["sc-chat-stage"]):
+                with gr.Column(visible=True, elem_classes=["sc-welcome-card"]) as welcome_card:
+                    gr.HTML(
+                        """
+                        <div class="sc-welcome-head">
+                            <span class="sc-welcome-badge">Kabupaten Toba · Depot Simulasi Pasar Balige</span>
+                            <h2 class="sc-welcome-title">Asisten Logistik Farmasi RS Kabupaten Toba</h2>
+                            <p class="sc-welcome-desc">
+                                Cek stok vaksin simulasi, optimasi rute ke 7 faskes tujuan Toba, alokasi armada rantai dingin, serta verifikasi SOP Kemenkes dan WHO bersitasi resmi.
+                            </p>
+                        </div>
+                        """
+                    )
+                    example_bindings: List[Tuple[gr.Button, str]] = []
+                    with gr.Row(elem_classes=["sc-example-grid"]):
+                        for prompt_text in WELCOME_EXAMPLES[:2]:
+                            ex_btn = gr.Button(prompt_text, size="sm", elem_classes=["sc-example-card-btn"])
+                            example_bindings.append((ex_btn, prompt_text))
+                    with gr.Row(elem_classes=["sc-example-grid"]):
+                        for prompt_text in WELCOME_EXAMPLES[2:4]:
+                            ex_btn = gr.Button(prompt_text, size="sm", elem_classes=["sc-example-card-btn"])
+                            example_bindings.append((ex_btn, prompt_text))
+
                 chatbot = gr.Chatbot(
                     value=[],
+                    visible=False,
                     show_label=False,
-                    height=540,
+                    height=520,
                     layout="bubble",
                     buttons=["copy", "copy_all"],
-                    placeholder=(
-                        "### 🚑 Selamat datang di SmartCare Logistics AI\n\n"
-                        "Saya siap membantu mengecek ketersediaan stok medis, mencari rute distribusi optimal, "
-                        "mengatur jadwal armada, serta menjawab pertanyaan seputar standar rantai dingin."
-                    ),
+                    placeholder="Mulai percakapan logistik farmasi Kabupaten Toba.",
                 )
-
-                demo_bindings: List[Tuple[gr.Button, str]] = []
-                with gr.Row(elem_classes=["sc-chip-row"]):
-                    for btn_label, prompt_text in DEMO_SCENARIOS[:3]:
-                        btn = gr.Button(btn_label, size="sm", elem_classes=["sc-chip-btn"])
-                        demo_bindings.append((btn, prompt_text))
-
-                with gr.Row(elem_classes=["sc-chip-row"]):
-                    for btn_label, prompt_text in DEMO_SCENARIOS[3:]:
-                        btn = gr.Button(btn_label, size="sm", elem_classes=["sc-chip-btn"])
-                        demo_bindings.append((btn, prompt_text))
 
                 with gr.Row(elem_classes=["sc-composer"]):
                     query_box = gr.Textbox(
-                        placeholder="Tanyakan tentang SOP rantai dingin, stok vaksin, rute M1, atau alokasi armada...",
+                        placeholder="Tanyakan stok vaksin di Pasar Balige, rute UCS atau A-star, alokasi armada, atau SOP rantai dingin...",
                         lines=2,
                         scale=6,
                         show_label=False,
@@ -1200,6 +1291,19 @@ def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Block
                     )
                     send_btn = gr.Button("Kirim", variant="primary", scale=1, min_width=90, elem_classes=["sc-primary-btn"])
 
+                demo_bindings: List[Tuple[gr.Button, str]] = []
+                with gr.Accordion("Mode Demo", open=False):
+                    with gr.Row(elem_classes=["sc-chip-row"]):
+                        for btn_label, prompt_text in DEMO_SCENARIOS[:3]:
+                            btn = gr.Button(btn_label, size="sm", elem_classes=["sc-chip-btn"])
+                            demo_bindings.append((btn, prompt_text))
+                    with gr.Row(elem_classes=["sc-chip-row"]):
+                        for btn_label, prompt_text in DEMO_SCENARIOS[3:]:
+                            btn = gr.Button(btn_label, size="sm", elem_classes=["sc-chip-btn"])
+                            demo_bindings.append((btn, prompt_text))
+
+                for ex_btn, prompt_text in example_bindings:
+                    ex_btn.click(lambda p=prompt_text: p, inputs=None, outputs=query_box)
                 for btn, prompt_text in demo_bindings:
                     btn.click(lambda p=prompt_text: p, inputs=None, outputs=query_box)
 
@@ -1245,7 +1349,7 @@ def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Block
             mx_it: int,
             ro_mode: bool,
         ):
-            async for frame in stream_chat_turn(
+            async for q_val, chat_val, st_val, src_val, tr_val, mcp_val in stream_chat_turn(
                 rt,
                 msg,
                 hist,
@@ -1254,14 +1358,34 @@ def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Block
                 max_iterations=int(mx_it),
                 read_only_mode=bool(ro_mode),
             ):
-                yield frame
+                yield (
+                    q_val,
+                    gr.update(value=chat_val, visible=True),
+                    gr.update(visible=False),
+                    st_val,
+                    src_val,
+                    tr_val,
+                    mcp_val,
+                )
 
         def _on_reset(mdl: str, ro_mode: bool):
-            return reset_session(rt, model_name=mdl, read_only_mode=bool(ro_mode))
+            q_val, chat_val, st_val, src_val, tr_val, mcp_val = reset_session(
+                rt, model_name=mdl, read_only_mode=bool(ro_mode)
+            )
+            return (
+                q_val,
+                gr.update(value=chat_val, visible=False),
+                gr.update(visible=True),
+                st_val,
+                src_val,
+                tr_val,
+                mcp_val,
+            )
 
         outputs = [
             query_box,
             chatbot,
+            welcome_card,
             session_state,
             sources_panel,
             trace_panel,

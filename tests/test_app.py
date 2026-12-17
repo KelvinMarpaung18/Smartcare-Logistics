@@ -21,9 +21,12 @@ from smartcare_logistics.grounding import STATUS_GROUNDED, STATUS_SIMULATION_DAT
 from smartcare_logistics.mcp_client import MCPToolBridge
 from smartcare_logistics.mcp_server import create_mcp_server
 from smartcare_logistics.web_ui import (
+    DEMO_SCENARIOS,
     SmartCareWebRuntime,
+    WELCOME_EXAMPLES,
     create_gradio_app,
     create_initial_session_state,
+    format_markdown_display,
     reset_session,
     stream_chat_turn,
 )
@@ -390,3 +393,64 @@ def test_web_runtime_startup_model_check_surfaces_friendly_warning_without_hangi
     assert rt.kb_model_status["available"] is False
     assert rt.kb_startup_error is not None
     assert "belum terunduh" in rt.kb_startup_error
+
+
+@pytest.mark.anyio
+async def test_web_ui_fase4_markdown_formatting_welcome_card_and_mode_demo_accordion(tmp_path):
+    """Fase 4: format $\rightarrow$ -> → & A* -> A-star, kartu sambutan 4 contoh, dan Mode Demo tertutup."""
+    raw = r"Rute optimal A* dari Pasar Balige ($S0 \rightarrow S1$): S0 $\rightarrow$ S5 $\rightarrow$ S6."
+    formatted = format_markdown_display(raw)
+    assert r"$\rightarrow$" not in formatted
+    assert r"\rightarrow" not in formatted
+    assert "→" in formatted
+    assert "A*" not in formatted
+    assert "A-star" in formatted
+    # Pastikan italic/bold Markdown biasa tidak rusak
+    assert format_markdown_display("*catatan penting* dan **tebal**") == "*catatan penting* dan **tebal**"
+
+    adapter = _ReplayGeminiAdapter([
+        lambda _i, _c: _fc_resp("optimize_delivery_route", {"origin_node": "S0", "destination_node": "S1", "algorithm": "astar"}),
+        lambda _i, _c: _txt_resp(r"Hasil algoritma A* menunjukkan rute S0 $\rightarrow$ S1 sejauh 19.0 km."),
+    ])
+    runtime = SmartCareWebRuntime(
+        db_path=tmp_path / "f4_fmt.db",
+        retriever=_StubRetriever(),
+        llm_client=adapter,
+        environ={"GEMINI_API_KEY": "dummy_key"},
+        stream_delay_seconds=0.0,
+    )
+    frames = []
+    async for frame in stream_chat_turn(
+        runtime,
+        "Bandingkan rute UCS dan A* ke RSUD Porsea",
+        [],
+        create_initial_session_state(),
+    ):
+        frames.append(frame)
+
+    assistant_reply = frames[-1][1][-1]["content"]
+    assert r"$\rightarrow$" not in assistant_reply
+    assert "S0 → S1" in assistant_reply
+    assert "A*" not in assistant_reply
+    assert "A-star" in assistant_reply
+
+    demo = create_gradio_app(runtime=runtime)
+    accordions = [c for c in demo.blocks.values() if isinstance(c, gr.Accordion)]
+    mode_demo = [a for a in accordions if a.label == "Mode Demo"]
+    assert len(mode_demo) == 1
+    assert mode_demo[0].open is False
+
+    html_values = [getattr(c, "value", "") for c in demo.blocks.values() if isinstance(c, gr.HTML)]
+    assert any("Asisten Logistik Farmasi RS Kabupaten Toba" in str(v) for v in html_values)
+
+    assert len(WELCOME_EXAMPLES) == 4
+    button_labels = {getattr(c, "value", "") for c in demo.blocks.values() if isinstance(c, gr.Button)}
+    for ex in WELCOME_EXAMPLES:
+        assert ex in button_labels
+    for demo_label, _ in DEMO_SCENARIOS:
+        assert demo_label in button_labels
+
+    textboxes = [c for c in demo.blocks.values() if isinstance(c, gr.Textbox) and not c.label]
+    assert len(textboxes) == 1
+    assert textboxes[0].value in (None, "")
+    assert bool(textboxes[0].placeholder)
