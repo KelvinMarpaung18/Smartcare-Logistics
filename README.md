@@ -175,7 +175,7 @@ Pengujian dilakukan secara terkontrol menggunakan urutan input yang sama untuk m
 2. **Efektivitas Forward Checking (FC) pada Deteksi Dini Dead-End**:
    Pada skenario *Overconstrained* (4 fasilitas dengan hanya 2 armada), Forward Checking mendeteksi *domain wipeout* pada simpul ketiga dan memotong pohon pencarian lebih awal menjadi **3 node ekspansi** (dibandingkan 5 node pada BT Dasar dan MRV tanpa FC).
 3. **Trade-off Overhead Komputasi Heuristik pada Masalah Longgar (*Underconstrained*)**:
-   Pada masalah yang solusinya melimpah (seperti 7 RS dengan 8 armada tanpa batasan ketat), penugasan pertama langsung berhasil pada seluruh konfigurasi (0 backtracks, 8 node). Dalam kondisi ini, penghitungan jumlah konflik tetangga oleh LCV dan evaluasi domain oleh FC menimbulkan biaya kalkulasi tambahan (*overhead*), sehingga waktu eksekusi sedikit meningkat. Ini mengonfirmasi prinsip AI bahwa heuristik tidak selalu mempercepat waktu eksekusi secara absolut pada masalah sederhana/longgar, melainkan menjadi proteksi krusial terhadap ledakan kombinatorial pada masalah yang padat batasan.
+   Pada masalah yang solusinya melimpah (seperti 7 fasilitas dengan 8 armada tanpa batasan ketat pada uji skala besar), penugasan pertama langsung berhasil pada seluruh konfigurasi (0 backtracks, 8 node). Dalam kondisi ini, penghitungan jumlah konflik tetangga oleh LCV dan evaluasi domain oleh FC menimbulkan biaya kalkulasi tambahan (*overhead*), sehingga waktu eksekusi sedikit meningkat. Ini mengonfirmasi prinsip AI bahwa heuristik tidak selalu mempercepat waktu eksekusi secara absolut pada masalah sederhana/longgar, melainkan menjadi proteksi krusial terhadap ledakan kombinatorial pada masalah yang padat batasan.
 4. **Keterbatasan Model CSP Baseline**:
    Model saat ini memodelkan ketersediaan kendaraan secara statis per sesi alokasi diskrit. Variasi dinamis real-time (seperti durasi isi ulang daya baterai drone medis, estimasi waktu tempuh berbasis lalu lintas, atau rute pulang armada) belum dimodelkan secara temporal dalam domain variabel saat ini.
 
@@ -269,29 +269,21 @@ Parameter konfigurasi:
 
 ---
 
-### 📊 Hasil Benchmark Empiris (6 Business Queries)
+### 📊 Hasil Benchmark Empiris (33 Business & Robustness Queries — Sebelum vs Sesudah Fase 3)
 
-Evaluasi kuantitatif dilakukan terhadap 6 kueri bisnis representatif:
+Evaluasi diperluas menjadi **33 kueri** pada [`benchmark.py`](src/smartcare_logistics/knowledge_base/benchmark.py) (`5 original`, `8 synonym`, `3 paraphrase`, `3 ambiguous`, `6 ood_general`, dan `8 near_ood`, termasuk 3 kueri *near-OOD* temuan uji *live* Fase 1: gaji apoteker PMK 74/2016, sanksi pidana/denda PMK 19/2024, dan kalibrasi ventilator ICU/rontgen RSU HKBP Balige).
 
-| Query ID | Kategori Domain | Pertanyaan Bisnis | Status Domain |
-|---|---|---|---|
-| **Q01** | Puskesmas Vaccine Cold Chain | Standar suhu penyimpanan cold chain vaksin sensitif beku di Puskesmas dan cold box | In-Domain |
-| **Q02** | Hospital Pharmacy Management | Prosedur penerimaan, verifikasi faktur, dan penyimpanan sediaan farmasi di Rumah Sakit | In-Domain |
-| **Q03** | Regulatory Amendment | Perubahan regulasi standar pelayanan kefarmasian di Puskesmas menurut Permenkes 26/2020 | In-Domain |
-| **Q04** | Vaccine Shipping & Handling | Pedoman pengkondisian cool packs dan pengemasan vaksin saat distribusi | In-Domain |
-| **Q05** | Policy & Strategic Planning | Arah kebijakan dan rencana aksi Direktorat Imunisasi untuk pengelolaan logistik 2025-2029 | In-Domain |
-| **Q06** | Out-of-Domain (OOD Test) | Resep bumbu memasak ikan mas arsik khas Balige Danau Toba | **Out-of-Domain** |
+#### Perbandingan Sebelum vs Sesudah Gerbang Substansi Fase 3 (`enable_substance_gate`):
 
-#### Ringkasan Perbandingan Performa Retrieval:
+| Tahap Evaluasi | Metode | Mean P@5 | Mean R@5 | Mean MRR | OOD Rej (%) | All Safe Rej (%) | Status Acc (%) | Zero Leakage |
+|---|---|---:|---:|---:|---:|---:|---:|:---:|
+| **Sebelum Fase 3** *(tanpa substance gate M3)* | **HYBRID RRF** | `0.9375` | `0.5740` | `0.9688` | `78.6%` | `82.3%` | `90.9%` | **False** *(3 near-OOD bocor)* |
+| **Sesudah Fase 3** *(dengan substance gate M3)* | **DENSE** | `0.8500` | `0.5531` | `0.9688` | `100.0%` | `100.0%` | `100.0%` | **True** |
+| **Sesudah Fase 3** *(dengan substance gate M3)* | **BM25** | `0.7500` | `0.5615` | `0.8229` | `100.0%` | `100.0%` | `100.0%` | **True** |
+| **Sesudah Fase 3** *(dengan substance gate M3)* | **HYBRID RRF** | **`0.9375`** | **`0.5740`** | **`0.9688`** | **`100.0%`** | **`100.0%`** | **`100.0%`** | **True** *(0 bocor)* |
 
-| Metode Retrieval | Mean Precision@5 | Mean Recall@5 | Mean MRR | Rata-rata Latensi (ms) | OOD True Rejection Rate |
-|---|---|---|---|---|---|
-| **DENSE (ChromaDB)** | 0.8000 (80.0%) | 0.6167 (61.7%) | 0.9000 | 133.83 ms | 100.0% |
-| **BM25 (Lexical)** | 0.7600 (76.0%) | 0.6167 (61.7%) | 1.0000 | 117.01 ms | 100.0% |
-| **HYBRID RRF (Terbaik)** | **0.8400 (84.0%)** | **0.6167 (61.7%)** | **0.9000** | **106.91 ms** | **100.0%** |
-
-**Ketahanan terhadap Kueri Out-of-Domain (OOD)**:
-Ambang batas kemiripan kosinus dikalibrasi pada `OOD_SIMILARITY_THRESHOLD = 0.80`. Pada kueri Q06 (makanan khas daerah Balige), sistem mendeteksi kemiripan tertinggi hanya `0.7936` (< 0.80), sehingga sistem secara deterministik menolak kueri tersebut (100% True Rejection) dan menghasilkan pesan peringatan tanpa memicu halusinasi dokumen medis.
+**Ketahanan terhadap Kueri Out-of-Domain (OOD) & Near-OOD**:
+Ambang batas kemiripan kosinus tetap dipertahankan pada `OOD_SIMILARITY_THRESHOLD = 0.80` dan `EVIDENCE_SIMILARITY_THRESHOLD = 0.84`. Kueri OOD umum (`sim < 0.80`) ditolak sebagai `OUT_OF_DOMAIN`, sedangkan kueri *near-OOD* yang tetap menembus ambang `>= 0.84` karena menyebut nama regulasi atau fasilitas Kab. Toba disaring oleh gerbang kecukupan substansi & aspek gap (`check_evidence_sufficiency`), menghasilkan **`100.0%` Safe Rejection** dan **`Zero Leakage = True`** pada 33 kueri tanpa menurunkan kualitas kueri sinonim (`Mean P@5 = 0.9500`, `Mean MRR = 1.0000` untuk 8 kueri sinonim).
 
 ---
 
@@ -310,7 +302,7 @@ Sistem menerapkan pemisahan tanggung jawab ke dalam empat lapisan (lihat diagram
 ### 🛠️ Enam MCP Tools (`mcp_server.py`)
 1. `check_inventory_stock`: Memeriksa stok vaksin, obat esensial, BMHP, dan syarat suhu per fasilitas pada SQLite simulasi *(skenario tidak memuat kantong darah)*.
 2. `get_shipment_status`: Mengambil status pengiriman, rute terencana, item muatan, dan log sensor suhu beserta status ekskursi.
-3. `create_distribution_order`: Membuat pesanan distribusi baru secara transaksional di SQLite (validasi `OrderItemInput` ketat, stok, kompatibilitas rantai dingin, estimasi bobot, dan rute M1 `A*`).
+3. `create_distribution_order`: Membuat pesanan distribusi baru secara transaksional di SQLite (validasi `OrderItemInput` ketat, stok, kompatibilitas rantai dingin, estimasi bobot, dan rute M1 `A*`). Mendukung mode `dry_run=True` untuk pra-validasi; pada Web UI penulisan ke SQLite ditegakkan di kode hanya setelah pengguna menekan tombol **Setujui** (atau dibatalkan lewat **Batal**).
 4. `optimize_delivery_route`: Menghitung rute terpendek graf wilayah Toba `S0`–`S7` menggunakan `UCS` / `A*` Milestone 1.
 5. `allocate_coldchain_fleet`: Mengalokasikan armada menggunakan CSP Solver Milestone 2 (`AC-3` + `MRV`/`LCV`/`FC`) yang divalidasi terhadap ketersediaan armada dan normalisasi fasilitas di SQLite.
 6. `search_policy_knowledge_base`: Mencari bukti kebijakan dan regulasi pada Knowledge Base Milestone 3 (lazy-loaded via `_get_retriever()`, Hybrid RRF `0.6 Dense + 0.4 BM25`, serta Hard OOD Gate).
@@ -348,8 +340,8 @@ uv run smartcare-agent --show-trace --query "Berapa standar suhu penyimpanan vak
 # 5. Menjalankan evaluasi live 6 skenario end-to-end ke Gemini API
 uv run python -m smartcare_logistics.run_live_evaluation
 
-# 6. Menjalankan seluruh regression test suite M1–T04 (136 kasus uji)
-uv run pytest -c pyproject.toml -v
+# 6. Menjalankan seluruh regression test suite M1–M5
+$env:HF_HUB_OFFLINE="1"; uv run pytest -c pyproject.toml -v
 ```
 
 ### ⚠️ Batasan Implementasi T04
@@ -364,16 +356,18 @@ uv run pytest -c pyproject.toml -v
 Milestone 5 mengemas seluruh subsistem Milestone 1 s.d. Milestone 4 ke dalam dashboard web interaktif berbasis **Gradio 6 (`gr.Blocks`, `gr.Chatbot`)** yang responsif, transparan, dan mendukung kendali penuh pengguna (*Human-in-the-Loop*).
 
 ### ✨ Fitur Transparansi, Multi-Turn, & Human-in-the-Loop
-1. **Dialog Interaktif & Streaming Bertahap (`stream_chat_turn`)**:
+1. **Layar Utama Fokus Chat & Kartu Sambutan Toba**:
+   * Area chat awal menampilkan kartu sambutan **"Asisten Logistik Farmasi RS Kabupaten Toba"** beserta 4 contoh pertanyaan berbahasa pengguna yang mengisi kotak input saat diklik; 6 tombol uji lanjutan dirapikan ke dalam accordion **Mode Demo** (tertutup secara default), dengan format teks rapi (`→` dan `A-star`).
+2. **Dialog Interaktif & Streaming Bertahap (`stream_chat_turn`)**:
    * Menampilkan progres siklus ReAct secara *real-time* (status koneksi MCP, iterasi penalaran, pemanggilan alat) melalui callback `on_event` di [`agent_core.py`](src/smartcare_logistics/agent_core.py), lalu mengalirkan jawaban akhir terverifikasi secara bertahap.
-2. **Manajemen Sesi Multi-Turn (`gr.State`)**:
-   * Meneruskan riwayat percakapan antar-pertanyaan melalui `conversation_history` ke Gemini API agar dialog lanjutan tetap kontekstual, sambil menjaga `VerifiedEvidenceStore` terisolasi per turn dan menyediakan tombol **Sesi Baru** untuk reset bersih.
-3. **Panel Referensi Dokumen (*Grounded Sources*) & Label Simulasi**:
+3. **Manajemen Sesi Multi-Turn (`gr.State`)**:
+   * Meneruskan riwayat percakapan antar-pertanyaan melalui `conversation_history` ke Gemini API agar dialog lanjutan tetap kontekstual, sambil menjaga `VerifiedEvidenceStore` terisolasi per turn dan menyediakan tombol **+ Sesi Baru** untuk reset bersih.
+4. **Panel Referensi Dokumen (*Grounded Sources*) & Label Simulasi**:
    * Menampilkan badge status grounding (`GROUNDED`, `SIMULATION_DATA`, `OUT_OF_DOMAIN`, `INSUFFICIENT_EVIDENCE`), kartu sitasi terverifikasi (ID dokumen, nama file, halaman, `chunk_id`, skor, kutipan), banner `DATA SIMULASI` untuk SQLite/M1/M2, dan peringatan *abstention* jika bukti korpus tidak ditemukan.
-4. **Accordion Jejak Penalaran ReAct (`<details>`)**:
-   * Menyajikan setiap langkah `TOOL_CALL`, `GROUNDING_CHECK`, `TOOL_ERROR`, `SELF_CORRECTION`, dan `FINAL_ANSWER` per turn dalam accordion `<details>` yang rapi tanpa membocorkan *private chain-of-thought* (`part.thought`) maupun `GEMINI_API_KEY`.
-5. **Indikator Status Alat MCP & Kontrol Pengguna**:
-   * Memantau status koneksi **FastMCP Server** dan keenam MCP tools (`READY`, `RUNNING`, `OK`, `ERROR`) secara langsung, dilengkapi 6 tombol skenario demo 1-klik, pemilihan model, batas iterasi ReAct, serta sakelar **Mode Read-Only** (`force_read_only`) untuk memblokir transaksi order otomatis bila diperlukan.
+5. **Accordion Jejak Penalaran ReAct (`<details>`)**:
+   * Menyajikan setiap langkah `TOOL_CALL`, `GROUNDING_CHECK`, `PENDING_CONFIRMATION`, `TOOL_ERROR`, `SELF_CORRECTION`, dan `FINAL_ANSWER` per turn dalam accordion `<details>` yang rapi tanpa membocorkan *private chain-of-thought* (`part.thought`) maupun `GEMINI_API_KEY`.
+6. **Penegakan Konfirmasi Order & Kontrol Alat MCP**:
+   * Memantau status koneksi **FastMCP Server** dan keenam MCP tools (`READY`, `RUNNING`, `OK`, `ERROR`), memeriksa kesiapan model embedding lokal saat startup (`preload_kb=True`), menyediakan sakelar **Mode Read-Only**, serta menegakkan di kode (`dry_run=True` di `agent_core.py` dan `mcp_server.py`) bahwa `create_distribution_order` hanya menulis ke SQLite setelah pengguna menekan tombol **Setujui** (atau dibatalkan lewat **Batal**).
 
 ### ▶️ Peluncuran Web Lokal (`app.py`)
 Pastikan `GEMINI_API_KEY` sudah diisi di `.env` (salin dari `.env.example`), lalu jalankan:
