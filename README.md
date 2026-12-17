@@ -1,4 +1,4 @@
-# SmartCare Logistics: Orkestrasi Distribusi Obat dan Darah Darurat Wilayah Toba (M1–M5)
+# SmartCare Logistics: Orkestrasi Distribusi Logistik Farmasi Rumah Sakit Wilayah Kabupaten Toba (M1–M5)
 
 Sistem terpadu berbasis **State-Space Search (`UCS` & `A*`)**, **Constraint Satisfaction Problems (`CSP` dengan AC-3 & Backtracking MRV/LCV/FC)**, **Hybrid RAG Knowledge Base (`ChromaDB` + `BM25`)**, **Enterprise AI Agent Pipeline (`Gemini 3.5 Flash-Lite` + `ReAct Loop` + `FastMCP` + `Grounded Generation`)**, dan **Antarmuka Web Interaktif Gradio (`app.py`)** untuk optimasi rute, alokasi armada medis, dan orkestrasi logistik kesehatan di wilayah Toba.
 
@@ -17,43 +17,49 @@ Sistem terpadu berbasis **State-Space Search (`UCS` & `A*`)**, **Constraint Sati
 
 ## 📍 MILESTONE 1: STATE-SPACE SEARCH (UCS & A*)
 
-### 📌 Problem Framing & Bisnis (Wilayah Toba)
+### 📌 Problem Framing & Bisnis (Wilayah Kabupaten Toba)
 
 * **Domain Bisnis**: Logistik Rantai Pasok Kesehatan Enterprise (*Time-Critical Medical Supply Chain Logistics*).
-* **Profil Permasalahan**: Pemindahan obat-obatan esensial dan stok kantong darah darurat dari titik distribusi medis sentral (**S0 - Balige (titik distribusi medis)**) menuju berbagai fasilitas kesehatan tujuan di wilayah Toba.
-* **Justifikasi Solusi AI**: *State-Space Search* (UCS & A* Search) memungkinkan kalkulasi rute distribusi terpendek secara terstruktur dan deterministik pada graf berbobot jarak real-life.
+* **Profil Permasalahan**: Distribusi vaksin, obat-obatan esensial, dan BMHP dari titik acuan depot simulasi (**`S0 - Pasar Balige (Depot Simulasi)`**) menuju 7 fasilitas kesehatan tujuan di Kabupaten Toba *(skenario ini tidak memuat kantong darah)*.
+* **Justifikasi Solusi AI**: *State-Space Search* (`UCS` & `A* Search`) memungkinkan kalkulasi rute distribusi terpendek secara terstruktur dan deterministik pada graf berbobot jarak.
 
 ### 🎯 Spesifikasi Formal PEAS
 
 * **Performance Measure**: Minimasi total jarak perjalanan (km), keberhasilan mencapai *goal state*, optimalitas solusi (*minimum path cost*), dan efisiensi pencarian (jumlah *state* dieksplorasi).
-* **Environment**: Jaringan rute distribusi medis di wilayah Toba (graf berbobot jarak dalam kilometer).
+* **Environment**: Jaringan rute distribusi medis di Kabupaten Toba (8 node, 13 edge dua arah berbobot jarak dalam km).
 * **Actuators**: Pemilihan *state* tujuan berikutnya, penentuan jalur distribusi, dan penyajian rekomendasi rute.
 * **Sensors**: Data lokasi (*state*), data konektivitas graf (*edges*), data bobot jarak (km), *initial state*, dan *goal state*.
 
 ### 🧮 Formulasi Ruang Keadaan Matematika (X, A, T, G, C)
 
-* **State Space (X)**:
-  * `S0`: **S0 - Balige (titik distribusi medis)** *(Initial State)*
-  * `S1`: **S1 - RSUD Porsea**
-  * `S2`: **S2 - Siborong-Borong**
-  * `S3`: **S3 - RSUD Tarutung**
-  * `S4`: **S4 - RSUD Dolok Sanggul**
-  * `S5`: **S5 - Tele**
-  * `S6`: **S6 - RSUD dr. Hadrianus Sinaga, Pangururan** *(Goal State Utama)*
-  * `S7`: **S7 - Parsoburan**
+* **State Space (X)** — 1 Depot Simulasi + 7 Fasilitas Kesehatan Kabupaten Toba:
+  * `S0`: **S0 - Pasar Balige (Depot Simulasi)** *(Initial State / titik acuan simulasi)*
+  * `S1`: **S1 - RSUD Porsea** *(Goal utama demo RS)*
+  * `S2`: **S2 - RSU HKBP Balige**
+  * `S3`: **S3 - Puskesmas Tandang Buhit**
+  * `S4`: **S4 - Puskesmas Soposurung**
+  * `S5`: **S5 - Puskesmas Laguboti**
+  * `S6`: **S6 - Puskesmas Porsea**
+  * `S7`: **S7 - Puskesmas Parsoburan**
+* **Sumber Jarak (13 Edge Dua Arah)**: Google Maps, mode mobil, **17 Desember 2026** (dalam km; bobot edge terkecil `C_MIN = 1.10 km` pada `S2 ↔ S3`).
 
 ### 📊 Visualisasi Graf Ruang Keadaan
 
 ```mermaid
 graph LR
-    S0["S0 - Balige (titik distribusi medis)"] ---|22.00 km| S1["S1 - RSUD Porsea"]
-    S0 ---|22.80 km| S2["S2 - Siborong-Borong"]
-    S0 ---|52.00 km| S7["S7 - Parsoburan"]
-    S2 ---|19.42 km| S3["S3 - RSUD Tarutung"]
-    S2 ---|28.53 km| S4["S4 - RSUD Dolok Sanggul"]
-    S4 ---|40.00 km| S5["S5 - Tele"]
-    S5 ---|22.00 km| S6(("S6 - RSUD dr. Hadrianus Sinaga, Pangururan"))
-    S7 ---|53.00 km| S6
+    S0["S0 - Pasar Balige (Depot Simulasi)"] ---|19.0 km| S1(("S1 - RSUD Porsea"))
+    S0 ---|2.7 km| S2["S2 - RSU HKBP Balige"]
+    S0 ---|3.0 km| S3["S3 - Puskesmas Tandang Buhit"]
+    S0 ---|5.0 km| S4["S4 - Puskesmas Soposurung"]
+    S0 ---|7.7 km| S5["S5 - Puskesmas Laguboti"]
+    S0 ---|45.0 km| S7["S7 - Puskesmas Parsoburan"]
+    S2 ---|1.1 km| S3
+    S2 ---|3.0 km| S4
+    S5 ---|12.0 km| S1
+    S5 ---|13.0 km| S6["S6 - Puskesmas Porsea"]
+    S1 ---|1.9 km| S6
+    S1 ---|43.0 km| S7
+    S5 ---|38.0 km| S7
 ```
 
 ---
@@ -62,39 +68,39 @@ graph LR
 
 ### 📌 Problem Framing Sub-Masalah Bisnis Milestone 2
 * **Kasus Keputusan Bisnis**: **Alokasi Armada Kendaraan Medis & Ambulans Logistik Cold-Chain** (*Medical Cold-Chain Vehicle & Fleet Assignment Problem*).
-* **Latar Belakang Operasional**: Penugasan armada ambulans dan kendaraan pendukung distribusi obat/darah darurat ke fasilitas kesehatan tujuan harus memenuhi batasan operasional, yaitu tidak boleh ada penugasan ganda pada armada yang sama dan terdapat pembatasan penggunaan kendaraan tertentu pada fasilitas yang memerlukan armada khusus.
+* **Latar Belakang Operasional**: Penugasan 4 armada ambulans dan van distribusi vaksin/obat esensial ke 7 fasilitas kesehatan Kabupaten Toba dibagi ke dalam 2 sesi pengiriman *(semua armada dan kebutuhan muatan bersifat asumsi simulasi; skenario tidak memuat kantong darah)*. Tidak boleh ada penugasan ganda pada sesi yang sama, dan armada disaring berdasarkan kompatibilitas suhu, kapasitas muatan (kg), serta ketersediaan.
 
 ### 📐 Pemodelan Matematis Formal Tiga Serangkai <X, D, C>
 
-1. **Himpunan Variabel (X)**:
+1. **Himpunan Variabel (X) — Dibagi Menjadi 2 Sesi Pengiriman (Asumsi Simulasi)**:
 
-   Fasilitas kesehatan tujuan penerima pasokan medis darurat:
+   * **Sesi Pengiriman 1 (Asumsi Simulasi — 4 Faskes Toba)**:
+     `X_sesi1 = {RSUD_Porsea, RSU_HKBP_Balige, Puskesmas_Tandang_Buhit, Puskesmas_Laguboti}`
+     * Kebutuhan (Asumsi Simulasi): `RSUD_Porsea` (2–8°C, 350 kg), `RSU_HKBP_Balige` (2–8°C, 300 kg), `Puskesmas_Tandang_Buhit` (OPV beku -25 s.d. -15°C, 180 kg), `Puskesmas_Laguboti` (suhu ruang, 220 kg).
+   * **Sesi Pengiriman 2 (Asumsi Simulasi — 3 Faskes Toba)**:
+     `X_sesi2 = {Puskesmas_Porsea, Puskesmas_Soposurung, Puskesmas_Parsoburan}`
+     * Kebutuhan (Asumsi Simulasi): `Puskesmas_Porsea` (2–8°C, 180 kg), `Puskesmas_Soposurung` (2–8°C, 160 kg), `Puskesmas_Parsoburan` (suhu ruang, 240 kg).
 
-   `**Sesi Pengiriman 1 (4 Fasilitas Sampel Toba: 2 RS & 2 Puskesmas)**:
-   X_sesi1 = {RSUD_Porsea, RSU_HKBP_Balige, Puskesmas_Tandang_Buhit, Puskesmas_Laguboti}
+2. **Himpunan Domain (D) — 4 Armada Simulasi pada Depot Pasar Balige (`FAC_S0_BALIGE`, status `AVAILABLE`)**:
 
-   **Sampel Lengkap Kabupaten Toba (2 RS & 5 Puskesmas - BPS Toba 2025)**:
-   X_total = {RSUD_Porsea, RSU_HKBP_Balige, Puskesmas_Tandang_Buhit, Puskesmas_Soposurung, Puskesmas_Laguboti, Puskesmas_Porsea, Puskesmas_Parsoburan}`
-
-2. **Himpunan Domain (D)**:
-
-   Opsi armada kendaraan medis yang tersedia pada pusat distribusi Balige:
-
-   `D = {Ambulance_01 (ColdChain), Ambulance_02 (General), ColdChain_Van_A (DeepFreezer), ColdChain_Van_B (Standard)}`
+   * `VEH_A1` — `Ambulance_01 (ColdChain)`: 2–8°C, maks. 450 kg *(Asumsi Simulasi)*
+   * `VEH_A2` — `Ambulance_02 (General)`: 15–25°C, maks. 500 kg *(Asumsi Simulasi)*
+   * `VEH_VA` — `ColdChain_Van_A (DeepFreezer)`: -25 s.d. -15°C, maks. 900 kg, khusus muatan beku *(Asumsi Simulasi)*
+   * `VEH_VB` — `ColdChain_Van_B (StandardCold)`: 2–8°C, maks. 850 kg *(Asumsi Simulasi)*
 
 3. **Himpunan Batasan (C)**:
 
-   - **Unary Constraint (Arity 1)**:
+   - **Unary Constraint (Arity 1 — Kompatibilitas Suhu & Kapasitas, Tanpa Larangan per Nama Fasilitas)**:
 
-     `S6_RSUD_Pangururan ≠ Ambulance_02 (General)`
-
-     *(Armada `Ambulance_02 (General)` tidak diperbolehkan untuk fasilitas Pangururan berdasarkan restriction yang digunakan dalam model CSP.)*
+     * `Ambulance_02 (General)` tidak boleh membawa muatan *cold-chain* (2–8°C maupun beku).
+     * `ColdChain_Van_A (DeepFreezer)` (-25 s.d. -15°C) hanya untuk muatan beku (bukan 2–8°C atau suhu ruang).
+     * Kapasitas `max_payload_kg` kendaraan harus mencukupi kebutuhan muatan fasilitas tujuan.
 
    - **Binary Constraint (Arity 2)**:
 
      `vehicle(Xi) ≠ vehicle(Xj), untuk setiap i ≠ j`
 
-     *(Setiap armada kendaraan hanya dapat dialokasikan ke satu fasilitas kesehatan pada satu sesi pengiriman.)*
+     *(Setiap armada kendaraan hanya dapat dialokasikan ke satu fasilitas kesehatan dalam satu sesi pengiriman.)*
 
 ### 🛠️ Arsitektur Mesin Inferensi Batasan (*Constraint Solver*)
 
@@ -109,16 +115,19 @@ Modul Python [`solver.py`](src/smartcare_logistics/solver.py) mengimplementasika
 
 ## 📈 HASIL EKSPERIMEN & ANALISIS SENSITIVITAS
 
-### 1. Hasil Pencarian Rute Milestone 1 (UCS vs A*)
+### 1. Hasil Pencarian Rute Milestone 1 (UCS vs A* — 7 Tujuan Kabupaten Toba)
 
-| Skenario Pengujian | Algoritma | Rute Lengkap yang Ditemukan | Total Cost (km) | State Dieksplorasi | Status |
-|---|---|---|:---:|:---:|:---:|
-| **S0 → S6** | **UCS** | `S0 - Balige` → `S7 - Parsoburan` → `S6 - Pangururan` | **105.00 km** | 8 state | Berhasil |
-| **S0 → S6** | **A\*** | `S0 - Balige` → `S7 - Parsoburan` → `S6 - Pangururan` | **105.00 km** | **6 state** | Berhasil |
-| **S0 → S3** | **UCS** | `S0 - Balige` → `S2 - Siborong-Borong` → `S3 - Tarutung` | **42.22 km** | 4 state | Berhasil |
-| **S0 → S3** | **A\*** | `S0 - Balige` → `S2 - Siborong-Borong` → `S3 - Tarutung` | **42.22 km** | **3 state** | Berhasil |
-| **S0 → S4** | **UCS** | `S0 - Balige` → `S2 - Siborong-Borong` → `S4 - Dolok Sanggul` | **51.33 km** | 5 state | Berhasil |
-| **S0 → S4** | **A\*** | `S0 - Balige` → `S2 - Siborong-Borong` → `S4 - Dolok Sanggul` | **51.33 km** | **3 state** | Berhasil |
+Berdasarkan verifikasi pada [`docs/t05/heuristic_t05.md`](docs/t05/heuristic_t05.md) (`C_MIN = 1.10 km`, seluruh 56 pasangan `(n, goal)` memenuhi `h(n) <= h*(n)`, dan 0 pelanggaran ketidaksamaan segitiga):
+
+| Goal | Tujuan | Jalur Optimal | Biaya Optimal (km) | `h(S0)` | Node Dieksplorasi (UCS) | Node Dieksplorasi (A*) | Admissible |
+|---|---|---|---:|---:|---:|---:|:---:|
+| `S1` | RSUD Porsea | `S0 → S1` | `19.0` | `1.1` | `6` | `6` | Ya |
+| `S2` | RSU HKBP Balige | `S0 → S2` | `2.7` | `1.1` | `2` | `2` | Ya |
+| `S3` | Puskesmas Tandang Buhit | `S0 → S3` | `3.0` | `1.1` | `3` | `2` | Ya |
+| `S4` | Puskesmas Soposurung | `S0 → S4` | `5.0` | `1.1` | `4` | `3` | Ya |
+| `S5` | Puskesmas Laguboti | `S0 → S5` | `7.7` | `1.1` | `5` | `5` | Ya |
+| `S6` | Puskesmas Porsea | `S0 → S5 → S6` | `20.7` | `2.2` | `7` | `7` | Ya |
+| `S7` | Puskesmas Parsoburan | `S0 → S7` | `45.0` | `1.1` | `8` | `8` | Ya |
 
 ### 2. Hasil Evaluasi & Analisis Sensitivitas CSP Milestone 2
 
@@ -299,7 +308,7 @@ Sistem menerapkan pemisahan tanggung jawab ke dalam empat lapisan (lihat diagram
 4. **Database Operasional SQLite (`database.py`) & Aset Visual**: Mengelola 6 tabel (`facilities`, `vehicles`, `medical_inventory`, `shipments`, `shipment_items`, `cold_chain_logs`) dengan 9 foreign key (`PRAGMA foreign_keys = ON`) dan transaksi ACID (lihat ERD di [`docs/erd_smartcare_logistics.png`](docs/erd_smartcare_logistics.png)).
 
 ### 🛠️ Enam MCP Tools (`mcp_server.py`)
-1. `check_inventory_stock`: Memeriksa stok obat, vaksin, kantong darah, dan syarat suhu per fasilitas pada SQLite simulasi.
+1. `check_inventory_stock`: Memeriksa stok vaksin, obat esensial, BMHP, dan syarat suhu per fasilitas pada SQLite simulasi *(skenario tidak memuat kantong darah)*.
 2. `get_shipment_status`: Mengambil status pengiriman, rute terencana, item muatan, dan log sensor suhu beserta status ekskursi.
 3. `create_distribution_order`: Membuat pesanan distribusi baru secara transaksional di SQLite (validasi `OrderItemInput` ketat, stok, kompatibilitas rantai dingin, estimasi bobot, dan rute M1 `A*`).
 4. `optimize_delivery_route`: Menghitung rute terpendek graf wilayah Toba `S0`–`S7` menggunakan `UCS` / `A*` Milestone 1.
@@ -344,7 +353,7 @@ uv run pytest -c pyproject.toml -v
 ```
 
 ### ⚠️ Batasan Implementasi T04
-* **Status Data Simulasi**: Keenam tabel SQLite bertanda `is_simulation = 1`. Kolom *provenance* pada `facilities` memisahkan 10 fasilitas rujukan M1/M2 (`M1_M2_REAL_REFERENCE`) dari 3 hub model (`M1_M2_MODEL_HUB`), tetapi seluruh data stok, armada, pengiriman, dan log suhu tetap **DATA SIMULASI** dan belum terhubung ke SIMRS, ERP, atau API Dinas Kesehatan eksternal.
+* **Status Data Simulasi**: Keenam tabel SQLite bertanda `is_simulation = 1`. Kolom *provenance* pada `facilities` memisahkan 7 fasilitas kesehatan tujuan Kabupaten Toba (`M1_M2_REAL_REFERENCE`) dari 1 depot simulasi Pasar Balige (`M1_M2_MODEL_HUB`), tetapi seluruh data stok, armada, pengiriman, dan log suhu tetap **DATA SIMULASI** dan belum terhubung ke SIMRS, ERP, atau API Dinas Kesehatan eksternal.
 * **Migrasi Model & Verifikasi Live Gemini API**: Google AI mengembalikan `404 NOT_FOUND` pada `gemini-2.5-flash` bagi pengguna baru sehingga model default dimigrasikan ke pengganti resmi Google **`gemini-3.5-flash-lite`** (tetap dapat disesuaikan melalui `--model` atau `SMARTCARE_GEMINI_MODEL`). Keenam skenario `AgentTrace` pada [`docs/t04/AGENT_TRACE_EVIDENCE.md`](docs/t04/AGENT_TRACE_EVIDENCE.md) kini telah **diverifikasi secara LIVE** menggunakan Google Gemini API nyata (`GoogleGenAIModelAdapter`) beserta FastMCP/SQLite/M1–M3 (**6/6 PASS**), sementara regression suite `pytest` tetap memakai adapter deterministik offline agar pengujian berjalan cepat tanpa ketergantungan jaringan maupun kuota API.
 
 ---
