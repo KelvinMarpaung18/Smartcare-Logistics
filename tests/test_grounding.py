@@ -440,12 +440,17 @@ def test_incomplete_or_failed_retrieval_handled_safely():
     assert res_unknown_tool.status == STATUS_INVALID_EVIDENCE
 
 
-def test_real_m3_retriever_with_grounding_verifier_q01_synonym_and_near_ood():
-    """Integrasi nyata KnowledgeBaseRetriever M3 ke GroundingVerifier untuk Q01, sinonim, dan near-OOD."""
+@pytest.fixture(scope="module")
+def m3_retriever():
+    """Fixture module-level agar bobot embedding tidak dimuat berulang pada test E2E M3."""
     if not (CHROMA_DB_DIR.exists() and (LEXICAL_INDEX_DIR / "bm25_index.pkl").exists()):
         pytest.skip("Indeks ChromaDB/BM25 lokal belum dibangun.")
+    return KnowledgeBaseRetriever()
 
-    retriever = KnowledgeBaseRetriever()
+
+def test_real_m3_retriever_with_grounding_verifier_q01_synonym_and_near_ood(m3_retriever):
+    """Integrasi nyata KnowledgeBaseRetriever M3 ke GroundingVerifier untuk Q01, sinonim, dan near-OOD."""
+    retriever = m3_retriever
     verifier = GroundingVerifier()
 
     # 1. Q01 relevan -> GROUNDED
@@ -466,12 +471,12 @@ def test_real_m3_retriever_with_grounding_verifier_q01_synonym_and_near_ood():
     assert g_syn.status == STATUS_GROUNDED
     assert g_syn.is_grounded is True
 
-    # 3. Near-OOD Permenkes 74/2016 (lolos similarity >= 0.84 di retriever, HARUS ditolak GroundingVerifier!)
+    # 3. Near-OOD Permenkes 74/2016 (simulasi bocor dari layer cosine tunggal -> HARUS ditolak GroundingVerifier!)
     count_before_near_ood = verifier.store.count()
     ids_before_near_ood = set(verifier.store.evidence_ids())
     q_near = "Berapa gaji dan tunjangan apoteker penanggung jawab di Puskesmas menurut Permenkes 74 Tahun 2016?"
-    raw_near = retriever.search(q_near, mode="hybrid", top_k=3)
-    assert raw_near["status"] == "OK"  # Konfirmasi lolos layer retrieval tunggal
+    raw_near = retriever.search(q_near, mode="hybrid", top_k=3, enable_substance_gate=False)
+    assert raw_near["status"] == "OK"  # Konfirmasi lolos bila hanya layer cosine tunggal (tanpa substance gate M3)
     g_near = verifier.verify_rag_evidence(query=q_near, rag_payload=raw_near)
     assert g_near.status == STATUS_INSUFFICIENT_EVIDENCE
     assert g_near.is_grounded is False
@@ -581,3 +586,55 @@ def test_evidence_registry_integrity_near_ood_never_registered_and_preserves_pri
     )
     assert cit_other_sess.status == STATUS_INVALID_CITATION
     assert cit_other_sess.is_grounded is False
+
+
+@pytest.mark.parametrize(
+    "near_ood_query",
+    [
+        "Berapa gaji dan tunjangan apoteker penanggung jawab di Puskesmas menurut Permenkes 74 Tahun 2016?",
+        "Apa sanksi denda pidana dan hukuman penjara jika Puskesmas Soposurung terlambat melaporkan stok obat menurut Permenkes 19 Tahun 2024?",
+        "Bagaimana prosedur kalibrasi alat ventilator ICU dan mesin rontgen di RSU HKBP Balige?",
+    ],
+)
+def test_fase3_three_near_ood_rejected_at_m3_and_grounding_without_ops_nudge(m3_retriever, near_ood_query):
+    """Fase 3: Ketiga kueri near-OOD ditolak di M3 & GroundingVerifier serta tidak memicu nudge operasional."""
+    from smartcare_logistics.agent_core import _requires_operational_or_algorithm
+
+    retriever = m3_retriever
+    verifier = GroundingVerifier()
+
+    # 1. Default M3 search harus langsung menolak (results=[], tanpa potongan teks bocor)
+    m3_res = retriever.search(near_ood_query, mode="hybrid", top_k=5)
+    assert m3_res["status"] == "NO_EVIDENCE"
+    assert m3_res["rejected"] is True
+    assert m3_res["results"] == []
+
+    # 2. Sekalipun kandidat mentah diteruskan ke GroundingVerifier, tetap ditolak tanpa sitasi
+    raw_leaked = retriever.search(near_ood_query, mode="hybrid", top_k=5, enable_substance_gate=False)
+    g_res = verifier.verify_rag_evidence(query=near_ood_query, rag_payload=raw_leaked)
+    assert g_res.status == STATUS_INSUFFICIENT_EVIDENCE
+    assert g_res.is_grounded is False
+    assert g_res.verified_citations == []
+
+    # 3. Tidak memicu MISSING_OPERATIONAL_EVIDENCE hanya karena nama faskes/kata 'stok' regulasi
+    assert _requires_operational_or_algorithm(near_ood_query) is False
+
+
+@pytest.mark.parametrize(
+    "in_domain_query",
+    [
+        "Berapa standar suhu penyimpanan cold chain vaksin sensitif beku di Puskesmas dan cold box?",
+        "Bagaimana prosedur penerimaan dan penyimpanan sediaan farmasi di Rumah Sakit menurut Permenkes 72 Tahun 2016?",
+    ],
+)
+def test_fase3_in_domain_queries_pass_m3_and_grounding(m3_retriever, in_domain_query):
+    """Fase 3: Kueri in-domain suhu vaksin & standar farmasi RS tetap GROUNDED dengan sitasi terverifikasi."""
+    retriever = m3_retriever
+    verifier = GroundingVerifier()
+    res = retriever.search(in_domain_query, mode="hybrid", top_k=5)
+    assert res["status"] == "OK"
+    assert len(res["results"]) > 0
+    g_res = verifier.verify_rag_evidence(query=in_domain_query, rag_payload=res)
+    assert g_res.status == STATUS_GROUNDED
+    assert g_res.is_grounded is True
+    assert len(g_res.verified_citations) > 0

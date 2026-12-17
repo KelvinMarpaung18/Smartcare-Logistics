@@ -373,10 +373,32 @@ def _requires_knowledge_base(query: str) -> bool:
     return bool(_KB_POLICY_PATTERN.search(active_text))
 
 
+_NON_OPS_REGULATORY_OR_CLINICAL_OOD = re.compile(
+    r"\b(?:sanksi|pidana|denda|penjara|kurungan|hukuman|gaji|tunjangan|upah|honorarium|"
+    r"ventilator|icu|rontgen|radiologi|kalibrasi|operasi|bedah)\b"
+    r"|\b(?:melaporkan|pelaporan)\s+stok\b",
+    re.IGNORECASE,
+)
+
+_EXPLICIT_OPS_COMMAND_PATTERN = re.compile(
+    r"\b(?:shp-[a-z0-9-]+|fac_[a-z0-9_]+|veh_[a-z0-9_]+|inv_[a-z0-9_]+)\b"
+    r"|\b(?:cek|periksa|lihat|berapa\s+sisa|ketersediaan)\s+(?:\w+\s+){0,2}(?:stok|inventaris|inventory)\b"
+    r"|\b(?:buat|buatkan|siapkan|eksekusi|proses|kirim)\s+(?:\w+\s+){0,2}(?:order|pesanan)\b"
+    r"|\b(?:(?:optimalkan|optimasi|hitung|cari)\s+(?:\w+\s+){0,2}(?:rute|jalur)|algoritma\s+ucs|a\*)\b"
+    r"|\b(?:(?:node|titik|dari|ke|menuju|sampai|asal|tujuan|rute|graf)\s+s[0-7]|s[0-7]\s*(?:->|→|ke|menuju|sampai)\s*s[0-7])\b"
+    r"|\b(?:alokasi|alokasikan|tentukan|pilihkan|tugaskan)\s+(?:\w+\s+){0,3}(?:kendaraan|armada)\b",
+    re.IGNORECASE,
+)
+
+
 def _requires_operational_or_algorithm(query: str) -> bool:
-    """True bila query membutuhkan data inventaris/shipment SQLite atau optimasi M1/M2 via MCP."""
+    """True bila query benar-benar membutuhkan data inventaris/shipment SQLite atau optimasi M1/M2 via MCP."""
     active_text = _active_non_negated_text(query)
     if not active_text:
+        return False
+    if _EXPLICIT_OPS_COMMAND_PATTERN.search(active_text):
+        return True
+    if _NON_OPS_REGULATORY_OR_CLINICAL_OOD.search(active_text):
         return False
     return bool(_OPERATIONAL_OR_ALGO_PATTERN.search(active_text))
 
@@ -1196,7 +1218,19 @@ class SmartCareReActAgent:
             # CABANG B: GEMINI MENGHASILKAN JAWABAN AKHIR (EVALUATION & CITATION GUARD)
             # ------------------------------------------------------------------
             missing_kb = needs_kb and rag_calls_count == 0
-            missing_ops = needs_ops and ops_calls_count == 0
+            rag_rejected_without_grounded = (
+                last_rag_grounding is not None
+                and last_rag_grounding.status in (STATUS_OUT_OF_DOMAIN, STATUS_INSUFFICIENT_EVIDENCE)
+                and verifier.store.count() == 0
+            )
+            missing_ops = (
+                needs_ops
+                and ops_calls_count == 0
+                and not (
+                    rag_rejected_without_grounded
+                    and not _EXPLICIT_OPS_COMMAND_PATTERN.search(_active_non_negated_text(cleaned_query))
+                )
+            )
             can_nudge_missing = (
                 (missing_kb or missing_ops)
                 and iteration < self.config.max_iterations

@@ -50,6 +50,7 @@ class KnowledgeBaseRetriever:
         mode: str = "hybrid",
         top_k: int = DEFAULT_TOP_K,
         where_filter: Optional[Dict[str, Any]] = None,
+        enable_substance_gate: bool = True,
     ) -> Dict[str, Any]:
         """
         Mengeksekusi pencarian pada basis pengetahuan dengan penolakan deterministik.
@@ -230,6 +231,48 @@ class KnowledgeBaseRetriever:
                 "total_results": 0,
                 "results": [],
             }
+
+        # 5. Gerbang kecukupan substansi & aspek gap near-OOD deterministik (Fase 3)
+        if enable_substance_gate:
+            from ..grounding import GroundingVerifier, VerifiedEvidence
+
+            candidates: List[VerifiedEvidence] = []
+            for idx, item in enumerate(final_results):
+                meta = item.get("metadata") if isinstance(item.get("metadata"), dict) else {}
+                excerpt = str(item.get("excerpt") or item.get("text") or "").strip()
+                if not excerpt:
+                    continue
+                candidates.append(
+                    VerifiedEvidence(
+                        session_id="m3_retrieval_gate",
+                        chunk_id=str(item.get("chunk_id") or f"M3_C{idx}"),
+                        document_id=str(meta.get("document_id") or item.get("document_id") or "M3_DOC"),
+                        document_name=str(meta.get("file_name") or meta.get("source") or "m3_corpus.pdf"),
+                        document_title=str(meta.get("title") or ""),
+                        page_number=int(meta.get("page_start") or meta.get("page_number") or 1),
+                        excerpt=excerpt,
+                    )
+                )
+            sufficient, suff_reason, _ = GroundingVerifier.check_evidence_sufficiency(
+                query_clean,
+                candidates,
+            )
+            if not sufficient:
+                return {
+                    "query": query,
+                    "mode": mode,
+                    "status": "NO_EVIDENCE",
+                    "is_out_of_domain": False,
+                    "rejected": True,
+                    "has_sufficient_evidence": False,
+                    "rejection_reason": suff_reason,
+                    "warning": suff_reason,
+                    "top_similarity": float(top_dense_sim),
+                    "top_distance": float(top_dense_dist),
+                    "latency_ms": round(latency_ms, 2),
+                    "total_results": 0,
+                    "results": [],
+                }
 
         return {
             "query": query,

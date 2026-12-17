@@ -405,14 +405,50 @@ def test_e2e_no_evidence_queries_not_treated_as_valid(real_retriever, insufficie
 def test_e2e_near_ood_above_threshold_demonstrates_false_acceptance_risk(real_retriever):
     """
     E2E: Mendemonstrasikan batas keterbatasan cosine similarity tunggal (false acceptance risk).
-    Kueri near-OOD yang memakai kata kunci regulasi resmi ('apoteker', 'Puskesmas', 'Permenkes 74/2016')
-    dapat melampaui ambang 0.84 meski substansi jawaban (gaji/tunjangan) tidak ada di korpus.
+    Saat gerbang substansi dimatikan (layer retrieval cosine tunggal), kueri near-OOD yang memakai kata kunci
+    regulasi resmi ('apoteker', 'Puskesmas', 'Permenkes 74/2016') melampaui ambang 0.84.
     """
     res = real_retriever.search(
         "Berapa gaji dan tunjangan apoteker penanggung jawab di Puskesmas menurut Permenkes 74 Tahun 2016?",
         mode="hybrid",
         top_k=3,
+        enable_substance_gate=False,
     )
     assert res["top_similarity"] >= EVIDENCE_SIMILARITY_THRESHOLD
     assert res["status"] == "OK"  # Bukti empiris false acceptance pada layer retriever tunggal
     assert len(res["results"]) == 3
+
+
+@pytest.mark.parametrize(
+    "near_ood_query",
+    [
+        "Berapa gaji dan tunjangan apoteker penanggung jawab di Puskesmas menurut Permenkes 74 Tahun 2016?",
+        "Apa sanksi denda pidana dan hukuman penjara jika Puskesmas Soposurung terlambat melaporkan stok obat menurut Permenkes 19 Tahun 2024?",
+        "Bagaimana prosedur kalibrasi alat ventilator ICU dan mesin rontgen di RSU HKBP Balige?",
+    ],
+)
+def test_e2e_fase3_three_near_ood_leaks_rejected_by_m3(real_retriever, near_ood_query):
+    """Fase 3: Ketiga kueri near-OOD yang sebelumnya lolos harus ditolak M3 (status=NO_EVIDENCE, results=[])."""
+    res = real_retriever.search(near_ood_query, mode="hybrid", top_k=5)
+    assert res["status"] == "NO_EVIDENCE"
+    assert res["rejected"] is True
+    assert res["has_sufficient_evidence"] is False
+    assert res["results"] == []
+    assert res["total_results"] == 0
+
+
+@pytest.mark.parametrize(
+    "in_domain_query,expected_doc",
+    [
+        ("Berapa standar suhu penyimpanan cold chain vaksin sensitif beku di Puskesmas dan cold box?", "DOC06"),
+        ("Bagaimana prosedur penerimaan dan penyimpanan sediaan farmasi di Rumah Sakit menurut Permenkes 72 Tahun 2016?", "DOC03"),
+    ],
+)
+def test_e2e_fase3_in_domain_queries_remain_accepted(real_retriever, in_domain_query, expected_doc):
+    """Fase 3: Kueri in-domain sah (suhu vaksin & standar farmasi RS) tetap lolos di M3."""
+    res = real_retriever.search(in_domain_query, mode="hybrid", top_k=5)
+    assert res["status"] == "OK"
+    assert res["rejected"] is False
+    assert res["has_sufficient_evidence"] is True
+    assert len(res["results"]) > 0
+    assert expected_doc in {r["metadata"]["document_id"] for r in res["results"]}

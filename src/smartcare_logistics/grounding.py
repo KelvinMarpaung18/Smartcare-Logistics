@@ -60,14 +60,14 @@ ALGORITHM_SIMULATION_LABEL = (
 _STOPWORDS = frozenset({
     "apa", "apakah", "berapa", "bagaimana", "siapa", "kapan", "dimana", "mana", "mengapa",
     "yang", "dan", "atau", "di", "ke", "dari", "untuk", "pada", "dengan", "dalam", "oleh",
-    "adalah", "merupakan", "yaitu", "yakni", "sebagai", "tersebut", "ini", "itu", "saja",
+    "adalah", "merupakan", "yaitu", "yakni", "sebagai", "tersebut", "ini", "itu", "saja", "pun",
     "agar", "supaya", "bila", "jika", "saat", "ketika", "serta", "tentang", "menurut",
     "berdasarkan", "sesuai", "bagi", "para", "antara", "atau", "dapat", "harus", "wajib",
     "boleh", "tidak", "bukan", "belum", "sudah", "telah", "akan", "bisa", "ada", "hal",
     "jenis", "cara", "salah", "satu", "dua", "tiga", "semua", "seluruh", "lain", "lainnya",
 })
 
-# Kata judul/boilerplate regulasi yang sering muncul meski inti pertanyaan tidak terjawab
+# Kata judul/boilerplate regulasi & entitas geografis lokal Toba yang sering muncul meski inti pertanyaan tidak terjawab
 _REGULATORY_BOILERPLATE_TERMS = frozenset({
     "permenkes", "peraturan", "menteri", "kesehatan", "republik", "indonesia", "keputusan",
     "pedoman", "modul", "pelatihan", "rencana", "aksi", "kegiatan", "direktorat", "standar",
@@ -75,6 +75,8 @@ _REGULATORY_BOILERPLATE_TERMS = frozenset({
     "pengelola", "program", "nasional", "daerah", "kabupaten", "provinsi", "pusat",
     "nomor", "tahun", "pasal", "ayat", "bab", "lampiran", "tentang", "perubahan",
     "penyelenggaraan", "pengelolaan",
+    "toba", "balige", "porsea", "laguboti", "soposurung", "parsoburan", "tandang", "buhit",
+    "hkbp", "pasar",
 })
 
 # Kata aspek spesifik yang menuntut kecocokan konsep nyata di excerpt (konservatif bila absen)
@@ -84,7 +86,14 @@ _STRICT_GAP_ASPECTS: Tuple[frozenset, ...] = (
     frozenset({"diagnosa", "diagnosis", "mendiagnosis", "gejala", "terapi"}),
     frozenset({"jadwal", "jam", "praktik", "praktek", "poli", "poliklinik"}),
     frozenset({"tarif", "ongkos", "tiket", "harga", "biaya", "anggaran"}),
-    frozenset({"sanksi", "pidana", "denda", "hukuman"}),
+    frozenset({"pidana", "penjara", "kurungan", "kriminal", "hukuman"}),
+    frozenset({"denda"}),
+    frozenset({"sanksi"}),
+    frozenset({"ventilator", "respirator", "intubasi"}),
+    frozenset({"icu", "picu", "nicu", "hcu"}),
+    frozenset({"rontgen", "radiologi", "xray", "ct-scan", "mri", "usg"}),
+    frozenset({"operasi", "bedah", "pembedahan", "anestesi"}),
+    frozenset({"kalibrasi", "terkalibrasi", "kalibrator", "tera"}),
 )
 
 # Sinonim domain logistik kesehatan & rantai dingin yang terukur untuk kueri parafrasa/sinonim
@@ -99,6 +108,7 @@ _DOMAIN_CONCEPT_GROUPS: Tuple[frozenset, ...] = (
     frozenset({"distribusi", "pendistribusian", "kirim", "pengiriman", "transportasi", "bawa", "pembawa"}),
     frozenset({"pengepakan", "kemasan", "packing", "pak"}),
     frozenset({"perubahan", "revisi", "ubah", "ketentuan", "aturan", "syarat", "persyaratan", "prosedur"}),
+    frozenset({"regulasi", "peraturan", "permenkes", "pmk"}),
 )
 
 
