@@ -149,7 +149,7 @@ def test_crud_inventory_shipment_and_cold_chain_logs(seeded_db):
     assert shipment["total_cost_idr"] == pytest.approx(40 * 85000.0 + 5 * 72000.0)
 
     # Stok berkurang & kendaraan menjadi ASSIGNED
-    assert seeded_db.get_inventory_item("INV_VAC_DPT_01")["quantity_available"] == 280
+    assert seeded_db.get_inventory_item("INV_VAC_DPT_01")["quantity_available"] == 300
     assert seeded_db.get_inventory_item("INV_VAC_CAMPAK_01")["quantity_available"] == 235
     assert seeded_db.get_vehicle("VEH_A1")["status"] == "ASSIGNED"
 
@@ -177,7 +177,7 @@ def test_crud_inventory_shipment_and_cold_chain_logs(seeded_db):
     cancelled = seeded_db.update_shipment_status("SHP-TEST-100", "CANCELLED")
     assert cancelled["status"] == "CANCELLED"
     assert seeded_db.get_vehicle("VEH_A1")["status"] == "AVAILABLE"
-    assert seeded_db.get_inventory_item("INV_VAC_DPT_01")["quantity_available"] == 320
+    assert seeded_db.get_inventory_item("INV_VAC_DPT_01")["quantity_available"] == 340
     assert seeded_db.get_inventory_item("INV_VAC_CAMPAK_01")["quantity_available"] == 240
 
     # Delete shipment -> ON DELETE CASCADE menghapus shipment_items & cold_chain_logs

@@ -498,8 +498,21 @@ SmartCare-Logistics/
    uv run python -m smartcare_logistics.knowledge_base.run_benchmark
    ```
 
-6. **Menjalankan Seluruh Pengujian Otomatis (Pytest M1–M5 — 142 kasus uji)**:
+6. **Penyiapan Model Embedding Lokal (Knowledge Base M3 — Mencegah Timeout `search_policy_knowledge_base`)**:
+   Tool `search_policy_knowledge_base` menggunakan model `intfloat/multilingual-e5-base`. Apabila model belum tersedia di cache lokal dan akses HuggingFace Hub lambat/diblokir, server MCP dapat mengalami timeout. Siapkan model terlebih dahulu sebelum menjalankan aplikasi atau evaluasi:
    ```powershell
+   # 1. Unduh dan simpan cache model embedding ke HuggingFace cache atau knowledge_base/model_cache
+   uv run python -c "from smartcare_logistics.knowledge_base.embedding import EmbeddingPipeline; EmbeddingPipeline()"
+
+   # 2. (Opsional) Mode offline penuh setelah cache model tersedia:
+   $env:HF_HUB_OFFLINE="1"
+   ```
+   * Aplikasi Web (`app.py` / `launch_app(..., preload_kb=True)`) otomatis memeriksa ketersediaan cache model lokal saat startup dan menampilkan peringatan yang jelas di UI serta membatasi pengulangan otomatis jika model belum siap atau tool mengalami timeout.
+   * Untuk pengujian unit yang memakai model embedding di environment offline, jalankan dengan `$env:HF_HUB_OFFLINE="1"`.
+
+7. **Menjalankan Seluruh Pengujian Otomatis (Pytest M1–M5)**:
+   ```powershell
+   $env:HF_HUB_OFFLINE="1"
    uv run pytest -c pyproject.toml -v
    ```
-   *(Catatan: jika menjalankan di environment tanpa koneksi internet untuk mengunduh model HuggingFace, pastikan cache model lokal tersedia lalu set `$env:HF_HOME` dan `$env:HF_HUB_OFFLINE="1"` sebelum menjalankan `pytest`.)*
+   *(Jika menjalankan di environment tanpa koneksi internet, pastikan cache lokal `intfloat/multilingual-e5-base` di `~/.cache/huggingface/hub` atau `knowledge_base/model_cache/` sudah terisi sebelum menjalankan `pytest`.)*

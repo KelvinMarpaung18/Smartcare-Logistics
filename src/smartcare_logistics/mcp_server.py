@@ -2,7 +2,7 @@
 SmartCare Logistics - Tahap 2 (Bagian C): FastMCP Server.
 
 Menyediakan 6 MCP Tools terstandar melalui protokol Model Context Protocol (FastMCP):
-1. check_inventory_stock       - Cek stok obat/vaksin/darah di SQLite operasional
+1. check_inventory_stock       - Cek stok obat/vaksin/BMHP di SQLite operasional
 2. get_shipment_status         - Cek status pengiriman, rute, armada, item, dan log suhu
 3. create_distribution_order   - Buat pesanan distribusi atomik dengan validasi stok, suhu & muatan
 4. optimize_delivery_route     - Optimasi rute UCS / A* (menggunakan ulang Milestone 1)
@@ -186,7 +186,7 @@ def create_mcp_server(
             Optional[str],
             Field(
                 default=None,
-                description="Opsional: item_id, SKU, atau kata kunci nama item (misal 'VAC-DPT-HB', 'Vaksin', 'Darah').",
+                description="Opsional: item_id, SKU, atau kata kunci nama item (misal 'VAC-DPT-HB', 'Vaksin', 'Parasetamol').",
             ),
         ] = None,
         category: Annotated[
@@ -855,6 +855,11 @@ def create_mcp_server(
                         v_min = float(v["min_temp_c"])
                         v_max = float(v["max_temp_c"])
                         if int(v["supports_cold_chain"]) != 1 or v_min > -15.0 or v_max < -25.0:
+                            restricted.append(v["vehicle_name"])
+                else:
+                    # ColdChain_Van_A (-25 s.d. -15°C) khusus hanya untuk muatan beku
+                    for v in vehicle_records:
+                        if float(v["max_temp_c"]) < 2.0:
                             restricted.append(v["vehicle_name"])
 
                 if hosp in cold_req_set:

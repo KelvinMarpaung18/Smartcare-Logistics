@@ -1218,6 +1218,7 @@ class SmartCareReActAgent:
                     safe_answer = (
                         f"Maaf, pencarian Knowledge Base belum dapat diselesaikan: {last_friendly_tool_error}"
                     )
+                    final_grounding = STATUS_INSUFFICIENT_EVIDENCE
                 else:
                     rej_reason = last_rag_grounding.rejection_reason or (
                         "Informasi yang diminta tidak tersedia atau tidak cukup didukung oleh dokumen korpus."
@@ -1227,8 +1228,8 @@ class SmartCareReActAgent:
                         "Berdasarkan korpus Knowledge Base SmartCare Logistics yang tersedia, bukti yang "
                         "mendukung pertanyaan tersebut tidak ditemukan."
                     )
+                    final_grounding = last_rag_grounding.status
                 step_counter += 1
-                final_grounding = last_rag_grounding.status
                 trace.termination_reason = final_grounding
                 trace.final_status = "ABSTAINED"
                 trace.add_step(TraceStep(

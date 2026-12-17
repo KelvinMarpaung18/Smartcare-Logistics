@@ -220,7 +220,7 @@ SCENARIOS: List[Dict[str, Any]] = [
         ),
         "user_query": (
             "Periksa ketersediaan stok vaksin yang membutuhkan rantai dingin di fasilitas "
-            "Balige (FAC_S0_BALIGE) dan hitung rute terpendek ke RSUD Pangururan (S6)."
+            "Balige (FAC_S0_BALIGE) dan hitung rute terpendek ke RSUD Porsea (S1)."
         ),
         "verifier": _verify_scen_01,
         "shipment_id_to_inspect": None,
