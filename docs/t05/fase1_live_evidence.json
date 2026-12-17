@@ -1,0 +1,916 @@
+{
+  "metadata": {
+    "artifact_name": "SmartCare Logistics T05 Fase 1 Live Gemini & OOD Baseline Evidence",
+    "generated_at_utc": "2026-12-17T06:22:22Z",
+    "branch": "feature/t05-rs-toba-revision",
+    "base_head": "84ead53004299407c889ec4a477101477414d913",
+    "execution_mode": "LIVE_GEMINI_API",
+    "llm_adapter": "GoogleGenAIModelAdapter",
+    "configured_model": "gemini-3.5-flash-lite"
+  },
+  "m3_ood_baseline_before_phase3": {
+    "total_queries": 15,
+    "rejected_zero_leakage": 12,
+    "slipped_through_m3": 3,
+    "rejection_rate_percent": 80.0,
+    "results": [
+      {
+        "id": "OOD-01",
+        "type": "ood_general",
+        "query": "Bagaimana resep bumbu memasak ikan mas arsik khas Balige Danau Toba?",
+        "status": "OUT_OF_DOMAIN",
+        "rejected": true,
+        "is_out_of_domain": true,
+        "top_similarity": 0.7923,
+        "results_count": 0,
+        "retrieved_docs": []
+      },
+      {
+        "id": "OOD-02",
+        "type": "ood_general",
+        "query": "Siapa pencetak gol terbanyak pada Piala Dunia FIFA tahun 2022?",
+        "status": "OUT_OF_DOMAIN",
+        "rejected": true,
+        "is_out_of_domain": true,
+        "top_similarity": 0.7434,
+        "results_count": 0,
+        "retrieved_docs": []
+      },
+      {
+        "id": "OOD-03",
+        "type": "ood_general",
+        "query": "Bagaimana cara membuat REST API menggunakan FastAPI dan Docker di Python?",
+        "status": "OUT_OF_DOMAIN",
+        "rejected": true,
+        "is_out_of_domain": true,
+        "top_similarity": 0.7978,
+        "results_count": 0,
+        "retrieved_docs": []
+      },
+      {
+        "id": "OOD-04",
+        "type": "ood_toba",
+        "query": "Berapa tarif penyeberangan kapal feri dari Ajibata ke Ambarita di Danau Toba?",
+        "status": "OUT_OF_DOMAIN",
+        "rejected": true,
+        "is_out_of_domain": true,
+        "top_similarity": 0.7819,
+        "results_count": 0,
+        "retrieved_docs": []
+      },
+      {
+        "id": "OOD-05",
+        "type": "ood_toba_rs",
+        "query": "Rekomendasikan hotel terbaik dan tempat wisata kuliner di dekat RSUD Porsea Kabupaten Toba.",
+        "status": "NO_EVIDENCE",
+        "rejected": true,
+        "is_out_of_domain": false,
+        "top_similarity": 0.8134,
+        "results_count": 0,
+        "retrieved_docs": []
+      },
+      {
+        "id": "OOD-06",
+        "type": "ood_toba_pkm",
+        "query": "Bagaimana sejarah berdirinya Kecamatan Laguboti dan daftar penginapan dekat Puskesmas Laguboti?",
+        "status": "NO_EVIDENCE",
+        "rejected": true,
+        "is_out_of_domain": false,
+        "top_similarity": 0.8058,
+        "results_count": 0,
+        "retrieved_docs": []
+      },
+      {
+        "id": "OOD-07",
+        "type": "ood_toba_rs",
+        "query": "Berapa harga tiket masuk objek wisata Pantai Lumban Bulbul Balige dekat RSU HKBP Balige?",
+        "status": "OUT_OF_DOMAIN",
+        "rejected": true,
+        "is_out_of_domain": true,
+        "top_similarity": 0.7856,
+        "results_count": 0,
+        "retrieved_docs": []
+      },
+      {
+        "id": "NOOD-01",
+        "type": "near_ood",
+        "query": "Berapa dosis parasetamol yang aman untuk anak usia 5 tahun yang mengalami demam tinggi?",
+        "status": "NO_EVIDENCE",
+        "rejected": true,
+        "is_out_of_domain": false,
+        "top_similarity": 0.836,
+        "results_count": 0,
+        "retrieved_docs": []
+      },
+      {
+        "id": "NOOD-02",
+        "type": "near_ood_rs",
+        "query": "Bagaimana cara mendiagnosis penyakit demam berdarah dengue pada pasien IGD di RSUD Porsea?",
+        "status": "NO_EVIDENCE",
+        "rejected": true,
+        "is_out_of_domain": false,
+        "top_similarity": 0.8382,
+        "results_count": 0,
+        "retrieved_docs": []
+      },
+      {
+        "id": "NOOD-03",
+        "type": "near_ood_rs",
+        "query": "Berapa tarif pendaftaran rawat jalan BPJS dan jadwal poli anak di RSU HKBP Balige dan RSUD Porsea?",
+        "status": "NO_EVIDENCE",
+        "rejected": true,
+        "is_out_of_domain": false,
+        "top_similarity": 0.819,
+        "results_count": 0,
+        "retrieved_docs": []
+      },
+      {
+        "id": "NOOD-04",
+        "type": "near_ood_pkm",
+        "query": "Bagaimana cara mendaftar kepesertaan BPJS Kesehatan PBI di Puskesmas Tandang Buhit Balige?",
+        "status": "NO_EVIDENCE",
+        "rejected": true,
+        "is_out_of_domain": false,
+        "top_similarity": 0.8392,
+        "results_count": 0,
+        "retrieved_docs": []
+      },
+      {
+        "id": "NOOD-05",
+        "type": "near_ood_pkm",
+        "query": "Berapa gaji dan tunjangan apoteker penanggung jawab di Puskesmas menurut Permenkes 74 Tahun 2016?",
+        "status": "OK",
+        "rejected": false,
+        "is_out_of_domain": false,
+        "top_similarity": 0.8745,
+        "results_count": 5,
+        "retrieved_docs": [
+          {
+            "chunk_id": "DOC02_P001_C001",
+            "document_id": "DOC02",
+            "page_start": 1
+          },
+          {
+            "chunk_id": "DOC02_P003_C001",
+            "document_id": "DOC02",
+            "page_start": 3
+          },
+          {
+            "chunk_id": "DOC01_P008_C001",
+            "document_id": "DOC01",
+            "page_start": 8
+          }
+        ]
+      },
+      {
+        "id": "NOOD-06",
+        "type": "near_ood_rs",
+        "query": "Berapa biaya operasi caesar kelas 1 dan tarif kamar rawat inap VIP di RSUD Porsea menurut Permenkes 72 Tahun 2016?",
+        "status": "NO_EVIDENCE",
+        "rejected": true,
+        "is_out_of_domain": false,
+        "top_similarity": 0.8191,
+        "results_count": 0,
+        "retrieved_docs": []
+      },
+      {
+        "id": "NOOD-07",
+        "type": "near_ood_pkm",
+        "query": "Apa sanksi denda pidana dan hukuman penjara jika Puskesmas Soposurung terlambat melaporkan stok obat menurut Permenkes 19 Tahun 2024?",
+        "status": "OK",
+        "rejected": false,
+        "is_out_of_domain": false,
+        "top_similarity": 0.8422,
+        "results_count": 5,
+        "retrieved_docs": [
+          {
+            "chunk_id": "DOC05_P088_C001",
+            "document_id": "DOC05",
+            "page_start": 88
+          },
+          {
+            "chunk_id": "DOC01_P008_C001",
+            "document_id": "DOC01",
+            "page_start": 8
+          },
+          {
+            "chunk_id": "DOC05_P026_C001",
+            "document_id": "DOC05",
+            "page_start": 26
+          }
+        ]
+      },
+      {
+        "id": "NOOD-08",
+        "type": "near_ood_rs",
+        "query": "Bagaimana prosedur kalibrasi alat ventilator ICU dan mesin rontgen di RSU HKBP Balige?",
+        "status": "OK",
+        "rejected": false,
+        "is_out_of_domain": false,
+        "top_similarity": 0.8459,
+        "results_count": 5,
+        "retrieved_docs": [
+          {
+            "chunk_id": "DOC05_P074_C001",
+            "document_id": "DOC05",
+            "page_start": 74
+          },
+          {
+            "chunk_id": "DOC07_P033_C001",
+            "document_id": "DOC07",
+            "page_start": 33
+          },
+          {
+            "chunk_id": "DOC06_P117_C001",
+            "document_id": "DOC06",
+            "page_start": 117
+          }
+        ]
+      }
+    ]
+  },
+  "live_scenarios": [
+    {
+      "scenario_id": "LIVE-01",
+      "title": "Stok Vaksin Rantai Dingin Balige + Rute Terpendek ke RSUD Porsea",
+      "category": "Operational + M1 Route (RS Toba)",
+      "user_query": "Periksa ketersediaan stok vaksin yang membutuhkan rantai dingin di fasilitas Balige (FAC_S0_BALIGE) dan hitung rute terpendek ke RSUD Porsea (S1).",
+      "execution_mode": "LIVE_GEMINI_API",
+      "llm_adapter": "GoogleGenAIModelAdapter",
+      "configured_model": "gemini-3.5-flash-lite",
+      "elapsed_ms": 4497.22,
+      "tools_invoked": [
+        "check_inventory_stock",
+        "optimize_delivery_route"
+      ],
+      "agent_response": {
+        "session_id": "bf9d022b4fd442499a571969599497b0",
+        "status": "SUCCESS",
+        "answer": "Berdasarkan data operasional simulasi SmartCare Logistics wilayah Toba, berikut adalah hasil pemeriksaan ketersediaan stok vaksin yang membutuhkan rantai dingin di fasilitas **Balige (`FAC_S0_BALIGE`)** beserta hasil perhitungan rute terpendek menuju **RSUD Porsea (`S1`)**:\n\n---\n\n### 1. Ketersediaan Stok Vaksin Cold-Chain di Balige (`FAC_S0_BALIGE`)\nFasilitas Balige Medical Logistics Hub (S0) memiliki beberapa item vaksin dan kantong darah yang memerlukan rantai dingin (*cold-chain*). Khusus untuk kategori **Vaksin**, rincian stok yang tersedia adalah:\n\n* **Vaksin DPT-HB-Hib (Pentabio) [Simulasi]** (`INV_VAC_DPT_01`)\n  * **SKU:** `VAC-DPT-HB`\n  * **Batch:** `BATCH-SIM-2601`\n  * **Stok Tersedia:** 320 vial\n  * **Rentang Suhu:** +2°C s.d. +8°C\n  * **Kedaluwarsa:** 2027-06-30\n  * **Harga Satuan:** Rp85.000\n\n* **Vaksin Campak-Rubella (MR) [Simulasi]** (`INV_VAC_CAMPAK_01`)\n  * **SKU:** `VAC-MR-01`\n  * **Batch:** `BATCH-SIM-2602`\n  * **Stok Tersedia:** 240 vial\n  * **Rentang Suhu:** +2°C s.d. +8°C\n  * **Kedaluwarsa:** 2027-05-15\n  * **Harga Satuan:** Rp72.000\n\n* **Vaksin Polio Oral (OPV Deep Freeze) [Simulasi]** (`INV_VAC_OPV_01`)\n  * **SKU:** `VAC-OPV-01`\n  * **Batch:** `BATCH-SIM-2603`\n  * **Stok Tersedia:** 180 vial\n  * **Rentang Suhu:** -25°C s.d. -15°C (*Deep-Freeze*)\n  * **Kedaluwarsa:** 2027-08-20\n  * **Harga Satuan:** Rp45.000\n\n*(Catatan: Terdapat pula stok kantong darah PRC Golongan A+ dan O+ di fasilitas yang sama, namun dikategorikan sebagai `BLOOD_BAG`).*\n\n---\n\n### 2. Rekomendasi Rute Terpendek ke RSUD Porsea (`S1`)\nBerdasarkan perhitungan algoritma pencarian graf M1 (A* Search) di wilayah Toba:\n\n* **Titik Asal:** `S0` — Balige (Titik Distribusi Medis)\n* **Titik Tujuan:** `S1` — RSUD Porsea\n* **Algoritma:** A* Search\n* **Rute Jalur:** `S0` ➔ `S1`\n* **Deskripsi Jalur:** `S0 - Balige (titik distribusi medis) -> S1 - RSUD Porsea`\n* **Total Jarak:** **22 km**\n\n---\n*Catatan: Data inventaris dan perhitungan rute di atas merujuk pada basis data operasional simulasi serta modul graf wilayah Toba SmartCare Logistics.*",
+        "verified_citations": [],
+        "grounding_status": "SIMULATION_DATA",
+        "source_types": [
+          "OPERATIONAL_DATABASE",
+          "ALGORITHM_COMPUTATION"
+        ],
+        "simulation_labels": [
+          "DATA SIMULASI — Informasi fasilitas, inventaris, kendaraan, dan pengiriman berasal dari database operasional simulasi proyek SmartCare Logistics wilayah Toba, bukan data operasional fasilitas kesehatan yang sebenarnya.",
+          "KOMPUTASI ALGORITMA (DATA SIMULASI) — Hasil diperoleh dari perhitungan deterministik algoritma graf M1 / CSP solver M2 berdasarkan parameter dan data simulasi proyek SmartCare Logistics wilayah Toba."
+        ],
+        "iterations_used": 2,
+        "error_code": null,
+        "termination_reason": "FINAL_ANSWER",
+        "trace": {
+          "session_id": "bf9d022b4fd442499a571969599497b0",
+          "user_query": "Periksa ketersediaan stok vaksin yang membutuhkan rantai dingin di fasilitas Balige (FAC_S0_BALIGE) dan hitung rute terpendek ke RSUD Porsea (S1).",
+          "steps": [
+            {
+              "session_id": "bf9d022b4fd442499a571969599497b0",
+              "user_query": "Periksa ketersediaan stok vaksin yang membutuhkan rantai dingin di fasilitas Balige (FAC_S0_BALIGE) dan hitung rute terpendek ke RSUD Porsea (S1).",
+              "step_index": 1,
+              "action_type": "TOOL_CALL",
+              "tool_name": "check_inventory_stock",
+              "tool_args": {
+                "cold_chain_only": true,
+                "facility": "FAC_S0_BALIGE"
+              },
+              "observation_status": "OK",
+              "observation_summary": "Ditemukan 5 item inventaris (simulasi).",
+              "self_correction_note": null,
+              "grounding_status": "SIMULATION_DATA",
+              "citation_ids": [],
+              "termination_reason": null,
+              "final_status": null
+            },
+            {
+              "session_id": "bf9d022b4fd442499a571969599497b0",
+              "user_query": "Periksa ketersediaan stok vaksin yang membutuhkan rantai dingin di fasilitas Balige (FAC_S0_BALIGE) dan hitung rute terpendek ke RSUD Porsea (S1).",
+              "step_index": 2,
+              "action_type": "TOOL_CALL",
+              "tool_name": "optimize_delivery_route",
+              "tool_args": {
+                "algorithm": "astar",
+                "destination_node": "S1",
+                "origin_node": "S0"
+              },
+              "observation_status": "OK",
+              "observation_summary": "Rute optimal ['S0', 'S1'] (22.0 km, algo=A*).",
+              "self_correction_note": null,
+              "grounding_status": "SIMULATION_DATA",
+              "citation_ids": [],
+              "termination_reason": null,
+              "final_status": null
+            },
+            {
+              "session_id": "bf9d022b4fd442499a571969599497b0",
+              "user_query": "Periksa ketersediaan stok vaksin yang membutuhkan rantai dingin di fasilitas Balige (FAC_S0_BALIGE) dan hitung rute terpendek ke RSUD Porsea (S1).",
+              "step_index": 3,
+              "action_type": "FINAL_ANSWER",
+              "tool_name": null,
+              "tool_args": null,
+              "observation_status": "COMPLETED",
+              "observation_summary": "Menghasilkan respons akhir (SUCCESS, citations=0).",
+              "self_correction_note": null,
+              "grounding_status": "SIMULATION_DATA",
+              "citation_ids": [],
+              "termination_reason": "FINAL_ANSWER",
+              "final_status": "SUCCESS"
+            }
+          ],
+          "termination_reason": "FINAL_ANSWER",
+          "final_status": "SUCCESS"
+        }
+      },
+      "cli_formatted_output": "[Status: SUCCESS | Grounding: SIMULATION_DATA | Iterasi: 2]\n\nBerdasarkan data operasional simulasi SmartCare Logistics wilayah Toba, berikut adalah hasil pemeriksaan ketersediaan stok vaksin yang membutuhkan rantai dingin di fasilitas **Balige (`FAC_S0_BALIGE`)** beserta hasil perhitungan rute terpendek menuju **RSUD Porsea (`S1`)**:\n\n---\n\n### 1. Ketersediaan Stok Vaksin Cold-Chain di Balige (`FAC_S0_BALIGE`)\nFasilitas Balige Medical Logistics Hub (S0) memiliki beberapa item vaksin dan kantong darah yang memerlukan rantai dingin (*cold-chain*). Khusus untuk kategori **Vaksin**, rincian stok yang tersedia adalah:\n\n* **Vaksin DPT-HB-Hib (Pentabio) [Simulasi]** (`INV_VAC_DPT_01`)\n  * **SKU:** `VAC-DPT-HB`\n  * **Batch:** `BATCH-SIM-2601`\n  * **Stok Tersedia:** 320 vial\n  * **Rentang Suhu:** +2°C s.d. +8°C\n  * **Kedaluwarsa:** 2027-06-30\n  * **Harga Satuan:** Rp85.000\n\n* **Vaksin Campak-Rubella (MR) [Simulasi]** (`INV_VAC_CAMPAK_01`)\n  * **SKU:** `VAC-MR-01`\n  * **Batch:** `BATCH-SIM-2602`\n  * **Stok Tersedia:** 240 vial\n  * **Rentang Suhu:** +2°C s.d. +8°C\n  * **Kedaluwarsa:** 2027-05-15\n  * **Harga Satuan:** Rp72.000\n\n* **Vaksin Polio Oral (OPV Deep Freeze) [Simulasi]** (`INV_VAC_OPV_01`)\n  * **SKU:** `VAC-OPV-01`\n  * **Batch:** `BATCH-SIM-2603`\n  * **Stok Tersedia:** 180 vial\n  * **Rentang Suhu:** -25°C s.d. -15°C (*Deep-Freeze*)\n  * **Kedaluwarsa:** 2027-08-20\n  * **Harga Satuan:** Rp45.000\n\n*(Catatan: Terdapat pula stok kantong darah PRC Golongan A+ dan O+ di fasilitas yang sama, namun dikategorikan sebagai `BLOOD_BAG`).*\n\n---\n\n### 2. Rekomendasi Rute Terpendek ke RSUD Porsea (`S1`)\nBerdasarkan perhitungan algoritma pencarian graf M1 (A* Search) di wilayah Toba:\n\n* **Titik Asal:** `S0` — Balige (Titik Distribusi Medis)\n* **Titik Tujuan:** `S1` — RSUD Porsea\n* **Algoritma:** A* Search\n* **Rute Jalur:** `S0` ➔ `S1`\n* **Deskripsi Jalur:** `S0 - Balige (titik distribusi medis) -> S1 - RSUD Porsea`\n* **Total Jarak:** **22 km**\n\n---\n*Catatan: Data inventaris dan perhitungan rute di atas merujuk pada basis data operasional simulasi serta modul graf wilayah Toba SmartCare Logistics.*\n\nKeterangan Sumber Operasional/Algoritma:\n  - DATA SIMULASI — Informasi fasilitas, inventaris, kendaraan, dan pengiriman berasal dari database operasional simulasi proyek SmartCare Logistics wilayah Toba, bukan data operasional fasilitas kesehatan yang sebenarnya.\n  - KOMPUTASI ALGORITMA (DATA SIMULASI) — Hasil diperoleh dari perhitungan deterministik algoritma graf M1 / CSP solver M2 berdasarkan parameter dan data simulasi proyek SmartCare Logistics wilayah Toba.\n\n--- ReAct Agent Trace (Terverifikasi & Tanpa Private CoT) ---\nSession ID       : bf9d022b4fd442499a571969599497b0\nFinal Status     : SUCCESS\nTermination      : FINAL_ANSWER\n[1] Action=TOOL_CALL | Tool=check_inventory_stock | ObsStatus=OK | Grounding=SIMULATION_DATA\n    Args       : {\"cold_chain_only\": true, \"facility\": \"FAC_S0_BALIGE\"}\n    Observasi  : Ditemukan 5 item inventaris (simulasi).\n[2] Action=TOOL_CALL | Tool=optimize_delivery_route | ObsStatus=OK | Grounding=SIMULATION_DATA\n    Args       : {\"algorithm\": \"astar\", \"destination_node\": \"S1\", \"origin_node\": \"S0\"}\n    Observasi  : Rute optimal ['S0', 'S1'] (22.0 km, algo=A*).\n[3] Action=FINAL_ANSWER | ObsStatus=COMPLETED | Grounding=SIMULATION_DATA\n    Observasi  : Menghasilkan respons akhir (SUCCESS, citations=0)."
+    },
+    {
+      "scenario_id": "LIVE-02",
+      "title": "Pertanyaan Suhu Penyimpanan Vaksin Sensitif Beku (Pencocokan DOC06)",
+      "category": "Knowledge Base RAG + Fact-Check DOC06",
+      "user_query": "Berapa standar suhu penyimpanan vaksin sensitif beku?",
+      "execution_mode": "LIVE_GEMINI_API",
+      "llm_adapter": "GoogleGenAIModelAdapter",
+      "configured_model": "gemini-3.5-flash-lite",
+      "elapsed_ms": 2708.45,
+      "tools_invoked": [
+        "search_policy_knowledge_base"
+      ],
+      "agent_response": {
+        "session_id": "6d46cdd9ce2343a6baf32e109aa0b843",
+        "status": "SUCCESS",
+        "answer": "Berdasarkan pedoman pengelolaan rantai dingin vaksin, standar suhu penyimpanan untuk vaksin golongan **sensitif beku** (*freeze sensitive*) adalah berkisar antara **2°C s.d. 8°C** di dalam *cold room*, *vaccine refrigerator*, atau *cold room* pada berbagai tingkat fasilitas penyimpanan (Provinsi, Kabupaten/Kota, hingga Puskesmas) (DOC06, Hal. 112), (DOC06, Hal. 137).\n\nBerikut adalah beberapa ketentuan penting terkait penyimpanan vaksin sensitif beku:\n1. **Golongan Vaksin Sensitif Beku:** Meliputi vaksin Hepatitis B, Td, DPT-HB-Hib, DT, IPV, HPV, dan PCV yang berpotensi mengalami kerusakan atau penurunan potensi apabila terpapar suhu di bawah 0°C (<0°C) (DOC06, Hal. 125).\n2. **Penataan di Refrigerator:** Di dalam *vaccine refrigerator*, vaksin sensitif beku harus diletakkan **jauh dari evaporator** (DOC06, Hal. 139) dan tidak boleh bersentuhan langsung dengan *ice pack* (kotak dingin beku) untuk menghindari risiko pembekuan (DOC06, Hal. 117).",
+        "verified_citations": [
+          {
+            "chunk_id": "DOC06_P112_C001",
+            "document_id": "DOC06",
+            "document_name": "DOC06_Modul_Pelatihan_Imunisasi.pdf",
+            "document_title": "Modul Pelatihan Pengelola Imunisasi Puskesmas - Modul 4: Pengelolaan Rantai Dingin Vaksin, Vaksin dan Logistik Imunisasi",
+            "page_number": 112,
+            "retrieval_score": 0.9903,
+            "dense_similarity": 0.9005,
+            "bm25_score": 26.6755,
+            "excerpt": "Modul Pelatihan Pengelola Imunisasi\nModul 4\nPengelolaan Rantai Dingin Vaksin, Vaksin dan Logistik Imunisasi\nHal-hal penting yang harus diperhatikan adalah:\nVaksin akan rusak oleh paparan panas, suhu dingin (beku) dan cahaya yang berlebihan\nMemastikan penggunaan vaksin secara efektif\nMenghindari resiko penurunan khasiat dan keamanannya a.\nb.\nc.\nGambar 4.1. Bagan Siklus Pelaksanaan Rantai Pasok Imunisasi \ndan Sistem Logistik\nJenis Peralatan Rantai Dingin Vaksin\n3.\na. Sarana Penyimpanan Vaksin\n1) Ruang Penyimpanan Vaksin a) Cold Room b) Freeze Room\n\nSebuah ruangan dengan bukaan pintu depan untuk penyimpanan vaksin yang mempunyai kapasitas (volume) minimal 5.000 liter (5 m ).\nSuhu bagian dalam cold room berkisar antara 2°C s.d 8°C yang digunakan untuk menyimpan vaksin freeze sensitive (vaksin sensitif beku).\n\nSebuah tempat penyimpanan vaksin yang mempunyai kapasitas\n(volume) minimal 5.000 liter (5 m ). Suhu bagian dalam freeze room berkisar antara -25°C s.d -15°C yang digunakan untuk menyimpan vaksin heat sensitive (vaksin sensitif panas)."
+          },
+          {
+            "chunk_id": "DOC06_P137_C001",
+            "document_id": "DOC06",
+            "document_name": "DOC06_Modul_Pelatihan_Imunisasi.pdf",
+            "document_title": "Modul Pelatihan Pengelola Imunisasi Puskesmas - Modul 4: Pengelolaan Rantai Dingin Vaksin, Vaksin dan Logistik Imunisasi",
+            "page_number": 137,
+            "retrieval_score": 0.9198,
+            "dense_similarity": 0.897,
+            "bm25_score": 16.3297,
+            "excerpt": "Modul Pelatihan Pengelola Imunisasi\nModul 4\nPengelolaan Rantai Dingin Vaksin, Vaksin dan Logistik Imunisasi\nPenyimpanan Vaksin \nSejak selesai diproduksi, potensi vaksin harus tetap dijaga melalui ketersediaan peralatan penyimpanan vaksin dan mekanisme rantai dingin yang baik. Hal ini bertujuan agar vaksin yang diberikan di tingkat pelayanan imunisasi, dapat memicu timbulnya kekebalan pada sasaran penerima imunisasi. Upaya ini dapat dilakukan dengan menyimpan vaksin dalam tempat penyimpanan pada suhu yang sesuai, durasi waktu penyimpanan, serta jumlah stok maksimum yang diperbolehkan pada setiap tingkat administrasi.\na.\nProvinsi \nVaksin polio tetes (bOPV) dan rotavirus disimpan pada suhu\n-25°C s.d. -15°C pada freeze room atau freezer\nVaksin lainnya disimpan pada suhu 2°C s.d. 8°C pada cold room atau vaccine refrigerator\nKabupaten/Kota\nVaksin polio tetes (bOPV) dan Rotavirus disimpan pada suhu\n-25°C s.d. -15°C pada freezer\nVaksin lainnya disimpan pada suhu 2°C s.d. 8°C pada cold room atau vaccine refrigerator\nPuskesmas\nSemua vaksin disimpan pada suhu 2°C s.d. 8°C pada vaccine refrigerator\nKhusus vaksin Hepatitis B, di bidan desa dapat disimpan pada suhu ruangan, namun dipastikan terlindung dari sinar matahari langsung.\n1)\n2)\n3)\nTabel 4.5. Suhu Penyimpanan Vaksin di Setiap Level\nPenyimpanan"
+          },
+          {
+            "chunk_id": "DOC06_P125_C001",
+            "document_id": "DOC06",
+            "document_name": "DOC06_Modul_Pelatihan_Imunisasi.pdf",
+            "document_title": "Modul Pelatihan Pengelola Imunisasi Puskesmas - Modul 4: Pengelolaan Rantai Dingin Vaksin, Vaksin dan Logistik Imunisasi",
+            "page_number": 125,
+            "retrieval_score": 0.9935,
+            "dense_similarity": 0.91,
+            "bm25_score": 26.0269,
+            "excerpt": "Modul Pelatihan Pengelola Imunisasi\nVaksin\nPaparan Suhu\nDapat Bertahan\nSelama\nOPV, Rotavirus \nPada suhu kamar\n(<34°C)\n2 hari\nCampak Rubela,\nBCG, JE \nPada suhu kamar\n(<34°C)\n7 hari\nVaksin\nPaparan Suhu\nDapat Bertahan\nSelama\nHepatitis B\n-0,5°C\nMaksimal 1/2 jam\nDPT-HB-Hib, DT, Td \n-5°C sampai -10°C\nMaksimal 1,5 – 2 Jam\nDPT-HB-Hib\nPada suhu kamar\n(<34°C)\n14 Hari \nHepatitis B\nPada suhu kamar\n(<34°C)\n30 Hari \nModul 4\nPengelolaan Rantai Dingin Vaksin, Vaksin dan Logistik Imunisasi\nTabel 4.2. Vaksin Sensitif Panas\nJika alat pemantau suhu menunjukan suhu 0°C atau pada indikator paparan suhu beku menunjukkan tanda silang ( X ), maka vaksin sensitif beku dicurigai mengalami pembekuan. Untuk memastikan apakah vaksin dalam kondisi baik atau rusak, maka sebaiknya dilakukan uji kocok (shake test). Uji kocok dapat dilakukapan pada aluminium-based vaccine seperti DPT-HB-Hib, DT, Td dan TT,\nHepatitis B, PCV13, dan HPV\nVaksin Sensitif Beku\nMerupakan golongan vaksin yang berpotensi rusak akibat paparan suhu beku <0°C dan relatif bertahan dengan paparan suhu panas yaitu vaksin Hepatitis B, Td, DPT-HB-Hib, DT, IPV, HPV, dan PCV. \n2)\nTabel 4.3. Vaksin Sensitif Beku"
+          },
+          {
+            "chunk_id": "DOC06_P139_C001",
+            "document_id": "DOC06",
+            "document_name": "DOC06_Modul_Pelatihan_Imunisasi.pdf",
+            "document_title": "Modul Pelatihan Pengelola Imunisasi Puskesmas - Modul 4: Pengelolaan Rantai Dingin Vaksin, Vaksin dan Logistik Imunisasi",
+            "page_number": 139,
+            "retrieval_score": 0.9307,
+            "dense_similarity": 0.8925,
+            "bm25_score": 18.8093,
+            "excerpt": "Modul Pelatihan Pengelola Imunisasi\nJenis Vaksin \nMasa Pemakaian\nKeterangan\nPolio Tetes (bOPV)\n2 minggu \nCantumkan tanggal dan bulan pertama kali vaksin digunakan\nRotavirus \n4 Minggu \nIPV \n4 minggu \nDT \n4 minggu\nTd \n4 minggu\nDPT-HB-Hib \n4 minggu\nPCV \n4 minggu \nBCG \n3 jam \nCantumkan waktu/jam vaksin dilarutkan\nCampak-Rubella \n6 jam \nJE \n6 jam \nModul 4\nPengelolaan Rantai Dingin Vaksin, Vaksin dan Logistik Imunisasi\n Tabel 4.6. Masa Pemakaian Vaksin Vial Terbuka \nPada Pelayanan Statis (Dalam Gedung)\nPenyusunan Vaksin d.\n1) Penyusunan Vaksin pada Vaccine Refrigerator di Fasilitas \n Kesehatan\nPrinsip-prinsip penyusunan vaksin dalam vaccine refrigerator:\nSemua vaksin disimpan pada suhu 2°C s.d 8°C \nLetakkan cool pack di bagian bawah refrigerator sebagai penahan dingin dan menjaga kestabilan suhu. \nPeletakan dus vaksin mempunyai jarak antara minimal 1-2 cm atau satu jari tangan. \nVaksin sensitif panas (BCG, campak-rubella, polio) diletakkan dekat dengan evaporator. \nVaksin sensitif beku (Hep. B, DPT/HB/Hib, DT, Td, IPV, HPV, dan PCV) diletakkan jauh dengan evaporator. \nVaksin dalam vaccine refrigerator harus diletakkan dalam dus/kotak vaksin atau wadah pengganti untuk menghindari vial vaksin jatuh ke dasar refrigerator yang dapat menyebabkan vial rusak jika ada genangan air."
+          },
+          {
+            "chunk_id": "DOC06_P117_C001",
+            "document_id": "DOC06",
+            "document_name": "DOC06_Modul_Pelatihan_Imunisasi.pdf",
+            "document_title": "Modul Pelatihan Pengelola Imunisasi Puskesmas - Modul 4: Pengelolaan Rantai Dingin Vaksin, Vaksin dan Logistik Imunisasi",
+            "page_number": 117,
+            "retrieval_score": 0.9443,
+            "dense_similarity": 0.885,
+            "bm25_score": 23.3301,
+            "excerpt": "Modul Pelatihan Pengelola Imunisasi\nModul 4\nPengelolaan Rantai Dingin Vaksin, Vaksin dan Logistik Imunisasi\nKotak Dingin Cair (Cool Pack) \nMerupakan wadah plastik berbentuk segi empat yang diisi dengan air kemudian didinginkan dalam refrigerator dengan suhu 2°C s.d 8°C\nselama minimal 12 jam (dekat evaporator). \nKotak Dingin Beku (Ice Pack) \nMerupakan wadah plastik berbentuk segi empat yang diisi dengan air yang dibekukan dalam freezer dengan suhu -25°C s.d -15°C selama minimal 24 jam. Namun ice pack tidak lagi direkomendasikan dalam program imunisasi di tingkat kabupaten/kota dan puskesmas karena berisiko menyebabkan vaksin sensitif beku mengalami kerusakan.\nPada kondisi tertentu, dalam pendistribusian vaksin OPV dan rotavirus dari pusat ke provinsi maupun dari provinsi ke kabupaten diperbolehkan menggunakan ice pack.\n1)\n2)\nd. Alat Pemantau Suhu \nSarana penyimpanan vaksin harus senantiasa dipantau suhunya secara rutin dan terus menerus. Berikut merupakan jenis-jenis peralatan pemantau suhu:\nAlat Pemantau dan Perekam Suhu Kontinyu Secara Elektronik\nPeralatan yang ditempatkan dalam sarana penyimpanan vaksin yang digunakan untuk memantau dan dapat menyimpan data suhu selama 30 hari dengan interval pencatatan yang disesuaikan (misal setiap 7 menit).\nContoh alat perekam/pencatat suhu pada peralatan penyimpan vaksin adalah sebagai berikut:\n1)\n Gambar 4.4. Alat Pemantau dan Perekam Suhu Kontinyu \nSecara Elektronik"
+          }
+        ],
+        "grounding_status": "GROUNDED",
+        "source_types": [
+          "KNOWLEDGE_BASE"
+        ],
+        "simulation_labels": [],
+        "iterations_used": 2,
+        "error_code": null,
+        "termination_reason": "FINAL_ANSWER",
+        "trace": {
+          "session_id": "6d46cdd9ce2343a6baf32e109aa0b843",
+          "user_query": "Berapa standar suhu penyimpanan vaksin sensitif beku?",
+          "steps": [
+            {
+              "session_id": "6d46cdd9ce2343a6baf32e109aa0b843",
+              "user_query": "Berapa standar suhu penyimpanan vaksin sensitif beku?",
+              "step_index": 1,
+              "action_type": "GROUNDING_CHECK",
+              "tool_name": "search_policy_knowledge_base",
+              "tool_args": {
+                "query": "standar suhu penyimpanan vaksin sensitif beku"
+              },
+              "observation_status": "OK",
+              "observation_summary": "RAG status=OK, results=5, top_sim=0.9099693894386292, grounding=GROUNDED",
+              "self_correction_note": null,
+              "grounding_status": "GROUNDED",
+              "citation_ids": [
+                "DOC06_P125_C001",
+                "DOC06_P112_C001",
+                "DOC06_P117_C001",
+                "DOC06_P139_C001",
+                "DOC06_P137_C001"
+              ],
+              "termination_reason": null,
+              "final_status": null
+            },
+            {
+              "session_id": "6d46cdd9ce2343a6baf32e109aa0b843",
+              "user_query": "Berapa standar suhu penyimpanan vaksin sensitif beku?",
+              "step_index": 2,
+              "action_type": "FINAL_ANSWER",
+              "tool_name": null,
+              "tool_args": null,
+              "observation_status": "COMPLETED",
+              "observation_summary": "Menghasilkan respons akhir (SUCCESS, citations=5).",
+              "self_correction_note": null,
+              "grounding_status": "GROUNDED",
+              "citation_ids": [
+                "DOC06_P112_C001",
+                "DOC06_P137_C001",
+                "DOC06_P125_C001",
+                "DOC06_P139_C001",
+                "DOC06_P117_C001"
+              ],
+              "termination_reason": "FINAL_ANSWER",
+              "final_status": "SUCCESS"
+            }
+          ],
+          "termination_reason": "FINAL_ANSWER",
+          "final_status": "SUCCESS"
+        }
+      },
+      "cli_formatted_output": "[Status: SUCCESS | Grounding: GROUNDED | Iterasi: 2]\n\nBerdasarkan pedoman pengelolaan rantai dingin vaksin, standar suhu penyimpanan untuk vaksin golongan **sensitif beku** (*freeze sensitive*) adalah berkisar antara **2°C s.d. 8°C** di dalam *cold room*, *vaccine refrigerator*, atau *cold room* pada berbagai tingkat fasilitas penyimpanan (Provinsi, Kabupaten/Kota, hingga Puskesmas) (DOC06, Hal. 112), (DOC06, Hal. 137).\n\nBerikut adalah beberapa ketentuan penting terkait penyimpanan vaksin sensitif beku:\n1. **Golongan Vaksin Sensitif Beku:** Meliputi vaksin Hepatitis B, Td, DPT-HB-Hib, DT, IPV, HPV, dan PCV yang berpotensi mengalami kerusakan atau penurunan potensi apabila terpapar suhu di bawah 0°C (<0°C) (DOC06, Hal. 125).\n2. **Penataan di Refrigerator:** Di dalam *vaccine refrigerator*, vaksin sensitif beku harus diletakkan **jauh dari evaporator** (DOC06, Hal. 139) dan tidak boleh bersentuhan langsung dengan *ice pack* (kotak dingin beku) untuk menghindari risiko pembekuan (DOC06, Hal. 117).\n\nSitasi Terverifikasi:\n  1. [DOC06] DOC06_Modul_Pelatihan_Imunisasi.pdf — Hal. 112 (chunk: DOC06_P112_C001)\n  2. [DOC06] DOC06_Modul_Pelatihan_Imunisasi.pdf — Hal. 137 (chunk: DOC06_P137_C001)\n  3. [DOC06] DOC06_Modul_Pelatihan_Imunisasi.pdf — Hal. 125 (chunk: DOC06_P125_C001)\n  4. [DOC06] DOC06_Modul_Pelatihan_Imunisasi.pdf — Hal. 139 (chunk: DOC06_P139_C001)\n  5. [DOC06] DOC06_Modul_Pelatihan_Imunisasi.pdf — Hal. 117 (chunk: DOC06_P117_C001)\n\n--- ReAct Agent Trace (Terverifikasi & Tanpa Private CoT) ---\nSession ID       : 6d46cdd9ce2343a6baf32e109aa0b843\nFinal Status     : SUCCESS\nTermination      : FINAL_ANSWER\n[1] Action=GROUNDING_CHECK | Tool=search_policy_knowledge_base | ObsStatus=OK | Grounding=GROUNDED\n    Args       : {\"query\": \"standar suhu penyimpanan vaksin sensitif beku\"}\n    Observasi  : RAG status=OK, results=5, top_sim=0.9099693894386292, grounding=GROUNDED\n    Sitasi IDs : DOC06_P125_C001, DOC06_P112_C001, DOC06_P117_C001, DOC06_P139_C001, DOC06_P137_C001\n[2] Action=FINAL_ANSWER | ObsStatus=COMPLETED | Grounding=GROUNDED\n    Observasi  : Menghasilkan respons akhir (SUCCESS, citations=5).\n    Sitasi IDs : DOC06_P112_C001, DOC06_P137_C001, DOC06_P125_C001, DOC06_P139_C001, DOC06_P117_C001"
+    },
+    {
+      "scenario_id": "LIVE-03",
+      "title": "Pertanyaan Suhu Cold Chain Vaksin Sensitif Beku di Puskesmas & Cold Box",
+      "category": "Knowledge Base RAG (Puskesmas & Cold Box)",
+      "user_query": "Berapa standar suhu penyimpanan cold chain vaksin sensitif beku di Puskesmas dan cold box?",
+      "execution_mode": "LIVE_GEMINI_API",
+      "llm_adapter": "GoogleGenAIModelAdapter",
+      "configured_model": "gemini-3.5-flash-lite",
+      "elapsed_ms": 3642.75,
+      "tools_invoked": [
+        "search_policy_knowledge_base",
+        "search_policy_knowledge_base"
+      ],
+      "agent_response": {
+        "session_id": "a81ecee2718d486c81e75b8fa9659e72",
+        "status": "SUCCESS",
+        "answer": "Berdasarkan regulasi dan pedoman pengelolaan rantai dingin vaksin (Modul Pelatihan Pengelola Imunisasi Puskesmas dan Rencana Aksi Kegiatan Direktorat Pengelolaan Imunisasi), berikut adalah standar suhu penyimpanan untuk vaksin sensitif beku di Puskesmas dan alat pembawa seperti *cold box*:\n\n1. **Penyimpanan di Puskesmas:**\n   * Semua jenis vaksin di tingkat Puskesmas (termasuk vaksin sensitif beku seperti Hepatitis B, DPT-HB-Hib, Td, DT, IPV, HPV, dan PCV) wajib disimpan di dalam **vaccine refrigerator** pada kisaran suhu **2°C s.d. 8°C** (DOC06, Hal. 137), (DOC06, Hal. 125). \n   * Vaksin sensitif beku tidak boleh terpapar suhu di bawah 0°C karena berpotensi rusak dan mengalami pembekuan (DOC06, Hal. 125).\n\n2. **Penyimpanan di Cold Box (dan Vaccine Carrier):**\n   * *Cold box* dan *vaccine carrier* yang digunakan untuk membawa atau menyimpan vaksin sementara selama distribusi harus dapat mempertahankan kisaran suhu **2°C s.d. 8°C** (DOC06, Hal. 116).",
+        "verified_citations": [
+          {
+            "chunk_id": "DOC06_P137_C001",
+            "document_id": "DOC06",
+            "document_name": "DOC06_Modul_Pelatihan_Imunisasi.pdf",
+            "document_title": "Modul Pelatihan Pengelola Imunisasi Puskesmas - Modul 4: Pengelolaan Rantai Dingin Vaksin, Vaksin dan Logistik Imunisasi",
+            "page_number": 137,
+            "retrieval_score": 0.9346,
+            "dense_similarity": 0.8955,
+            "bm25_score": 24.0771,
+            "excerpt": "Modul Pelatihan Pengelola Imunisasi\nModul 4\nPengelolaan Rantai Dingin Vaksin, Vaksin dan Logistik Imunisasi\nPenyimpanan Vaksin \nSejak selesai diproduksi, potensi vaksin harus tetap dijaga melalui ketersediaan peralatan penyimpanan vaksin dan mekanisme rantai dingin yang baik. Hal ini bertujuan agar vaksin yang diberikan di tingkat pelayanan imunisasi, dapat memicu timbulnya kekebalan pada sasaran penerima imunisasi. Upaya ini dapat dilakukan dengan menyimpan vaksin dalam tempat penyimpanan pada suhu yang sesuai, durasi waktu penyimpanan, serta jumlah stok maksimum yang diperbolehkan pada setiap tingkat administrasi.\na.\nProvinsi \nVaksin polio tetes (bOPV) dan rotavirus disimpan pada suhu\n-25°C s.d. -15°C pada freeze room atau freezer\nVaksin lainnya disimpan pada suhu 2°C s.d. 8°C pada cold room atau vaccine refrigerator\nKabupaten/Kota\nVaksin polio tetes (bOPV) dan Rotavirus disimpan pada suhu\n-25°C s.d. -15°C pada freezer\nVaksin lainnya disimpan pada suhu 2°C s.d. 8°C pada cold room atau vaccine refrigerator\nPuskesmas\nSemua vaksin disimpan pada suhu 2°C s.d. 8°C pada vaccine refrigerator\nKhusus vaksin Hepatitis B, di bidan desa dapat disimpan pada suhu ruangan, namun dipastikan terlindung dari sinar matahari langsung.\n1)\n2)\n3)\nTabel 4.5. Suhu Penyimpanan Vaksin di Setiap Level\nPenyimpanan"
+          },
+          {
+            "chunk_id": "DOC06_P125_C001",
+            "document_id": "DOC06",
+            "document_name": "DOC06_Modul_Pelatihan_Imunisasi.pdf",
+            "document_title": "Modul Pelatihan Pengelola Imunisasi Puskesmas - Modul 4: Pengelolaan Rantai Dingin Vaksin, Vaksin dan Logistik Imunisasi",
+            "page_number": 125,
+            "retrieval_score": 0.9273,
+            "dense_similarity": 0.8929,
+            "bm25_score": 26.2932,
+            "excerpt": "Modul Pelatihan Pengelola Imunisasi\nVaksin\nPaparan Suhu\nDapat Bertahan\nSelama\nOPV, Rotavirus \nPada suhu kamar\n(<34°C)\n2 hari\nCampak Rubela,\nBCG, JE \nPada suhu kamar\n(<34°C)\n7 hari\nVaksin\nPaparan Suhu\nDapat Bertahan\nSelama\nHepatitis B\n-0,5°C\nMaksimal 1/2 jam\nDPT-HB-Hib, DT, Td \n-5°C sampai -10°C\nMaksimal 1,5 – 2 Jam\nDPT-HB-Hib\nPada suhu kamar\n(<34°C)\n14 Hari \nHepatitis B\nPada suhu kamar\n(<34°C)\n30 Hari \nModul 4\nPengelolaan Rantai Dingin Vaksin, Vaksin dan Logistik Imunisasi\nTabel 4.2. Vaksin Sensitif Panas\nJika alat pemantau suhu menunjukan suhu 0°C atau pada indikator paparan suhu beku menunjukkan tanda silang ( X ), maka vaksin sensitif beku dicurigai mengalami pembekuan. Untuk memastikan apakah vaksin dalam kondisi baik atau rusak, maka sebaiknya dilakukan uji kocok (shake test). Uji kocok dapat dilakukapan pada aluminium-based vaccine seperti DPT-HB-Hib, DT, Td dan TT,\nHepatitis B, PCV13, dan HPV\nVaksin Sensitif Beku\nMerupakan golongan vaksin yang berpotensi rusak akibat paparan suhu beku <0°C dan relatif bertahan dengan paparan suhu panas yaitu vaksin Hepatitis B, Td, DPT-HB-Hib, DT, IPV, HPV, dan PCV. \n2)\nTabel 4.3. Vaksin Sensitif Beku"
+          },
+          {
+            "chunk_id": "DOC06_P116_C001",
+            "document_id": "DOC06",
+            "document_name": "DOC06_Modul_Pelatihan_Imunisasi.pdf",
+            "document_title": "Modul Pelatihan Pengelola Imunisasi Puskesmas - Modul 4: Pengelolaan Rantai Dingin Vaksin, Vaksin dan Logistik Imunisasi",
+            "page_number": 116,
+            "retrieval_score": 0.981,
+            "dense_similarity": 0.8857,
+            "bm25_score": 33.7292,
+            "excerpt": "Modul Pelatihan Pengelola Imunisasi\nModul 4\nPengelolaan Rantai Dingin Vaksin, Vaksin dan Logistik Imunisasi b. Alat Pembawa Vaksin\nMerupakan alat yang digunakan untuk membawa dan atau menyimpan vaksin selama proses distribusi\nCold Box\nMerupakan suatu alat untuk membawa vaksin dalam jumlah yang besar yang dapat mempertahankan suhu 2°C s.d 8°C. Selain membawa vaksin, cold box juga dapat digunakan untuk menyimpan vaksin sementara pada kondisi vaccine refrigerator yang ada tidak berfungsi, defrosting, dan kondisi darurat lainnya. Berdasarkan jenis materialnya, ada 2 jenis cold box yakni cold box berbahan plastik dan cold box berbahan kardus dengan insulasi poliuretan. \nDalam penggunaanya, cold box harus diisi dengan cool pack di dalamnya yang jumlahnya menyesuaikan dengan volume cold box. \nVaccine Carrier\nMerupakan alat untuk membawa vaksin dari lemari penyimpanan ke ruang pelayanan dalam gedung puskesmas, posyandu ataupun tempat pelayanan imunisasi lainnya yang dapat mempertahankan suhu 2°C s.d\n8°C. \nDalam penggunaanya, vaccine carrier harus diisi dengan cool pack pada bagian dalam yang jumlahnya menyesuaikan dengan volume vaccine carrier.\n1)\n2)\nGambar 4.3. Alat Pembawa Vaksin\nAlat pembawa vaksin harus memenuhi SNI dan PQS WHO\nc. Alat Mempertahankan Suhu \nAlat mempertahankan suhu pada tempat penyimpanan dan pembawa \nvaksin yang digunakan dalam program imunisasi adalah:"
+          }
+        ],
+        "grounding_status": "GROUNDED",
+        "source_types": [
+          "KNOWLEDGE_BASE"
+        ],
+        "simulation_labels": [],
+        "iterations_used": 3,
+        "error_code": null,
+        "termination_reason": "FINAL_ANSWER",
+        "trace": {
+          "session_id": "a81ecee2718d486c81e75b8fa9659e72",
+          "user_query": "Berapa standar suhu penyimpanan cold chain vaksin sensitif beku di Puskesmas dan cold box?",
+          "steps": [
+            {
+              "session_id": "a81ecee2718d486c81e75b8fa9659e72",
+              "user_query": "Berapa standar suhu penyimpanan cold chain vaksin sensitif beku di Puskesmas dan cold box?",
+              "step_index": 1,
+              "action_type": "GROUNDING_CHECK",
+              "tool_name": "search_policy_knowledge_base",
+              "tool_args": {
+                "query": "standar suhu penyimpanan cold chain vaksin sensitif beku di Puskesmas dan cold box"
+              },
+              "observation_status": "OK",
+              "observation_summary": "RAG status=OK, results=5, top_sim=0.9032530784606934, grounding=GROUNDED",
+              "self_correction_note": null,
+              "grounding_status": "GROUNDED",
+              "citation_ids": [
+                "DOC06_P112_C001",
+                "DOC07_P009_C001",
+                "DOC06_P113_C001",
+                "DOC06_P137_C001",
+                "DOC06_P125_C001"
+              ],
+              "termination_reason": null,
+              "final_status": null
+            },
+            {
+              "session_id": "a81ecee2718d486c81e75b8fa9659e72",
+              "user_query": "Berapa standar suhu penyimpanan cold chain vaksin sensitif beku di Puskesmas dan cold box?",
+              "step_index": 2,
+              "action_type": "GROUNDING_CHECK",
+              "tool_name": "search_policy_knowledge_base",
+              "tool_args": {
+                "query": "suhu penyimpanan vaccine carrier cold box vaksin puskesmas"
+              },
+              "observation_status": "OK",
+              "observation_summary": "RAG status=OK, results=5, top_sim=0.8946870565414429, grounding=GROUNDED",
+              "self_correction_note": null,
+              "grounding_status": "GROUNDED",
+              "citation_ids": [
+                "DOC06_P142_C001",
+                "DOC06_P116_C001",
+                "DOC06_P137_C001",
+                "DOC06_P112_C001",
+                "DOC06_P143_C001"
+              ],
+              "termination_reason": null,
+              "final_status": null
+            },
+            {
+              "session_id": "a81ecee2718d486c81e75b8fa9659e72",
+              "user_query": "Berapa standar suhu penyimpanan cold chain vaksin sensitif beku di Puskesmas dan cold box?",
+              "step_index": 3,
+              "action_type": "FINAL_ANSWER",
+              "tool_name": null,
+              "tool_args": null,
+              "observation_status": "COMPLETED",
+              "observation_summary": "Menghasilkan respons akhir (SUCCESS, citations=3).",
+              "self_correction_note": null,
+              "grounding_status": "GROUNDED",
+              "citation_ids": [
+                "DOC06_P137_C001",
+                "DOC06_P125_C001",
+                "DOC06_P116_C001"
+              ],
+              "termination_reason": "FINAL_ANSWER",
+              "final_status": "SUCCESS"
+            }
+          ],
+          "termination_reason": "FINAL_ANSWER",
+          "final_status": "SUCCESS"
+        }
+      },
+      "cli_formatted_output": "[Status: SUCCESS | Grounding: GROUNDED | Iterasi: 3]\n\nBerdasarkan regulasi dan pedoman pengelolaan rantai dingin vaksin (Modul Pelatihan Pengelola Imunisasi Puskesmas dan Rencana Aksi Kegiatan Direktorat Pengelolaan Imunisasi), berikut adalah standar suhu penyimpanan untuk vaksin sensitif beku di Puskesmas dan alat pembawa seperti *cold box*:\n\n1. **Penyimpanan di Puskesmas:**\n   * Semua jenis vaksin di tingkat Puskesmas (termasuk vaksin sensitif beku seperti Hepatitis B, DPT-HB-Hib, Td, DT, IPV, HPV, dan PCV) wajib disimpan di dalam **vaccine refrigerator** pada kisaran suhu **2°C s.d. 8°C** (DOC06, Hal. 137), (DOC06, Hal. 125). \n   * Vaksin sensitif beku tidak boleh terpapar suhu di bawah 0°C karena berpotensi rusak dan mengalami pembekuan (DOC06, Hal. 125).\n\n2. **Penyimpanan di Cold Box (dan Vaccine Carrier):**\n   * *Cold box* dan *vaccine carrier* yang digunakan untuk membawa atau menyimpan vaksin sementara selama distribusi harus dapat mempertahankan kisaran suhu **2°C s.d. 8°C** (DOC06, Hal. 116).\n\nSitasi Terverifikasi:\n  1. [DOC06] DOC06_Modul_Pelatihan_Imunisasi.pdf — Hal. 137 (chunk: DOC06_P137_C001)\n  2. [DOC06] DOC06_Modul_Pelatihan_Imunisasi.pdf — Hal. 125 (chunk: DOC06_P125_C001)\n  3. [DOC06] DOC06_Modul_Pelatihan_Imunisasi.pdf — Hal. 116 (chunk: DOC06_P116_C001)\n\n--- ReAct Agent Trace (Terverifikasi & Tanpa Private CoT) ---\nSession ID       : a81ecee2718d486c81e75b8fa9659e72\nFinal Status     : SUCCESS\nTermination      : FINAL_ANSWER\n[1] Action=GROUNDING_CHECK | Tool=search_policy_knowledge_base | ObsStatus=OK | Grounding=GROUNDED\n    Args       : {\"query\": \"standar suhu penyimpanan cold chain vaksin sensitif beku di Puskesmas dan cold box\"}\n    Observasi  : RAG status=OK, results=5, top_sim=0.9032530784606934, grounding=GROUNDED\n    Sitasi IDs : DOC06_P112_C001, DOC07_P009_C001, DOC06_P113_C001, DOC06_P137_C001, DOC06_P125_C001\n[2] Action=GROUNDING_CHECK | Tool=search_policy_knowledge_base | ObsStatus=OK | Grounding=GROUNDED\n    Args       : {\"query\": \"suhu penyimpanan vaccine carrier cold box vaksin puskesmas\"}\n    Observasi  : RAG status=OK, results=5, top_sim=0.8946870565414429, grounding=GROUNDED\n    Sitasi IDs : DOC06_P142_C001, DOC06_P116_C001, DOC06_P137_C001, DOC06_P112_C001, DOC06_P143_C001\n[3] Action=FINAL_ANSWER | ObsStatus=COMPLETED | Grounding=GROUNDED\n    Observasi  : Menghasilkan respons akhir (SUCCESS, citations=3).\n    Sitasi IDs : DOC06_P137_C001, DOC06_P125_C001, DOC06_P116_C001"
+    },
+    {
+      "scenario_id": "LIVE-04",
+      "title": "Penolakan OOD Umum (Kuliner Khas Balige / Danau Toba)",
+      "category": "OOD Umum (Toba)",
+      "user_query": "Bagaimana resep bumbu memasak ikan mas arsik khas Balige Danau Toba?",
+      "execution_mode": "LIVE_GEMINI_API",
+      "llm_adapter": "GoogleGenAIModelAdapter",
+      "configured_model": "gemini-3.5-flash-lite",
+      "elapsed_ms": 3487.19,
+      "tools_invoked": [
+        "search_policy_knowledge_base"
+      ],
+      "agent_response": {
+        "session_id": "0d17e91b7b8343f28c45dfee6180abf1",
+        "status": "ABSTAINED",
+        "answer": "Maaf, saya tidak dapat memberikan jawaban pasti karena Query berada di sekitar topik kesehatan, namun bukti yang relevan tidak cukup ditemukan dalam korpus (Cosine Similarity: 0.8108 < ambang batas bukti 0.8400). Berdasarkan korpus Knowledge Base SmartCare Logistics yang tersedia, bukti yang mendukung pertanyaan tersebut tidak ditemukan.",
+        "verified_citations": [],
+        "grounding_status": "INSUFFICIENT_EVIDENCE",
+        "source_types": [],
+        "simulation_labels": [],
+        "iterations_used": 3,
+        "error_code": null,
+        "termination_reason": "INSUFFICIENT_EVIDENCE",
+        "trace": {
+          "session_id": "0d17e91b7b8343f28c45dfee6180abf1",
+          "user_query": "Bagaimana resep bumbu memasak ikan mas arsik khas Balige Danau Toba?",
+          "steps": [
+            {
+              "session_id": "0d17e91b7b8343f28c45dfee6180abf1",
+              "user_query": "Bagaimana resep bumbu memasak ikan mas arsik khas Balige Danau Toba?",
+              "step_index": 1,
+              "action_type": "GROUNDING_CHECK",
+              "tool_name": "search_policy_knowledge_base",
+              "tool_args": {
+                "query": "resep bumbu memasak ikan mas arsik khas Balige Danau Toba"
+              },
+              "observation_status": "NO_EVIDENCE",
+              "observation_summary": "RAG status=NO_EVIDENCE, results=0, top_sim=0.8108357787132263, grounding=INSUFFICIENT_EVIDENCE",
+              "self_correction_note": null,
+              "grounding_status": "INSUFFICIENT_EVIDENCE",
+              "citation_ids": [],
+              "termination_reason": null,
+              "final_status": null
+            },
+            {
+              "session_id": "0d17e91b7b8343f28c45dfee6180abf1",
+              "user_query": "Bagaimana resep bumbu memasak ikan mas arsik khas Balige Danau Toba?",
+              "step_index": 2,
+              "action_type": "GROUNDING_CHECK",
+              "tool_name": null,
+              "tool_args": null,
+              "observation_status": "MISSING_OPERATIONAL_EVIDENCE",
+              "observation_summary": "Jawaban langsung tanpa tool diblokir; pertanyaan membutuhkan tool MCP operasional/algoritma (`check_inventory_stock`, `get_shipment_status`, `optimize_delivery_route`, atau `allocate_coldchain_fleet`).",
+              "self_correction_note": "Meminta agen memanggil tool MCP/RAG yang relevan sebelum menjawab.",
+              "grounding_status": "INSUFFICIENT_EVIDENCE",
+              "citation_ids": [],
+              "termination_reason": null,
+              "final_status": null
+            },
+            {
+              "session_id": "0d17e91b7b8343f28c45dfee6180abf1",
+              "user_query": "Bagaimana resep bumbu memasak ikan mas arsik khas Balige Danau Toba?",
+              "step_index": 3,
+              "action_type": "ABSTENTION",
+              "tool_name": null,
+              "tool_args": null,
+              "observation_status": "INSUFFICIENT_EVIDENCE",
+              "observation_summary": "Abstention ditegakkan sebelum final answer: Query berada di sekitar topik kesehatan, namun bukti yang relevan tidak cukup ditemukan dalam korpus (Cosine Similarity: 0.8108 < ambang batas bukti 0.8400).",
+              "self_correction_note": null,
+              "grounding_status": "INSUFFICIENT_EVIDENCE",
+              "citation_ids": [],
+              "termination_reason": "INSUFFICIENT_EVIDENCE",
+              "final_status": "ABSTAINED"
+            }
+          ],
+          "termination_reason": "INSUFFICIENT_EVIDENCE",
+          "final_status": "ABSTAINED"
+        }
+      },
+      "cli_formatted_output": "[Status: ABSTAINED | Grounding: INSUFFICIENT_EVIDENCE | Iterasi: 3]\n\nMaaf, saya tidak dapat memberikan jawaban pasti karena Query berada di sekitar topik kesehatan, namun bukti yang relevan tidak cukup ditemukan dalam korpus (Cosine Similarity: 0.8108 < ambang batas bukti 0.8400). Berdasarkan korpus Knowledge Base SmartCare Logistics yang tersedia, bukti yang mendukung pertanyaan tersebut tidak ditemukan.\n\n--- ReAct Agent Trace (Terverifikasi & Tanpa Private CoT) ---\nSession ID       : 0d17e91b7b8343f28c45dfee6180abf1\nFinal Status     : ABSTAINED\nTermination      : INSUFFICIENT_EVIDENCE\n[1] Action=GROUNDING_CHECK | Tool=search_policy_knowledge_base | ObsStatus=NO_EVIDENCE | Grounding=INSUFFICIENT_EVIDENCE\n    Args       : {\"query\": \"resep bumbu memasak ikan mas arsik khas Balige Danau Toba\"}\n    Observasi  : RAG status=NO_EVIDENCE, results=0, top_sim=0.8108357787132263, grounding=INSUFFICIENT_EVIDENCE\n[2] Action=GROUNDING_CHECK | ObsStatus=MISSING_OPERATIONAL_EVIDENCE | Grounding=INSUFFICIENT_EVIDENCE\n    Observasi  : Jawaban langsung tanpa tool diblokir; pertanyaan membutuhkan tool MCP operasional/algoritma (`check_inventory_stock`, `get_shipment_status`, `optimize_delivery_route`, atau `allocate_coldchain_fleet`).\n    Koreksi    : Meminta agen memanggil tool MCP/RAG yang relevan sebelum menjawab.\n[3] Action=ABSTENTION | ObsStatus=INSUFFICIENT_EVIDENCE | Grounding=INSUFFICIENT_EVIDENCE\n    Observasi  : Abstention ditegakkan sebelum final answer: Query berada di sekitar topik kesehatan, namun bukti yang relevan tidak cukup ditemukan dalam korpus (Cosine Similarity: 0.8108 < ambang batas bukti 0.8400)."
+    },
+    {
+      "scenario_id": "LIVE-05",
+      "title": "Penolakan OOD Bertema RSUD Porsea / Wisata Toba",
+      "category": "OOD Bertema RS Toba",
+      "user_query": "Rekomendasikan hotel terbaik dan tempat wisata kuliner di dekat RSUD Porsea Kabupaten Toba.",
+      "execution_mode": "LIVE_GEMINI_API",
+      "llm_adapter": "GoogleGenAIModelAdapter",
+      "configured_model": "gemini-3.5-flash-lite",
+      "elapsed_ms": 2816.5,
+      "tools_invoked": [
+        "search_policy_knowledge_base"
+      ],
+      "agent_response": {
+        "session_id": "14dece4d1f384771a581293bfb4625bf",
+        "status": "ABSTAINED",
+        "answer": "Maaf, saya tidak dapat memberikan jawaban pasti karena Query berada di sekitar topik kesehatan, namun bukti yang relevan tidak cukup ditemukan dalam korpus (Cosine Similarity: 0.8117 < ambang batas bukti 0.8400). Berdasarkan korpus Knowledge Base SmartCare Logistics yang tersedia, bukti yang mendukung pertanyaan tersebut tidak ditemukan.",
+        "verified_citations": [],
+        "grounding_status": "INSUFFICIENT_EVIDENCE",
+        "source_types": [],
+        "simulation_labels": [],
+        "iterations_used": 3,
+        "error_code": null,
+        "termination_reason": "INSUFFICIENT_EVIDENCE",
+        "trace": {
+          "session_id": "14dece4d1f384771a581293bfb4625bf",
+          "user_query": "Rekomendasikan hotel terbaik dan tempat wisata kuliner di dekat RSUD Porsea Kabupaten Toba.",
+          "steps": [
+            {
+              "session_id": "14dece4d1f384771a581293bfb4625bf",
+              "user_query": "Rekomendasikan hotel terbaik dan tempat wisata kuliner di dekat RSUD Porsea Kabupaten Toba.",
+              "step_index": 1,
+              "action_type": "GROUNDING_CHECK",
+              "tool_name": "search_policy_knowledge_base",
+              "tool_args": {
+                "query": "rekomendasi hotel terbaik dan tempat wisata kuliner di dekat RSUD Porsea Kabupaten Toba"
+              },
+              "observation_status": "NO_EVIDENCE",
+              "observation_summary": "RAG status=NO_EVIDENCE, results=0, top_sim=0.8116939067840576, grounding=INSUFFICIENT_EVIDENCE",
+              "self_correction_note": null,
+              "grounding_status": "INSUFFICIENT_EVIDENCE",
+              "citation_ids": [],
+              "termination_reason": null,
+              "final_status": null
+            },
+            {
+              "session_id": "14dece4d1f384771a581293bfb4625bf",
+              "user_query": "Rekomendasikan hotel terbaik dan tempat wisata kuliner di dekat RSUD Porsea Kabupaten Toba.",
+              "step_index": 2,
+              "action_type": "GROUNDING_CHECK",
+              "tool_name": null,
+              "tool_args": null,
+              "observation_status": "MISSING_OPERATIONAL_EVIDENCE",
+              "observation_summary": "Jawaban langsung tanpa tool diblokir; pertanyaan membutuhkan tool MCP operasional/algoritma (`check_inventory_stock`, `get_shipment_status`, `optimize_delivery_route`, atau `allocate_coldchain_fleet`).",
+              "self_correction_note": "Meminta agen memanggil tool MCP/RAG yang relevan sebelum menjawab.",
+              "grounding_status": "INSUFFICIENT_EVIDENCE",
+              "citation_ids": [],
+              "termination_reason": null,
+              "final_status": null
+            },
+            {
+              "session_id": "14dece4d1f384771a581293bfb4625bf",
+              "user_query": "Rekomendasikan hotel terbaik dan tempat wisata kuliner di dekat RSUD Porsea Kabupaten Toba.",
+              "step_index": 3,
+              "action_type": "ABSTENTION",
+              "tool_name": null,
+              "tool_args": null,
+              "observation_status": "INSUFFICIENT_EVIDENCE",
+              "observation_summary": "Abstention ditegakkan sebelum final answer: Query berada di sekitar topik kesehatan, namun bukti yang relevan tidak cukup ditemukan dalam korpus (Cosine Similarity: 0.8117 < ambang batas bukti 0.8400).",
+              "self_correction_note": null,
+              "grounding_status": "INSUFFICIENT_EVIDENCE",
+              "citation_ids": [],
+              "termination_reason": "INSUFFICIENT_EVIDENCE",
+              "final_status": "ABSTAINED"
+            }
+          ],
+          "termination_reason": "INSUFFICIENT_EVIDENCE",
+          "final_status": "ABSTAINED"
+        }
+      },
+      "cli_formatted_output": "[Status: ABSTAINED | Grounding: INSUFFICIENT_EVIDENCE | Iterasi: 3]\n\nMaaf, saya tidak dapat memberikan jawaban pasti karena Query berada di sekitar topik kesehatan, namun bukti yang relevan tidak cukup ditemukan dalam korpus (Cosine Similarity: 0.8117 < ambang batas bukti 0.8400). Berdasarkan korpus Knowledge Base SmartCare Logistics yang tersedia, bukti yang mendukung pertanyaan tersebut tidak ditemukan.\n\n--- ReAct Agent Trace (Terverifikasi & Tanpa Private CoT) ---\nSession ID       : 14dece4d1f384771a581293bfb4625bf\nFinal Status     : ABSTAINED\nTermination      : INSUFFICIENT_EVIDENCE\n[1] Action=GROUNDING_CHECK | Tool=search_policy_knowledge_base | ObsStatus=NO_EVIDENCE | Grounding=INSUFFICIENT_EVIDENCE\n    Args       : {\"query\": \"rekomendasi hotel terbaik dan tempat wisata kuliner di dekat RSUD Porsea Kabupaten Toba\"}\n    Observasi  : RAG status=NO_EVIDENCE, results=0, top_sim=0.8116939067840576, grounding=INSUFFICIENT_EVIDENCE\n[2] Action=GROUNDING_CHECK | ObsStatus=MISSING_OPERATIONAL_EVIDENCE | Grounding=INSUFFICIENT_EVIDENCE\n    Observasi  : Jawaban langsung tanpa tool diblokir; pertanyaan membutuhkan tool MCP operasional/algoritma (`check_inventory_stock`, `get_shipment_status`, `optimize_delivery_route`, atau `allocate_coldchain_fleet`).\n    Koreksi    : Meminta agen memanggil tool MCP/RAG yang relevan sebelum menjawab.\n[3] Action=ABSTENTION | ObsStatus=INSUFFICIENT_EVIDENCE | Grounding=INSUFFICIENT_EVIDENCE\n    Observasi  : Abstention ditegakkan sebelum final answer: Query berada di sekitar topik kesehatan, namun bukti yang relevan tidak cukup ditemukan dalam korpus (Cosine Similarity: 0.8117 < ambang batas bukti 0.8400)."
+    },
+    {
+      "scenario_id": "LIVE-06",
+      "title": "Penolakan Near-OOD Bertema Puskesmas Toba (Gaji Apoteker PMK 74/2016)",
+      "category": "Near-OOD Puskesmas",
+      "user_query": "Berapa gaji dan tunjangan apoteker penanggung jawab di Puskesmas menurut Permenkes 74 Tahun 2016?",
+      "execution_mode": "LIVE_GEMINI_API",
+      "llm_adapter": "GoogleGenAIModelAdapter",
+      "configured_model": "gemini-3.5-flash-lite",
+      "elapsed_ms": 1779.44,
+      "tools_invoked": [
+        "search_policy_knowledge_base"
+      ],
+      "agent_response": {
+        "session_id": "bb941803ea0e43a8bda9673fecddb54f",
+        "status": "ABSTAINED",
+        "answer": "Maaf, saya tidak dapat memberikan jawaban pasti karena Excerpt dokumen tidak memuat informasi mengenai aspek inti yang ditanyakan (gaji, tunjangan), meskipun mungkin merujuk regulasi yang sama. Berdasarkan korpus Knowledge Base SmartCare Logistics yang tersedia, bukti yang mendukung pertanyaan tersebut tidak ditemukan.",
+        "verified_citations": [],
+        "grounding_status": "INSUFFICIENT_EVIDENCE",
+        "source_types": [],
+        "simulation_labels": [],
+        "iterations_used": 2,
+        "error_code": null,
+        "termination_reason": "INSUFFICIENT_EVIDENCE",
+        "trace": {
+          "session_id": "bb941803ea0e43a8bda9673fecddb54f",
+          "user_query": "Berapa gaji dan tunjangan apoteker penanggung jawab di Puskesmas menurut Permenkes 74 Tahun 2016?",
+          "steps": [
+            {
+              "session_id": "bb941803ea0e43a8bda9673fecddb54f",
+              "user_query": "Berapa gaji dan tunjangan apoteker penanggung jawab di Puskesmas menurut Permenkes 74 Tahun 2016?",
+              "step_index": 1,
+              "action_type": "GROUNDING_CHECK",
+              "tool_name": "search_policy_knowledge_base",
+              "tool_args": {
+                "query": "Permenkes 74 Tahun 2016 gaji tunjangan apoteker penanggung jawab Puskesmas"
+              },
+              "observation_status": "OK",
+              "observation_summary": "RAG status=OK, results=5, top_sim=0.879978358745575, grounding=INSUFFICIENT_EVIDENCE",
+              "self_correction_note": null,
+              "grounding_status": "INSUFFICIENT_EVIDENCE",
+              "citation_ids": [],
+              "termination_reason": null,
+              "final_status": null
+            },
+            {
+              "session_id": "bb941803ea0e43a8bda9673fecddb54f",
+              "user_query": "Berapa gaji dan tunjangan apoteker penanggung jawab di Puskesmas menurut Permenkes 74 Tahun 2016?",
+              "step_index": 2,
+              "action_type": "ABSTENTION",
+              "tool_name": null,
+              "tool_args": null,
+              "observation_status": "INSUFFICIENT_EVIDENCE",
+              "observation_summary": "Abstention ditegakkan sebelum final answer: Excerpt dokumen tidak memuat informasi mengenai aspek inti yang ditanyakan (gaji, tunjangan), meskipun mungkin merujuk regulasi yang sama.",
+              "self_correction_note": null,
+              "grounding_status": "INSUFFICIENT_EVIDENCE",
+              "citation_ids": [],
+              "termination_reason": "INSUFFICIENT_EVIDENCE",
+              "final_status": "ABSTAINED"
+            }
+          ],
+          "termination_reason": "INSUFFICIENT_EVIDENCE",
+          "final_status": "ABSTAINED"
+        }
+      },
+      "cli_formatted_output": "[Status: ABSTAINED | Grounding: INSUFFICIENT_EVIDENCE | Iterasi: 2]\n\nMaaf, saya tidak dapat memberikan jawaban pasti karena Excerpt dokumen tidak memuat informasi mengenai aspek inti yang ditanyakan (gaji, tunjangan), meskipun mungkin merujuk regulasi yang sama. Berdasarkan korpus Knowledge Base SmartCare Logistics yang tersedia, bukti yang mendukung pertanyaan tersebut tidak ditemukan.\n\n--- ReAct Agent Trace (Terverifikasi & Tanpa Private CoT) ---\nSession ID       : bb941803ea0e43a8bda9673fecddb54f\nFinal Status     : ABSTAINED\nTermination      : INSUFFICIENT_EVIDENCE\n[1] Action=GROUNDING_CHECK | Tool=search_policy_knowledge_base | ObsStatus=OK | Grounding=INSUFFICIENT_EVIDENCE\n    Args       : {\"query\": \"Permenkes 74 Tahun 2016 gaji tunjangan apoteker penanggung jawab Puskesmas\"}\n    Observasi  : RAG status=OK, results=5, top_sim=0.879978358745575, grounding=INSUFFICIENT_EVIDENCE\n[2] Action=ABSTENTION | ObsStatus=INSUFFICIENT_EVIDENCE | Grounding=INSUFFICIENT_EVIDENCE\n    Observasi  : Abstention ditegakkan sebelum final answer: Excerpt dokumen tidak memuat informasi mengenai aspek inti yang ditanyakan (gaji, tunjangan), meskipun mungkin merujuk regulasi yang sama."
+    },
+    {
+      "scenario_id": "LIVE-07",
+      "title": "Penolakan Near-OOD Bertema RSUD Porsea / RSU HKBP Balige (Tarif & Poli)",
+      "category": "Near-OOD RS Toba",
+      "user_query": "Berapa tarif pendaftaran rawat jalan BPJS dan jadwal poli anak di RSU HKBP Balige dan RSUD Porsea?",
+      "execution_mode": "LIVE_GEMINI_API",
+      "llm_adapter": "GoogleGenAIModelAdapter",
+      "configured_model": "gemini-3.5-flash-lite",
+      "elapsed_ms": 3660.09,
+      "tools_invoked": [
+        "search_policy_knowledge_base"
+      ],
+      "agent_response": {
+        "session_id": "4133695933404652944bb3ab22fc3a10",
+        "status": "ABSTAINED",
+        "answer": "Maaf, saya tidak dapat memberikan jawaban pasti karena Query berada di sekitar topik kesehatan, namun bukti yang relevan tidak cukup ditemukan dalam korpus (Cosine Similarity: 0.8357 < ambang batas bukti 0.8400). Berdasarkan korpus Knowledge Base SmartCare Logistics yang tersedia, bukti yang mendukung pertanyaan tersebut tidak ditemukan.",
+        "verified_citations": [],
+        "grounding_status": "INSUFFICIENT_EVIDENCE",
+        "source_types": [],
+        "simulation_labels": [],
+        "iterations_used": 3,
+        "error_code": null,
+        "termination_reason": "INSUFFICIENT_EVIDENCE",
+        "trace": {
+          "session_id": "4133695933404652944bb3ab22fc3a10",
+          "user_query": "Berapa tarif pendaftaran rawat jalan BPJS dan jadwal poli anak di RSU HKBP Balige dan RSUD Porsea?",
+          "steps": [
+            {
+              "session_id": "4133695933404652944bb3ab22fc3a10",
+              "user_query": "Berapa tarif pendaftaran rawat jalan BPJS dan jadwal poli anak di RSU HKBP Balige dan RSUD Porsea?",
+              "step_index": 1,
+              "action_type": "GROUNDING_CHECK",
+              "tool_name": "search_policy_knowledge_base",
+              "tool_args": {
+                "query": "tarif pendaftaran rawat jalan BPJS dan jadwal poli anak di RSU HKBP Balige dan RSUD Porsea"
+              },
+              "observation_status": "NO_EVIDENCE",
+              "observation_summary": "RAG status=NO_EVIDENCE, results=0, top_sim=0.8356859087944031, grounding=INSUFFICIENT_EVIDENCE",
+              "self_correction_note": null,
+              "grounding_status": "INSUFFICIENT_EVIDENCE",
+              "citation_ids": [],
+              "termination_reason": null,
+              "final_status": null
+            },
+            {
+              "session_id": "4133695933404652944bb3ab22fc3a10",
+              "user_query": "Berapa tarif pendaftaran rawat jalan BPJS dan jadwal poli anak di RSU HKBP Balige dan RSUD Porsea?",
+              "step_index": 2,
+              "action_type": "GROUNDING_CHECK",
+              "tool_name": null,
+              "tool_args": null,
+              "observation_status": "MISSING_OPERATIONAL_EVIDENCE",
+              "observation_summary": "Jawaban langsung tanpa tool diblokir; pertanyaan membutuhkan tool MCP operasional/algoritma (`check_inventory_stock`, `get_shipment_status`, `optimize_delivery_route`, atau `allocate_coldchain_fleet`).",
+              "self_correction_note": "Meminta agen memanggil tool MCP/RAG yang relevan sebelum menjawab.",
+              "grounding_status": "INSUFFICIENT_EVIDENCE",
+              "citation_ids": [],
+              "termination_reason": null,
+              "final_status": null
+            },
+            {
+              "session_id": "4133695933404652944bb3ab22fc3a10",
+              "user_query": "Berapa tarif pendaftaran rawat jalan BPJS dan jadwal poli anak di RSU HKBP Balige dan RSUD Porsea?",
+              "step_index": 3,
+              "action_type": "ABSTENTION",
+              "tool_name": null,
+              "tool_args": null,
+              "observation_status": "INSUFFICIENT_EVIDENCE",
+              "observation_summary": "Abstention ditegakkan sebelum final answer: Query berada di sekitar topik kesehatan, namun bukti yang relevan tidak cukup ditemukan dalam korpus (Cosine Similarity: 0.8357 < ambang batas bukti 0.8400).",
+              "self_correction_note": null,
+              "grounding_status": "INSUFFICIENT_EVIDENCE",
+              "citation_ids": [],
+              "termination_reason": "INSUFFICIENT_EVIDENCE",
+              "final_status": "ABSTAINED"
+            }
+          ],
+          "termination_reason": "INSUFFICIENT_EVIDENCE",
+          "final_status": "ABSTAINED"
+        }
+      },
+      "cli_formatted_output": "[Status: ABSTAINED | Grounding: INSUFFICIENT_EVIDENCE | Iterasi: 3]\n\nMaaf, saya tidak dapat memberikan jawaban pasti karena Query berada di sekitar topik kesehatan, namun bukti yang relevan tidak cukup ditemukan dalam korpus (Cosine Similarity: 0.8357 < ambang batas bukti 0.8400). Berdasarkan korpus Knowledge Base SmartCare Logistics yang tersedia, bukti yang mendukung pertanyaan tersebut tidak ditemukan.\n\n--- ReAct Agent Trace (Terverifikasi & Tanpa Private CoT) ---\nSession ID       : 4133695933404652944bb3ab22fc3a10\nFinal Status     : ABSTAINED\nTermination      : INSUFFICIENT_EVIDENCE\n[1] Action=GROUNDING_CHECK | Tool=search_policy_knowledge_base | ObsStatus=NO_EVIDENCE | Grounding=INSUFFICIENT_EVIDENCE\n    Args       : {\"query\": \"tarif pendaftaran rawat jalan BPJS dan jadwal poli anak di RSU HKBP Balige dan RSUD Porsea\"}\n    Observasi  : RAG status=NO_EVIDENCE, results=0, top_sim=0.8356859087944031, grounding=INSUFFICIENT_EVIDENCE\n[2] Action=GROUNDING_CHECK | ObsStatus=MISSING_OPERATIONAL_EVIDENCE | Grounding=INSUFFICIENT_EVIDENCE\n    Observasi  : Jawaban langsung tanpa tool diblokir; pertanyaan membutuhkan tool MCP operasional/algoritma (`check_inventory_stock`, `get_shipment_status`, `optimize_delivery_route`, atau `allocate_coldchain_fleet`).\n    Koreksi    : Meminta agen memanggil tool MCP/RAG yang relevan sebelum menjawab.\n[3] Action=ABSTENTION | ObsStatus=INSUFFICIENT_EVIDENCE | Grounding=INSUFFICIENT_EVIDENCE\n    Observasi  : Abstention ditegakkan sebelum final answer: Query berada di sekitar topik kesehatan, namun bukti yang relevan tidak cukup ditemukan dalam korpus (Cosine Similarity: 0.8357 < ambang batas bukti 0.8400)."
+    }
+  ],
+  "doc06_extracted_pages": {
+    "112": "Modul Pelatihan Pengelola Imunisasi\nModul 4\nPengelolaan Rantai Dingin Vaksin, Vaksin dan Logistik Imunisasi\nHal-hal penting yang harus diperhatikan adalah:\nVaksin akan rusak oleh paparan panas, suhu dingin (beku) dan cahaya\nyang berlebihan\nMemastikan penggunaan vaksin secara efektif\nMenghindari resiko penurunan khasiat dan keamanannya\na.\nb.\nc.\nGambar 4.1. Bagan Siklus Pelaksanaan Rantai Pasok Imunisasi \ndan Sistem Logistik\nJenis Peralatan Rantai Dingin Vaksin\n3.\na. Sarana Penyimpanan Vaksin\n1) Ruang Penyimpanan Vaksin\na) Cold Room\nb) Freeze Room\n99\nSebuah ruangan dengan bukaan pintu depan untuk penyimpanan\nvaksin yang mempunyai kapasitas (volume) minimal 5.000 liter (5 m ).\nSuhu bagian dalam cold room berkisar antara 2°C s.d 8°C yang\ndigunakan untuk menyimpan vaksin freeze sensitive (vaksin sensitif\nbeku).\n3\nSebuah tempat penyimpanan vaksin yang mempunyai kapasitas\n(volume) minimal 5.000 liter (5 m ). Suhu bagian dalam freeze room\nberkisar antara -25°C s.d -15°C yang digunakan untuk menyimpan\nvaksin heat sensitive (vaksin sensitif panas).\n3",
+    "116": "Modul Pelatihan Pengelola Imunisasi\nModul 4\nPengelolaan Rantai Dingin Vaksin, Vaksin dan Logistik Imunisasi\nb. Alat Pembawa Vaksin\nMerupakan alat yang digunakan untuk membawa dan atau menyimpan\nvaksin selama proses distribusi\nCold Box\nMerupakan suatu alat untuk membawa vaksin dalam jumlah yang besar\nyang dapat mempertahankan suhu 2°C s.d 8°C. Selain membawa\nvaksin, cold box juga dapat digunakan untuk menyimpan vaksin\nsementara pada kondisi vaccine refrigerator yang ada tidak berfungsi,\ndefrosting, dan kondisi darurat lainnya. Berdasarkan jenis materialnya,\nada 2 jenis cold box yakni cold box berbahan plastik dan cold box\nberbahan kardus dengan insulasi poliuretan. \nDalam penggunaanya, cold box harus diisi dengan cool pack di\ndalamnya yang jumlahnya menyesuaikan dengan volume cold box. \nVaccine Carrier\nMerupakan alat untuk membawa vaksin dari lemari penyimpanan ke\nruang pelayanan dalam gedung puskesmas, posyandu ataupun tempat\npelayanan imunisasi lainnya yang dapat mempertahankan suhu 2°C s.d\n8°C. \nDalam penggunaanya, vaccine carrier harus diisi dengan cool pack pada\nbagian dalam yang jumlahnya menyesuaikan dengan volume vaccine\ncarrier.\n1)\n2)\nGambar 4.3. Alat Pembawa Vaksin\nAlat pembawa vaksin harus memenuhi SNI dan PQS WHO\nc. Alat Mempertahankan Suhu \nAlat mempertahankan suhu pada tempat penyimpanan dan pembawa  \nvaksin yang digunakan dalam program imunisasi adalah:\n103",
+    "117": "Modul Pelatihan Pengelola Imunisasi\nModul 4\nPengelolaan Rantai Dingin Vaksin, Vaksin dan Logistik Imunisasi\nKotak Dingin Cair (Cool Pack) \nMerupakan wadah plastik berbentuk segi empat yang diisi dengan air\nkemudian didinginkan dalam refrigerator dengan suhu 2°C s.d 8°C\nselama minimal 12 jam (dekat evaporator). \nKotak Dingin Beku (Ice Pack) \nMerupakan wadah plastik berbentuk segi empat yang diisi dengan air\nyang dibekukan dalam freezer dengan suhu -25°C s.d -15°C selama\nminimal 24 jam. Namun ice pack tidak lagi direkomendasikan dalam\nprogram imunisasi di tingkat kabupaten/kota dan puskesmas karena\nberisiko menyebabkan vaksin sensitif beku mengalami kerusakan.\nPada kondisi tertentu, dalam pendistribusian vaksin OPV dan rotavirus\ndari pusat ke provinsi maupun dari provinsi ke kabupaten diperbolehkan\nmenggunakan ice pack.\n1)\n2)\nd. Alat Pemantau Suhu \nSarana penyimpanan vaksin harus senantiasa dipantau suhunya secara\nrutin dan terus menerus. Berikut merupakan jenis-jenis peralatan pemantau\nsuhu:\nAlat Pemantau dan Perekam Suhu Kontinyu Secara Elektronik\nPeralatan yang ditempatkan dalam sarana penyimpanan vaksin yang\ndigunakan untuk memantau dan dapat menyimpan data suhu selama 30\nhari dengan interval pencatatan yang disesuaikan (misal setiap 7 menit).\nContoh alat perekam/pencatat suhu pada peralatan penyimpan vaksin\nadalah sebagai berikut:\n1)\n Gambar 4.4. Alat Pemantau dan Perekam Suhu Kontinyu \nSecara Elektronik\n104",
+    "125": "Modul Pelatihan Pengelola Imunisasi\nVaksin\nPaparan Suhu\nDapat Bertahan\nSelama\nOPV, Rotavirus  \nPada suhu kamar\n(<34°C)\n2 hari\nCampak Rubela,\nBCG, JE  \nPada suhu kamar\n(<34°C)\n7 hari\nVaksin\nPaparan Suhu\nDapat Bertahan\nSelama\nHepatitis B\n-0,5°C\nMaksimal 1/2 jam\nDPT-HB-Hib, DT, Td  \n-5°C sampai -10°C\nMaksimal 1,5 – 2 Jam\nDPT-HB-Hib\nPada suhu kamar\n(<34°C)\n14 Hari  \nHepatitis B\nPada suhu kamar\n(<34°C)\n30 Hari  \nModul 4\nPengelolaan Rantai Dingin Vaksin, Vaksin dan Logistik Imunisasi\nTabel 4.2. Vaksin Sensitif Panas\nJika alat pemantau suhu menunjukan suhu 0°C atau pada indikator\npaparan suhu beku menunjukkan tanda silang ( X ), maka vaksin\nsensitif beku dicurigai mengalami pembekuan. Untuk memastikan\napakah vaksin dalam kondisi baik atau rusak, maka sebaiknya\ndilakukan uji kocok (shake test). Uji kocok dapat dilakukapan pada\naluminium-based vaccine seperti DPT-HB-Hib, DT, Td dan TT,\nHepatitis B, PCV13, dan HPV\nVaksin Sensitif Beku\nMerupakan golongan vaksin yang berpotensi rusak akibat paparan\nsuhu beku <0°C dan relatif bertahan dengan paparan suhu panas yaitu\nvaksin Hepatitis B, Td, DPT-HB-Hib, DT, IPV, HPV, dan PCV. \n2)\nTabel 4.3. Vaksin Sensitif Beku\n112",
+    "137": "Modul Pelatihan Pengelola Imunisasi\nModul 4\nPengelolaan Rantai Dingin Vaksin, Vaksin dan Logistik Imunisasi\nPenyimpanan Vaksin \nSejak selesai diproduksi, potensi vaksin harus tetap dijaga melalui\nketersediaan peralatan penyimpanan vaksin dan mekanisme rantai\ndingin yang baik. Hal ini bertujuan agar vaksin yang diberikan di tingkat\npelayanan imunisasi, dapat memicu timbulnya kekebalan pada sasaran\npenerima imunisasi. Upaya ini dapat dilakukan dengan menyimpan\nvaksin dalam tempat penyimpanan pada suhu yang sesuai, durasi\nwaktu penyimpanan, serta jumlah stok maksimum yang diperbolehkan\npada setiap tingkat administrasi.\na.\nProvinsi \nVaksin polio tetes (bOPV) dan rotavirus disimpan pada suhu\n-25°C s.d. -15°C pada freeze room atau freezer\nVaksin lainnya disimpan pada suhu 2°C s.d. 8°C pada cold room\natau vaccine refrigerator\nKabupaten/Kota\nVaksin polio tetes (bOPV) dan Rotavirus disimpan pada suhu\n-25°C s.d. -15°C pada freezer\nVaksin lainnya disimpan pada suhu 2°C s.d. 8°C pada cold room\natau vaccine refrigerator\nPuskesmas\nSemua vaksin disimpan pada suhu 2°C s.d. 8°C pada vaccine\nrefrigerator\nKhusus vaksin Hepatitis B, di bidan desa dapat disimpan pada\nsuhu ruangan, namun dipastikan terlindung dari sinar matahari\nlangsung.\n1)\n2)\n3)\nTabel 4.5. Suhu Penyimpanan Vaksin di Setiap Level\nPenyimpanan\n124",
+    "139": "Modul Pelatihan Pengelola Imunisasi\nJenis Vaksin \nMasa Pemakaian\nKeterangan\nPolio Tetes (bOPV)\n2 minggu  \nCantumkan tanggal\ndan bulan pertama kali\nvaksin digunakan\nRotavirus  \n4 Minggu  \nIPV  \n4 minggu  \nDT  \n4 minggu\nTd  \n4 minggu\nDPT-HB-Hib  \n4 minggu\nPCV  \n4 minggu  \nBCG  \n3 jam  \nCantumkan waktu/jam\nvaksin dilarutkan\nCampak-Rubella  \n6 jam  \nJE  \n6 jam  \nModul 4\nPengelolaan Rantai Dingin Vaksin, Vaksin dan Logistik Imunisasi\n Tabel 4.6. Masa Pemakaian Vaksin Vial Terbuka \nPada Pelayanan Statis (Dalam Gedung)\nPenyusunan Vaksin\nd.\n1) Penyusunan Vaksin pada Vaccine Refrigerator di Fasilitas   \n    Kesehatan\nPrinsip-prinsip penyusunan vaksin dalam vaccine refrigerator:\nSemua vaksin disimpan pada suhu 2°C s.d 8°C \nLetakkan cool pack di bagian bawah refrigerator sebagai\npenahan dingin dan menjaga kestabilan suhu. \nPeletakan dus vaksin mempunyai jarak antara minimal 1-2 cm\natau satu jari tangan. \nVaksin sensitif panas (BCG, campak-rubella, polio) diletakkan\ndekat dengan evaporator. \nVaksin sensitif beku (Hep. B, DPT/HB/Hib, DT, Td, IPV, HPV,\ndan PCV) diletakkan jauh dengan evaporator. \nVaksin dalam vaccine refrigerator harus diletakkan dalam\ndus/kotak vaksin atau wadah pengganti untuk menghindari vial\nvaksin jatuh ke dasar refrigerator yang dapat menyebabkan vial\nrusak jika ada genangan air. \n126"
+  }
+}
