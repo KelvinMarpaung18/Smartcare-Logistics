@@ -1,8 +1,7 @@
 """
-Skrip Eksekusi Benchmark Evaluasi Retrieval Milestone 3 (Diperluas untuk T04).
-Menjalankan pengujian 24 queries (istilah asli, sinonim, parafrasa, ambigu, OOD umum, near-OOD)
-pada mode Dense, BM25, dan Hybrid RRF.
-Menghasilkan metrik Precision@5, Recall@5, MRR, Latency, OOD Rejection Rate, dan Zero-Leakage Check.
+Skrip Eksekusi Benchmark Evaluasi Retrieval Milestone 3 (Diperluas untuk T04 & T05 Fase 3).
+Menjalankan pengujian 33 queries (istilah asli, sinonim, parafrasa, ambigu, OOD umum, near-OOD)
+pada mode Dense, BM25, dan Hybrid RRF, serta membandingkan skor Sebelum vs Sesudah Fase 3.
 """
 
 from tabulate import tabulate
@@ -11,27 +10,8 @@ from .benchmark import BENCHMARK_QUERIES, RetrievalBenchmark
 from .retriever import KnowledgeBaseRetriever
 
 
-def main():
-    print(f"=== MEMULAI BENCHMARK EVALUASI RETRIEVAL ({len(BENCHMARK_QUERIES)} QUERIES) ===")
-    retriever = KnowledgeBaseRetriever()
-    benchmark = RetrievalBenchmark(retriever=retriever)
-
-    results = benchmark.run_benchmark(modes=["dense", "bm25", "hybrid"], top_k=5)
-
-    print("\n--- RINGKASAN PERBANDINGAN PERFORMA RETRIEVAL ---")
-    headers = [
-        "Metode",
-        "Mean P@5",
-        "Mean R@5",
-        "Mean MRR",
-        "Avg Latency",
-        "OOD Rej (%)",
-        "All Safe Rej (%)",
-        "Status Acc (%)",
-        "Zero Leakage",
-    ]
+def _build_summary_rows(results):
     rows = []
-
     for mode in ["dense", "bm25", "hybrid"]:
         s = results[mode]["summary"]
         rows.append([
@@ -45,15 +25,50 @@ def main():
             f"{s['status_accuracy_percent']:.1f}%",
             str(s["zero_leakage_verified"]),
         ])
+    return rows
 
-    print(tabulate(rows, headers=headers, tablefmt="github"))
 
-    print("\n--- BREAKDOWN PER KATEGORI KUERI (HYBRID) ---")
+def main():
+    print(f"=== MEMULAI BENCHMARK EVALUASI RETRIEVAL ({len(BENCHMARK_QUERIES)} QUERIES) ===")
+    retriever = KnowledgeBaseRetriever()
+    benchmark = RetrievalBenchmark(retriever=retriever)
+
+    results_before = benchmark.run_benchmark(
+        modes=["dense", "bm25", "hybrid"],
+        top_k=5,
+        enable_substance_gate=False,
+        save_results=False,
+    )
+    results = benchmark.run_benchmark(
+        modes=["dense", "bm25", "hybrid"],
+        top_k=5,
+        enable_substance_gate=True,
+        save_results=True,
+    )
+
+    headers = [
+        "Metode",
+        "Mean P@5",
+        "Mean R@5",
+        "Mean MRR",
+        "Avg Latency",
+        "OOD Rej (%)",
+        "All Safe Rej (%)",
+        "Status Acc (%)",
+        "Zero Leakage",
+    ]
+    print("\n--- RINGKASAN SEBELUM FASE 3 (TANPA SUBSTANCE GATE M3) ---")
+    print(tabulate(_build_summary_rows(results_before), headers=headers, tablefmt="github"))
+
+    print("\n--- RINGKASAN SESUDAH FASE 3 (DENGAN SUBSTANCE GATE M3) ---")
+    print(tabulate(_build_summary_rows(results), headers=headers, tablefmt="github"))
+
+    print("\n--- BREAKDOWN PER KATEGORI KUERI (HYBRID - SESUDAH FASE 3) ---")
     hyb_types = results["hybrid"]["by_query_type"]
     for qtype, metrics in hyb_types.items():
         print(f"  * {qtype:<12}: {metrics}")
 
-    print("\n--- DETAIL HASIL PER QUERY (HYBRID) ---")
+    print("\n--- DETAIL HASIL PER QUERY (HYBRID - SESUDAH FASE 3) ---")
     for q in results["hybrid"]["queries_evaluated"]:
         qid = q["query_id"]
         qtype = q["query_type"]

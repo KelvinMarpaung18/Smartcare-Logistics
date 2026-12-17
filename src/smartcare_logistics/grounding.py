@@ -93,7 +93,6 @@ _STRICT_GAP_ASPECTS: Tuple[frozenset, ...] = (
     frozenset({"icu", "picu", "nicu", "hcu"}),
     frozenset({"rontgen", "radiologi", "xray", "ct-scan", "mri", "usg"}),
     frozenset({"operasi", "bedah", "pembedahan", "anestesi"}),
-    frozenset({"kalibrasi", "terkalibrasi", "kalibrator", "tera"}),
 )
 
 # Sinonim domain logistik kesehatan & rantai dingin yang terukur untuk kueri parafrasa/sinonim

@@ -17,7 +17,7 @@
         "recall_at_k": 0.3333,
         "mrr": 0.5,
         "top_similarity": 0.8984761238098145,
-        "latency_ms": 306.42,
+        "latency_ms": 69.53,
         "retrieved_doc_ids": [
           "DOC07",
           "DOC06",
@@ -42,7 +42,7 @@
         "recall_at_k": 0.5,
         "mrr": 1.0,
         "top_similarity": 0.8936306238174438,
-        "latency_ms": 88.88,
+        "latency_ms": 70.53,
         "retrieved_doc_ids": [
           "DOC03",
           "DOC04",
@@ -67,7 +67,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.8998910188674927,
-        "latency_ms": 87.91,
+        "latency_ms": 75.49,
         "retrieved_doc_ids": [
           "DOC02",
           "DOC02",
@@ -92,7 +92,7 @@
         "recall_at_k": 0.25,
         "mrr": 1.0,
         "top_similarity": 0.8798099160194397,
-        "latency_ms": 77.85,
+        "latency_ms": 72.34,
         "retrieved_doc_ids": [
           "DOC06",
           "DOC06",
@@ -117,7 +117,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.9068173766136169,
-        "latency_ms": 108.83,
+        "latency_ms": 70.69,
         "retrieved_doc_ids": [
           "DOC07",
           "DOC07",
@@ -142,7 +142,7 @@
         "recall_at_k": 0.3333,
         "mrr": 1.0,
         "top_similarity": 0.8874590396881104,
-        "latency_ms": 93.24,
+        "latency_ms": 75.01,
         "retrieved_doc_ids": [
           "DOC06",
           "DOC07",
@@ -167,7 +167,7 @@
         "recall_at_k": 0.6667,
         "mrr": 1.0,
         "top_similarity": 0.8784587383270264,
-        "latency_ms": 87.85,
+        "latency_ms": 76.59,
         "retrieved_doc_ids": [
           "DOC04",
           "DOC03",
@@ -192,7 +192,7 @@
         "recall_at_k": 0.6667,
         "mrr": 1.0,
         "top_similarity": 0.8692104816436768,
-        "latency_ms": 96.88,
+        "latency_ms": 65.43,
         "retrieved_doc_ids": [
           "DOC02",
           "DOC05",
@@ -217,7 +217,7 @@
         "recall_at_k": 0.3333,
         "mrr": 1.0,
         "top_similarity": 0.878425657749176,
-        "latency_ms": 97.03,
+        "latency_ms": 71.57,
         "retrieved_doc_ids": [
           "DOC06",
           "DOC06",
@@ -242,7 +242,7 @@
         "recall_at_k": 0.3333,
         "mrr": 1.0,
         "top_similarity": 0.8421932458877563,
-        "latency_ms": 103.43,
+        "latency_ms": 73.63,
         "retrieved_doc_ids": [
           "DOC06",
           "DOC06",
@@ -267,7 +267,7 @@
         "recall_at_k": 0.3333,
         "mrr": 1.0,
         "top_similarity": 0.8776530623435974,
-        "latency_ms": 99.63,
+        "latency_ms": 78.73,
         "retrieved_doc_ids": [
           "DOC06",
           "DOC06",
@@ -292,7 +292,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.8668103814125061,
-        "latency_ms": 91.52,
+        "latency_ms": 77.92,
         "retrieved_doc_ids": [
           "DOC04",
           "DOC01",
@@ -317,7 +317,7 @@
         "recall_at_k": 0.5,
         "mrr": 1.0,
         "top_similarity": 0.8668305277824402,
-        "latency_ms": 91.7,
+        "latency_ms": 73.88,
         "retrieved_doc_ids": [
           "DOC08",
           "DOC08",
@@ -343,7 +343,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.8182421922683716,
-        "latency_ms": 67.01,
+        "latency_ms": 54.38,
         "retrieved_doc_ids": []
       },
       {
@@ -363,7 +363,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.8131863474845886,
-        "latency_ms": 75.61,
+        "latency_ms": 58.56,
         "retrieved_doc_ids": []
       },
       {
@@ -383,7 +383,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.8384369611740112,
-        "latency_ms": 76.04,
+        "latency_ms": 59.98,
         "retrieved_doc_ids": []
       },
       {
@@ -403,7 +403,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.7922691106796265,
-        "latency_ms": 83.05,
+        "latency_ms": 68.48,
         "retrieved_doc_ids": []
       },
       {
@@ -423,7 +423,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.7434229850769043,
-        "latency_ms": 87.69,
+        "latency_ms": 63.42,
         "retrieved_doc_ids": []
       },
       {
@@ -443,7 +443,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.7977728247642517,
-        "latency_ms": 86.57,
+        "latency_ms": 67.05,
         "retrieved_doc_ids": []
       },
       {
@@ -463,7 +463,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.7818849086761475,
-        "latency_ms": 95.9,
+        "latency_ms": 72.97,
         "retrieved_doc_ids": []
       },
       {
@@ -483,7 +483,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.8360283970832825,
-        "latency_ms": 82.51,
+        "latency_ms": 72.35,
         "retrieved_doc_ids": []
       },
       {
@@ -503,7 +503,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.8382337093353271,
-        "latency_ms": 95.72,
+        "latency_ms": 70.54,
         "retrieved_doc_ids": []
       },
       {
@@ -523,7 +523,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.8295092582702637,
-        "latency_ms": 78.52,
+        "latency_ms": 73.46,
         "retrieved_doc_ids": []
       },
       {
@@ -543,7 +543,202 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.8366168737411499,
-        "latency_ms": 84.26,
+        "latency_ms": 67.79,
+        "retrieved_doc_ids": []
+      },
+      {
+        "query_id": "Q25",
+        "query_type": "synonym",
+        "mode": "dense",
+        "is_ood_expected": false,
+        "expected_rejected": false,
+        "expected_status": "OK",
+        "actual_status": "OK",
+        "status_exact_match": true,
+        "is_ood_predicted": false,
+        "rejected_predicted": false,
+        "relevant_hits": 5,
+        "precision_at_k": 1.0,
+        "recall_at_k": 0.5,
+        "mrr": 1.0,
+        "top_similarity": 0.8935210108757019,
+        "latency_ms": 70.7,
+        "retrieved_doc_ids": [
+          "DOC06",
+          "DOC06",
+          "DOC06",
+          "DOC06",
+          "DOC06"
+        ]
+      },
+      {
+        "query_id": "Q26",
+        "query_type": "synonym",
+        "mode": "dense",
+        "is_ood_expected": false,
+        "expected_rejected": false,
+        "expected_status": "OK",
+        "actual_status": "OK",
+        "status_exact_match": true,
+        "is_ood_predicted": false,
+        "rejected_predicted": false,
+        "relevant_hits": 5,
+        "precision_at_k": 1.0,
+        "recall_at_k": 0.6,
+        "mrr": 1.0,
+        "top_similarity": 0.8609751462936401,
+        "latency_ms": 68.2,
+        "retrieved_doc_ids": [
+          "DOC04",
+          "DOC03",
+          "DOC03",
+          "DOC04",
+          "DOC10"
+        ]
+      },
+      {
+        "query_id": "Q27",
+        "query_type": "synonym",
+        "mode": "dense",
+        "is_ood_expected": false,
+        "expected_rejected": false,
+        "expected_status": "OK",
+        "actual_status": "OK",
+        "status_exact_match": true,
+        "is_ood_predicted": false,
+        "rejected_predicted": false,
+        "relevant_hits": 5,
+        "precision_at_k": 1.0,
+        "recall_at_k": 0.5,
+        "mrr": 1.0,
+        "top_similarity": 0.9088384509086609,
+        "latency_ms": 76.48,
+        "retrieved_doc_ids": [
+          "DOC01",
+          "DOC01",
+          "DOC03",
+          "DOC01",
+          "DOC03"
+        ]
+      },
+      {
+        "query_id": "Q28",
+        "query_type": "ood_general",
+        "mode": "dense",
+        "is_ood_expected": true,
+        "expected_rejected": true,
+        "expected_status": "OUT_OF_DOMAIN",
+        "actual_status": "OUT_OF_DOMAIN",
+        "status_exact_match": true,
+        "is_ood_predicted": true,
+        "rejected_predicted": true,
+        "zero_leakage": true,
+        "correct_rejection": true,
+        "precision_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "top_similarity": 0.769013524055481,
+        "latency_ms": 65.27,
+        "retrieved_doc_ids": []
+      },
+      {
+        "query_id": "Q29",
+        "query_type": "ood_general",
+        "mode": "dense",
+        "is_ood_expected": true,
+        "expected_rejected": true,
+        "expected_status": "OUT_OF_DOMAIN",
+        "actual_status": "OUT_OF_DOMAIN",
+        "status_exact_match": true,
+        "is_ood_predicted": true,
+        "rejected_predicted": true,
+        "zero_leakage": true,
+        "correct_rejection": true,
+        "precision_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "top_similarity": 0.7528201937675476,
+        "latency_ms": 66.54,
+        "retrieved_doc_ids": []
+      },
+      {
+        "query_id": "Q30",
+        "query_type": "near_ood",
+        "mode": "dense",
+        "is_ood_expected": true,
+        "expected_rejected": true,
+        "expected_status": "NO_EVIDENCE",
+        "actual_status": "NO_EVIDENCE",
+        "status_exact_match": true,
+        "is_ood_predicted": false,
+        "rejected_predicted": true,
+        "zero_leakage": true,
+        "correct_rejection": true,
+        "precision_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "top_similarity": 0.8744829893112183,
+        "latency_ms": 73.85,
+        "retrieved_doc_ids": []
+      },
+      {
+        "query_id": "Q31",
+        "query_type": "near_ood",
+        "mode": "dense",
+        "is_ood_expected": true,
+        "expected_rejected": true,
+        "expected_status": "NO_EVIDENCE",
+        "actual_status": "NO_EVIDENCE",
+        "status_exact_match": true,
+        "is_ood_predicted": false,
+        "rejected_predicted": true,
+        "zero_leakage": true,
+        "correct_rejection": true,
+        "precision_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "top_similarity": 0.8421739339828491,
+        "latency_ms": 83.53,
+        "retrieved_doc_ids": []
+      },
+      {
+        "query_id": "Q32",
+        "query_type": "near_ood",
+        "mode": "dense",
+        "is_ood_expected": true,
+        "expected_rejected": true,
+        "expected_status": "NO_EVIDENCE",
+        "actual_status": "NO_EVIDENCE",
+        "status_exact_match": true,
+        "is_ood_predicted": false,
+        "rejected_predicted": true,
+        "zero_leakage": true,
+        "correct_rejection": true,
+        "precision_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "top_similarity": 0.8458654880523682,
+        "latency_ms": 72.78,
+        "retrieved_doc_ids": []
+      },
+      {
+        "query_id": "Q33",
+        "query_type": "near_ood",
+        "mode": "dense",
+        "is_ood_expected": true,
+        "expected_rejected": true,
+        "expected_status": "NO_EVIDENCE",
+        "actual_status": "NO_EVIDENCE",
+        "status_exact_match": true,
+        "is_ood_predicted": false,
+        "rejected_predicted": true,
+        "zero_leakage": true,
+        "correct_rejection": true,
+        "precision_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "top_similarity": 0.820651650428772,
+        "latency_ms": 77.34,
         "retrieved_doc_ids": []
       }
     ],
@@ -555,9 +750,9 @@
         "mean_mrr": 0.9
       },
       "synonym": {
-        "count": 5,
-        "mean_precision_at_5": 0.84,
-        "mean_recall_at_5": 0.4667,
+        "count": 8,
+        "mean_precision_at_5": 0.9,
+        "mean_recall_at_5": 0.4917,
         "mean_mrr": 1.0
       },
       "paraphrase": {
@@ -572,24 +767,24 @@
         "leaked_queries": 0
       },
       "ood_general": {
-        "count": 4,
+        "count": 6,
         "rejection_rate_percent": 100.0,
         "leaked_queries": 0
       },
       "near_ood": {
-        "count": 4,
+        "count": 8,
         "rejection_rate_percent": 100.0,
         "leaked_queries": 0
       }
     },
     "summary": {
-      "total_queries": 24,
-      "in_domain_queries": 13,
-      "rejection_queries": 11,
-      "mean_precision_at_5": 0.8154,
-      "mean_recall_at_5": 0.5577,
-      "mean_mrr": 0.9615,
-      "average_latency_ms": 97.67,
+      "total_queries": 33,
+      "in_domain_queries": 16,
+      "rejection_queries": 17,
+      "mean_precision_at_5": 0.85,
+      "mean_recall_at_5": 0.5531,
+      "mean_mrr": 0.9688,
+      "average_latency_ms": 70.76,
       "ood_rejection_rate_percent": 100.0,
       "safe_rejection_rate_percent": 100.0,
       "status_accuracy_percent": 100.0,
@@ -614,7 +809,7 @@
         "recall_at_k": 0.3333,
         "mrr": 1.0,
         "top_similarity": 0.8984761238098145,
-        "latency_ms": 86.71,
+        "latency_ms": 73.06,
         "retrieved_doc_ids": [
           "DOC06",
           "DOC07",
@@ -639,7 +834,7 @@
         "recall_at_k": 0.5,
         "mrr": 1.0,
         "top_similarity": 0.8936306238174438,
-        "latency_ms": 95.0,
+        "latency_ms": 75.25,
         "retrieved_doc_ids": [
           "DOC03",
           "DOC03",
@@ -664,7 +859,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.8998910188674927,
-        "latency_ms": 85.97,
+        "latency_ms": 77.67,
         "retrieved_doc_ids": [
           "DOC02",
           "DOC07",
@@ -689,7 +884,7 @@
         "recall_at_k": 0.25,
         "mrr": 0.5,
         "top_similarity": 0.8798099160194397,
-        "latency_ms": 88.96,
+        "latency_ms": 75.89,
         "retrieved_doc_ids": [
           "DOC07",
           "DOC06",
@@ -714,7 +909,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.9068173766136169,
-        "latency_ms": 78.75,
+        "latency_ms": 78.23,
         "retrieved_doc_ids": [
           "DOC07",
           "DOC07",
@@ -739,7 +934,7 @@
         "recall_at_k": 0.6667,
         "mrr": 0.5,
         "top_similarity": 0.8874590396881104,
-        "latency_ms": 95.16,
+        "latency_ms": 91.28,
         "retrieved_doc_ids": [
           "DOC05",
           "DOC06",
@@ -764,7 +959,7 @@
         "recall_at_k": 0.3333,
         "mrr": 1.0,
         "top_similarity": 0.8784587383270264,
-        "latency_ms": 94.25,
+        "latency_ms": 78.39,
         "retrieved_doc_ids": [
           "DOC04",
           "DOC01",
@@ -789,7 +984,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.8692104816436768,
-        "latency_ms": 81.1,
+        "latency_ms": 74.58,
         "retrieved_doc_ids": [
           "DOC05",
           "DOC01",
@@ -814,7 +1009,7 @@
         "recall_at_k": 0.3333,
         "mrr": 0.3333,
         "top_similarity": 0.878425657749176,
-        "latency_ms": 84.6,
+        "latency_ms": 77.59,
         "retrieved_doc_ids": [
           "DOC03",
           "DOC01",
@@ -839,7 +1034,7 @@
         "recall_at_k": 0.3333,
         "mrr": 1.0,
         "top_similarity": 0.8421932458877563,
-        "latency_ms": 85.52,
+        "latency_ms": 79.52,
         "retrieved_doc_ids": [
           "DOC06",
           "DOC06",
@@ -864,7 +1059,7 @@
         "recall_at_k": 0.3333,
         "mrr": 1.0,
         "top_similarity": 0.8776530623435974,
-        "latency_ms": 104.08,
+        "latency_ms": 86.98,
         "retrieved_doc_ids": [
           "DOC06",
           "DOC06",
@@ -889,7 +1084,7 @@
         "recall_at_k": 1.0,
         "mrr": 0.3333,
         "top_similarity": 0.8668103814125061,
-        "latency_ms": 91.68,
+        "latency_ms": 84.42,
         "retrieved_doc_ids": [
           "DOC01",
           "DOC01",
@@ -914,7 +1109,7 @@
         "recall_at_k": 0.5,
         "mrr": 1.0,
         "top_similarity": 0.8668305277824402,
-        "latency_ms": 92.85,
+        "latency_ms": 84.08,
         "retrieved_doc_ids": [
           "DOC08",
           "DOC08",
@@ -940,7 +1135,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.8182421922683716,
-        "latency_ms": 59.0,
+        "latency_ms": 56.4,
         "retrieved_doc_ids": []
       },
       {
@@ -960,7 +1155,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.8131863474845886,
-        "latency_ms": 62.33,
+        "latency_ms": 57.87,
         "retrieved_doc_ids": []
       },
       {
@@ -980,7 +1175,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.8384369611740112,
-        "latency_ms": 73.97,
+        "latency_ms": 63.94,
         "retrieved_doc_ids": []
       },
       {
@@ -1000,7 +1195,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.7922691106796265,
-        "latency_ms": 77.97,
+        "latency_ms": 67.3,
         "retrieved_doc_ids": []
       },
       {
@@ -1020,7 +1215,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.7434229850769043,
-        "latency_ms": 82.98,
+        "latency_ms": 64.4,
         "retrieved_doc_ids": []
       },
       {
@@ -1040,7 +1235,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.7977728247642517,
-        "latency_ms": 65.52,
+        "latency_ms": 68.29,
         "retrieved_doc_ids": []
       },
       {
@@ -1060,7 +1255,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.7818849086761475,
-        "latency_ms": 81.9,
+        "latency_ms": 76.25,
         "retrieved_doc_ids": []
       },
       {
@@ -1080,7 +1275,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.8360283970832825,
-        "latency_ms": 65.0,
+        "latency_ms": 68.38,
         "retrieved_doc_ids": []
       },
       {
@@ -1100,7 +1295,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.8382337093353271,
-        "latency_ms": 84.41,
+        "latency_ms": 74.16,
         "retrieved_doc_ids": []
       },
       {
@@ -1120,7 +1315,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.8295092582702637,
-        "latency_ms": 77.53,
+        "latency_ms": 68.55,
         "retrieved_doc_ids": []
       },
       {
@@ -1140,7 +1335,202 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.8366168737411499,
-        "latency_ms": 73.52,
+        "latency_ms": 67.15,
+        "retrieved_doc_ids": []
+      },
+      {
+        "query_id": "Q25",
+        "query_type": "synonym",
+        "mode": "bm25",
+        "is_ood_expected": false,
+        "expected_rejected": false,
+        "expected_status": "OK",
+        "actual_status": "OK",
+        "status_exact_match": true,
+        "is_ood_predicted": false,
+        "rejected_predicted": false,
+        "relevant_hits": 4,
+        "precision_at_k": 0.8,
+        "recall_at_k": 0.5,
+        "mrr": 0.5,
+        "top_similarity": 0.8935210108757019,
+        "latency_ms": 76.87,
+        "retrieved_doc_ids": [
+          "DOC07",
+          "DOC06",
+          "DOC06",
+          "DOC06",
+          "DOC06"
+        ]
+      },
+      {
+        "query_id": "Q26",
+        "query_type": "synonym",
+        "mode": "bm25",
+        "is_ood_expected": false,
+        "expected_rejected": false,
+        "expected_status": "OK",
+        "actual_status": "OK",
+        "status_exact_match": true,
+        "is_ood_predicted": false,
+        "rejected_predicted": false,
+        "relevant_hits": 5,
+        "precision_at_k": 1.0,
+        "recall_at_k": 0.4,
+        "mrr": 1.0,
+        "top_similarity": 0.8609751462936401,
+        "latency_ms": 74.73,
+        "retrieved_doc_ids": [
+          "DOC03",
+          "DOC03",
+          "DOC01",
+          "DOC01",
+          "DOC01"
+        ]
+      },
+      {
+        "query_id": "Q27",
+        "query_type": "synonym",
+        "mode": "bm25",
+        "is_ood_expected": false,
+        "expected_rejected": false,
+        "expected_status": "OK",
+        "actual_status": "OK",
+        "status_exact_match": true,
+        "is_ood_predicted": false,
+        "rejected_predicted": false,
+        "relevant_hits": 5,
+        "precision_at_k": 1.0,
+        "recall_at_k": 0.5,
+        "mrr": 1.0,
+        "top_similarity": 0.9088384509086609,
+        "latency_ms": 83.16,
+        "retrieved_doc_ids": [
+          "DOC01",
+          "DOC01",
+          "DOC01",
+          "DOC01",
+          "DOC03"
+        ]
+      },
+      {
+        "query_id": "Q28",
+        "query_type": "ood_general",
+        "mode": "bm25",
+        "is_ood_expected": true,
+        "expected_rejected": true,
+        "expected_status": "OUT_OF_DOMAIN",
+        "actual_status": "OUT_OF_DOMAIN",
+        "status_exact_match": true,
+        "is_ood_predicted": true,
+        "rejected_predicted": true,
+        "zero_leakage": true,
+        "correct_rejection": true,
+        "precision_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "top_similarity": 0.769013524055481,
+        "latency_ms": 73.95,
+        "retrieved_doc_ids": []
+      },
+      {
+        "query_id": "Q29",
+        "query_type": "ood_general",
+        "mode": "bm25",
+        "is_ood_expected": true,
+        "expected_rejected": true,
+        "expected_status": "OUT_OF_DOMAIN",
+        "actual_status": "OUT_OF_DOMAIN",
+        "status_exact_match": true,
+        "is_ood_predicted": true,
+        "rejected_predicted": true,
+        "zero_leakage": true,
+        "correct_rejection": true,
+        "precision_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "top_similarity": 0.7528201937675476,
+        "latency_ms": 76.15,
+        "retrieved_doc_ids": []
+      },
+      {
+        "query_id": "Q30",
+        "query_type": "near_ood",
+        "mode": "bm25",
+        "is_ood_expected": true,
+        "expected_rejected": true,
+        "expected_status": "NO_EVIDENCE",
+        "actual_status": "NO_EVIDENCE",
+        "status_exact_match": true,
+        "is_ood_predicted": false,
+        "rejected_predicted": true,
+        "zero_leakage": true,
+        "correct_rejection": true,
+        "precision_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "top_similarity": 0.8744829893112183,
+        "latency_ms": 89.2,
+        "retrieved_doc_ids": []
+      },
+      {
+        "query_id": "Q31",
+        "query_type": "near_ood",
+        "mode": "bm25",
+        "is_ood_expected": true,
+        "expected_rejected": true,
+        "expected_status": "NO_EVIDENCE",
+        "actual_status": "NO_EVIDENCE",
+        "status_exact_match": true,
+        "is_ood_predicted": false,
+        "rejected_predicted": true,
+        "zero_leakage": true,
+        "correct_rejection": true,
+        "precision_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "top_similarity": 0.8421739339828491,
+        "latency_ms": 89.24,
+        "retrieved_doc_ids": []
+      },
+      {
+        "query_id": "Q32",
+        "query_type": "near_ood",
+        "mode": "bm25",
+        "is_ood_expected": true,
+        "expected_rejected": true,
+        "expected_status": "NO_EVIDENCE",
+        "actual_status": "NO_EVIDENCE",
+        "status_exact_match": true,
+        "is_ood_predicted": false,
+        "rejected_predicted": true,
+        "zero_leakage": true,
+        "correct_rejection": true,
+        "precision_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "top_similarity": 0.8458654880523682,
+        "latency_ms": 79.07,
+        "retrieved_doc_ids": []
+      },
+      {
+        "query_id": "Q33",
+        "query_type": "near_ood",
+        "mode": "bm25",
+        "is_ood_expected": true,
+        "expected_rejected": true,
+        "expected_status": "NO_EVIDENCE",
+        "actual_status": "NO_EVIDENCE",
+        "status_exact_match": true,
+        "is_ood_predicted": false,
+        "rejected_predicted": true,
+        "zero_leakage": true,
+        "correct_rejection": true,
+        "precision_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "top_similarity": 0.820651650428772,
+        "latency_ms": 70.57,
         "retrieved_doc_ids": []
       }
     ],
@@ -1152,10 +1542,10 @@
         "mean_mrr": 0.9
       },
       "synonym": {
-        "count": 5,
-        "mean_precision_at_5": 0.64,
-        "mean_recall_at_5": 0.5333,
-        "mean_mrr": 0.7667
+        "count": 8,
+        "mean_precision_at_5": 0.75,
+        "mean_recall_at_5": 0.5083,
+        "mean_mrr": 0.7917
       },
       "paraphrase": {
         "count": 3,
@@ -1169,24 +1559,24 @@
         "leaked_queries": 0
       },
       "ood_general": {
-        "count": 4,
+        "count": 6,
         "rejection_rate_percent": 100.0,
         "leaked_queries": 0
       },
       "near_ood": {
-        "count": 4,
+        "count": 8,
         "rejection_rate_percent": 100.0,
         "leaked_queries": 0
       }
     },
     "summary": {
-      "total_queries": 24,
-      "in_domain_queries": 13,
-      "rejection_queries": 11,
-      "mean_precision_at_5": 0.7077,
-      "mean_recall_at_5": 0.5833,
-      "mean_mrr": 0.8205,
-      "average_latency_ms": 82.03,
+      "total_queries": 33,
+      "in_domain_queries": 16,
+      "rejection_queries": 17,
+      "mean_precision_at_5": 0.75,
+      "mean_recall_at_5": 0.5615,
+      "mean_mrr": 0.8229,
+      "average_latency_ms": 75.23,
       "ood_rejection_rate_percent": 100.0,
       "safe_rejection_rate_percent": 100.0,
       "status_accuracy_percent": 100.0,
@@ -1211,7 +1601,7 @@
         "recall_at_k": 0.3333,
         "mrr": 0.5,
         "top_similarity": 0.8984761238098145,
-        "latency_ms": 86.86,
+        "latency_ms": 68.37,
         "retrieved_doc_ids": [
           "DOC07",
           "DOC06",
@@ -1236,7 +1626,7 @@
         "recall_at_k": 0.5,
         "mrr": 1.0,
         "top_similarity": 0.8936306238174438,
-        "latency_ms": 80.53,
+        "latency_ms": 74.17,
         "retrieved_doc_ids": [
           "DOC03",
           "DOC03",
@@ -1261,7 +1651,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.8998910188674927,
-        "latency_ms": 83.52,
+        "latency_ms": 72.76,
         "retrieved_doc_ids": [
           "DOC02",
           "DOC01",
@@ -1286,7 +1676,7 @@
         "recall_at_k": 0.25,
         "mrr": 1.0,
         "top_similarity": 0.8798099160194397,
-        "latency_ms": 72.62,
+        "latency_ms": 71.75,
         "retrieved_doc_ids": [
           "DOC06",
           "DOC06",
@@ -1311,7 +1701,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.9068173766136169,
-        "latency_ms": 559.7,
+        "latency_ms": 79.47,
         "retrieved_doc_ids": [
           "DOC07",
           "DOC07",
@@ -1336,7 +1726,7 @@
         "recall_at_k": 0.3333,
         "mrr": 1.0,
         "top_similarity": 0.8874590396881104,
-        "latency_ms": 152.17,
+        "latency_ms": 80.96,
         "retrieved_doc_ids": [
           "DOC06",
           "DOC06",
@@ -1361,7 +1751,7 @@
         "recall_at_k": 0.6667,
         "mrr": 1.0,
         "top_similarity": 0.8784587383270264,
-        "latency_ms": 131.16,
+        "latency_ms": 83.15,
         "retrieved_doc_ids": [
           "DOC04",
           "DOC03",
@@ -1386,7 +1776,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.8692104816436768,
-        "latency_ms": 98.53,
+        "latency_ms": 80.31,
         "retrieved_doc_ids": [
           "DOC05",
           "DOC02",
@@ -1411,7 +1801,7 @@
         "recall_at_k": 0.3333,
         "mrr": 1.0,
         "top_similarity": 0.878425657749176,
-        "latency_ms": 103.99,
+        "latency_ms": 89.34,
         "retrieved_doc_ids": [
           "DOC06",
           "DOC06",
@@ -1436,7 +1826,7 @@
         "recall_at_k": 0.3333,
         "mrr": 1.0,
         "top_similarity": 0.8421932458877563,
-        "latency_ms": 115.62,
+        "latency_ms": 96.56,
         "retrieved_doc_ids": [
           "DOC06",
           "DOC06",
@@ -1461,7 +1851,7 @@
         "recall_at_k": 0.3333,
         "mrr": 1.0,
         "top_similarity": 0.8776530623435974,
-        "latency_ms": 168.99,
+        "latency_ms": 124.72,
         "retrieved_doc_ids": [
           "DOC06",
           "DOC06",
@@ -1486,7 +1876,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.8668103814125061,
-        "latency_ms": 141.86,
+        "latency_ms": 121.71,
         "retrieved_doc_ids": [
           "DOC04",
           "DOC04",
@@ -1511,7 +1901,7 @@
         "recall_at_k": 0.5,
         "mrr": 1.0,
         "top_similarity": 0.8668305277824402,
-        "latency_ms": 214.88,
+        "latency_ms": 109.19,
         "retrieved_doc_ids": [
           "DOC08",
           "DOC08",
@@ -1537,7 +1927,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.8182421922683716,
-        "latency_ms": 127.08,
+        "latency_ms": 68.86,
         "retrieved_doc_ids": []
       },
       {
@@ -1557,7 +1947,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.8131863474845886,
-        "latency_ms": 1050.92,
+        "latency_ms": 62.39,
         "retrieved_doc_ids": []
       },
       {
@@ -1577,7 +1967,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.8384369611740112,
-        "latency_ms": 127.13,
+        "latency_ms": 77.91,
         "retrieved_doc_ids": []
       },
       {
@@ -1597,7 +1987,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.7922691106796265,
-        "latency_ms": 208.91,
+        "latency_ms": 91.91,
         "retrieved_doc_ids": []
       },
       {
@@ -1617,7 +2007,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.7434229850769043,
-        "latency_ms": 113.39,
+        "latency_ms": 76.44,
         "retrieved_doc_ids": []
       },
       {
@@ -1637,7 +2027,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.7977728247642517,
-        "latency_ms": 133.84,
+        "latency_ms": 78.49,
         "retrieved_doc_ids": []
       },
       {
@@ -1657,7 +2047,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.7818849086761475,
-        "latency_ms": 123.25,
+        "latency_ms": 122.09,
         "retrieved_doc_ids": []
       },
       {
@@ -1677,7 +2067,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.8360283970832825,
-        "latency_ms": 112.71,
+        "latency_ms": 86.42,
         "retrieved_doc_ids": []
       },
       {
@@ -1697,7 +2087,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.8382337093353271,
-        "latency_ms": 110.07,
+        "latency_ms": 94.47,
         "retrieved_doc_ids": []
       },
       {
@@ -1717,7 +2107,7 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.8295092582702637,
-        "latency_ms": 118.0,
+        "latency_ms": 77.11,
         "retrieved_doc_ids": []
       },
       {
@@ -1737,7 +2127,202 @@
         "recall_at_k": 1.0,
         "mrr": 1.0,
         "top_similarity": 0.8366168737411499,
-        "latency_ms": 123.12,
+        "latency_ms": 81.29,
+        "retrieved_doc_ids": []
+      },
+      {
+        "query_id": "Q25",
+        "query_type": "synonym",
+        "mode": "hybrid",
+        "is_ood_expected": false,
+        "expected_rejected": false,
+        "expected_status": "OK",
+        "actual_status": "OK",
+        "status_exact_match": true,
+        "is_ood_predicted": false,
+        "rejected_predicted": false,
+        "relevant_hits": 5,
+        "precision_at_k": 1.0,
+        "recall_at_k": 0.5,
+        "mrr": 1.0,
+        "top_similarity": 0.8935210108757019,
+        "latency_ms": 102.92,
+        "retrieved_doc_ids": [
+          "DOC06",
+          "DOC06",
+          "DOC06",
+          "DOC06",
+          "DOC06"
+        ]
+      },
+      {
+        "query_id": "Q26",
+        "query_type": "synonym",
+        "mode": "hybrid",
+        "is_ood_expected": false,
+        "expected_rejected": false,
+        "expected_status": "OK",
+        "actual_status": "OK",
+        "status_exact_match": true,
+        "is_ood_predicted": false,
+        "rejected_predicted": false,
+        "relevant_hits": 5,
+        "precision_at_k": 1.0,
+        "recall_at_k": 0.6,
+        "mrr": 1.0,
+        "top_similarity": 0.8609751462936401,
+        "latency_ms": 102.1,
+        "retrieved_doc_ids": [
+          "DOC01",
+          "DOC04",
+          "DOC03",
+          "DOC03",
+          "DOC04"
+        ]
+      },
+      {
+        "query_id": "Q27",
+        "query_type": "synonym",
+        "mode": "hybrid",
+        "is_ood_expected": false,
+        "expected_rejected": false,
+        "expected_status": "OK",
+        "actual_status": "OK",
+        "status_exact_match": true,
+        "is_ood_predicted": false,
+        "rejected_predicted": false,
+        "relevant_hits": 5,
+        "precision_at_k": 1.0,
+        "recall_at_k": 0.5,
+        "mrr": 1.0,
+        "top_similarity": 0.9088384509086609,
+        "latency_ms": 103.79,
+        "retrieved_doc_ids": [
+          "DOC01",
+          "DOC03",
+          "DOC01",
+          "DOC01",
+          "DOC01"
+        ]
+      },
+      {
+        "query_id": "Q28",
+        "query_type": "ood_general",
+        "mode": "hybrid",
+        "is_ood_expected": true,
+        "expected_rejected": true,
+        "expected_status": "OUT_OF_DOMAIN",
+        "actual_status": "OUT_OF_DOMAIN",
+        "status_exact_match": true,
+        "is_ood_predicted": true,
+        "rejected_predicted": true,
+        "zero_leakage": true,
+        "correct_rejection": true,
+        "precision_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "top_similarity": 0.769013524055481,
+        "latency_ms": 91.71,
+        "retrieved_doc_ids": []
+      },
+      {
+        "query_id": "Q29",
+        "query_type": "ood_general",
+        "mode": "hybrid",
+        "is_ood_expected": true,
+        "expected_rejected": true,
+        "expected_status": "OUT_OF_DOMAIN",
+        "actual_status": "OUT_OF_DOMAIN",
+        "status_exact_match": true,
+        "is_ood_predicted": true,
+        "rejected_predicted": true,
+        "zero_leakage": true,
+        "correct_rejection": true,
+        "precision_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "top_similarity": 0.7528201937675476,
+        "latency_ms": 88.51,
+        "retrieved_doc_ids": []
+      },
+      {
+        "query_id": "Q30",
+        "query_type": "near_ood",
+        "mode": "hybrid",
+        "is_ood_expected": true,
+        "expected_rejected": true,
+        "expected_status": "NO_EVIDENCE",
+        "actual_status": "NO_EVIDENCE",
+        "status_exact_match": true,
+        "is_ood_predicted": false,
+        "rejected_predicted": true,
+        "zero_leakage": true,
+        "correct_rejection": true,
+        "precision_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "top_similarity": 0.8744829893112183,
+        "latency_ms": 99.37,
+        "retrieved_doc_ids": []
+      },
+      {
+        "query_id": "Q31",
+        "query_type": "near_ood",
+        "mode": "hybrid",
+        "is_ood_expected": true,
+        "expected_rejected": true,
+        "expected_status": "NO_EVIDENCE",
+        "actual_status": "NO_EVIDENCE",
+        "status_exact_match": true,
+        "is_ood_predicted": false,
+        "rejected_predicted": true,
+        "zero_leakage": true,
+        "correct_rejection": true,
+        "precision_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "top_similarity": 0.8421739339828491,
+        "latency_ms": 112.07,
+        "retrieved_doc_ids": []
+      },
+      {
+        "query_id": "Q32",
+        "query_type": "near_ood",
+        "mode": "hybrid",
+        "is_ood_expected": true,
+        "expected_rejected": true,
+        "expected_status": "NO_EVIDENCE",
+        "actual_status": "NO_EVIDENCE",
+        "status_exact_match": true,
+        "is_ood_predicted": false,
+        "rejected_predicted": true,
+        "zero_leakage": true,
+        "correct_rejection": true,
+        "precision_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "top_similarity": 0.8458654880523682,
+        "latency_ms": 85.51,
+        "retrieved_doc_ids": []
+      },
+      {
+        "query_id": "Q33",
+        "query_type": "near_ood",
+        "mode": "hybrid",
+        "is_ood_expected": true,
+        "expected_rejected": true,
+        "expected_status": "NO_EVIDENCE",
+        "actual_status": "NO_EVIDENCE",
+        "status_exact_match": true,
+        "is_ood_predicted": false,
+        "rejected_predicted": true,
+        "zero_leakage": true,
+        "correct_rejection": true,
+        "precision_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "top_similarity": 0.820651650428772,
+        "latency_ms": 100.45,
         "retrieved_doc_ids": []
       }
     ],
@@ -1749,8 +2334,8 @@
         "mean_mrr": 0.9
       },
       "synonym": {
-        "count": 5,
-        "mean_precision_at_5": 0.92,
+        "count": 8,
+        "mean_precision_at_5": 0.95,
         "mean_recall_at_5": 0.5333,
         "mean_mrr": 1.0
       },
@@ -1766,24 +2351,24 @@
         "leaked_queries": 0
       },
       "ood_general": {
-        "count": 4,
+        "count": 6,
         "rejection_rate_percent": 100.0,
         "leaked_queries": 0
       },
       "near_ood": {
-        "count": 4,
+        "count": 8,
         "rejection_rate_percent": 100.0,
         "leaked_queries": 0
       }
     },
     "summary": {
-      "total_queries": 24,
-      "in_domain_queries": 13,
-      "rejection_queries": 11,
-      "mean_precision_at_5": 0.9231,
-      "mean_recall_at_5": 0.5833,
-      "mean_mrr": 0.9615,
-      "average_latency_ms": 181.62,
+      "total_queries": 33,
+      "in_domain_queries": 16,
+      "rejection_queries": 17,
+      "mean_precision_at_5": 0.9375,
+      "mean_recall_at_5": 0.574,
+      "mean_mrr": 0.9688,
+      "average_latency_ms": 89.58,
       "ood_rejection_rate_percent": 100.0,
       "safe_rejection_rate_percent": 100.0,
       "status_accuracy_percent": 100.0,

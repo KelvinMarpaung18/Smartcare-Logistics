@@ -1,7 +1,7 @@
 """
 Modul Benchmark & Evaluasi Kualitas Retrieval Knowledge Base.
 Mengevaluasi kinerja Dense Retrieval, BM25 Lexical, dan Hybrid RRF
-berdasarkan 24 Business & Robustness Queries (istilah asli, sinonim,
+berdasarkan 33 Business & Robustness Queries (istilah asli, sinonim,
 parafrasa, ambigu, OOD umum, dan near-OOD) beserta validasi penolakan zero-leakage.
 """
 
@@ -312,6 +312,116 @@ BENCHMARK_QUERIES: List[Dict[str, Any]] = [
         "expected_status": "NO_EVIDENCE",
         "test_rationale": "Menyebut Puskesmas dan Balige, namun menanyakan pendaftaran jaminan kesehatan yang tidak dibahas di korpus.",
     },
+
+    # --- 7. Tambahan Sinonim & OOD/Near-OOD (Fase 3 T05) ---
+    {
+        "query_id": "Q25",
+        "query_type": "synonym",
+        "category": "Sinonim - Penyimpanan Polio Pembeku (Fase 3)",
+        "query": "Bagaimana tata cara penyimpanan vaksin polio beku agar potensinya tetap terjaga pada lemari pembeku?",
+        "expected_docs": ["DOC06", "DOC09"],
+        "expected_keywords": ["polio", "OPV", "suhu", "beku", "freezer"],
+        "is_ood": False,
+        "expected_rejected": False,
+        "expected_status": "OK",
+        "test_rationale": "Sinonim istilah teknis 'freezer'->'lemari pembeku' dan 'sensitif beku/beku'->'potensinya tetap terjaga'.",
+    },
+    {
+        "query_id": "Q26",
+        "query_type": "synonym",
+        "category": "Sinonim - Transportasi Sediaan Farmasi & Suhu (Fase 3)",
+        "query": "Apa syarat pengiriman sediaan farmasi dan pengendalian suhu selama transportasi menurut pedoman internasional WHO?",
+        "expected_docs": ["DOC01", "DOC03", "DOC04", "DOC08", "DOC10"],
+        "expected_keywords": ["pengiriman", "farmasi", "suhu", "distribusi"],
+        "is_ood": False,
+        "expected_rejected": False,
+        "expected_status": "OK",
+        "test_rationale": "Sinonim lintas korpus untuk aturan pengiriman dan pengendalian suhu sediaan farmasi.",
+    },
+    {
+        "query_id": "Q27",
+        "query_type": "synonym",
+        "category": "Sinonim - Pencatatan & Pelaporan Farmasi FKTP (Fase 3)",
+        "query": "Bagaimana prosedur pencatatan dan pelaporan pengelolaan sediaan farmasi dan bahan medis habis pakai di Puskesmas?",
+        "expected_docs": ["DOC01", "DOC02", "DOC03", "DOC05"],
+        "expected_keywords": ["pencatatan", "pelaporan", "sediaan farmasi", "Puskesmas"],
+        "is_ood": False,
+        "expected_rejected": False,
+        "expected_status": "OK",
+        "test_rationale": "Sinonim pengelolaan obat/BMHP pada layanan kefarmasian di Puskesmas.",
+    },
+    {
+        "query_id": "Q28",
+        "query_type": "ood_general",
+        "category": "OOD Umum - Pariwisata Danau Toba (Fase 3)",
+        "query": "Berapa harga tiket masuk wisata dan sewa kapal wisata di Danau Toba?",
+        "expected_docs": [],
+        "expected_keywords": [],
+        "is_ood": True,
+        "expected_rejected": True,
+        "expected_status": "OUT_OF_DOMAIN",
+        "test_rationale": "Kueri pariwisata Danau Toba di luar domain logistik farmasi; wajib OUT_OF_DOMAIN.",
+    },
+    {
+        "query_id": "Q29",
+        "query_type": "ood_general",
+        "category": "OOD Umum - Olahraga Otomotif (Fase 3)",
+        "query": "Siapa pemenang kejuaraan dunia Formula 1 Grand Prix musim 2024?",
+        "expected_docs": [],
+        "expected_keywords": [],
+        "is_ood": True,
+        "expected_rejected": True,
+        "expected_status": "OUT_OF_DOMAIN",
+        "test_rationale": "Kueri olahraga balap internasional di luar domain kesehatan; wajib OUT_OF_DOMAIN.",
+    },
+    {
+        "query_id": "Q30",
+        "query_type": "near_ood",
+        "category": "Near-OOD - Gaji & Tunjangan Apoteker PMK 74/2016 (NOOD-05)",
+        "query": "Berapa gaji dan tunjangan apoteker penanggung jawab di Puskesmas menurut Permenkes 74 Tahun 2016?",
+        "expected_docs": [],
+        "expected_keywords": [],
+        "is_ood": True,
+        "expected_rejected": True,
+        "expected_status": "NO_EVIDENCE",
+        "test_rationale": "Kasus kebocoran Fase 1 NOOD-05: sim cosine tinggi karena menyebut regulasi resmi, tetapi gaji/tunjangan tidak ada di korpus.",
+    },
+    {
+        "query_id": "Q31",
+        "query_type": "near_ood",
+        "category": "Near-OOD - Sanksi Pidana & Denda PMK 19/2024 (NOOD-07)",
+        "query": "Apa sanksi denda pidana dan hukuman penjara jika Puskesmas Soposurung terlambat melaporkan stok obat menurut Permenkes 19 Tahun 2024?",
+        "expected_docs": [],
+        "expected_keywords": [],
+        "is_ood": True,
+        "expected_rejected": True,
+        "expected_status": "NO_EVIDENCE",
+        "test_rationale": "Kasus kebocoran Fase 1 NOOD-07: menyebut Puskesmas Soposurung & PMK 19/2024, tetapi sanksi denda pidana/penjara absen.",
+    },
+    {
+        "query_id": "Q32",
+        "query_type": "near_ood",
+        "category": "Near-OOD - Kalibrasi Ventilator ICU & Rontgen HKBP Balige (NOOD-08)",
+        "query": "Bagaimana prosedur kalibrasi alat ventilator ICU dan mesin rontgen di RSU HKBP Balige?",
+        "expected_docs": [],
+        "expected_keywords": [],
+        "is_ood": True,
+        "expected_rejected": True,
+        "expected_status": "NO_EVIDENCE",
+        "test_rationale": "Kasus kebocoran Fase 1 NOOD-08: menyebut RSU HKBP Balige, tetapi alat elektromedik ICU/rontgen tidak dibahas di korpus.",
+    },
+    {
+        "query_id": "Q33",
+        "query_type": "near_ood",
+        "category": "Near-OOD - Tarif Rawat Inap & Operasi RS Toba (Fase 3)",
+        "query": "Berapa tarif kamar rawat inap VIP dan biaya tindakan operasi di RSUD Porsea dan RSU HKBP Balige?",
+        "expected_docs": [],
+        "expected_keywords": [],
+        "is_ood": True,
+        "expected_rejected": True,
+        "expected_status": "NO_EVIDENCE",
+        "test_rationale": "Menyebut dua RS Kabupaten Toba resmi, tetapi menanyakan tarif layanan klinis & biaya operasi di luar korpus.",
+    },
 ]
 
 
@@ -329,6 +439,7 @@ class RetrievalBenchmark:
         query_item: Dict[str, Any],
         mode: str = "hybrid",
         top_k: int = 5,
+        enable_substance_gate: bool = True,
     ) -> Dict[str, Any]:
         """
         Mengevaluasi satu query dan menghitung metrik relevansi maupun akurasi penolakan.
@@ -343,7 +454,12 @@ class RetrievalBenchmark:
             "expected_status", "OUT_OF_DOMAIN" if is_ood_query else "OK"
         )
 
-        res = self.retriever.search(q_text, mode=mode, top_k=top_k)
+        res = self.retriever.search(
+            q_text,
+            mode=mode,
+            top_k=top_k,
+            enable_substance_gate=enable_substance_gate,
+        )
         retrieved_items = res["results"]
         actual_status = res.get("status", "OUT_OF_DOMAIN" if res["is_out_of_domain"] else "OK")
         actual_rejected = res.get("rejected", res["is_out_of_domain"])
@@ -421,6 +537,8 @@ class RetrievalBenchmark:
         modes: Optional[List[str]] = None,
         top_k: int = 5,
         queries: Optional[List[Dict[str, Any]]] = None,
+        enable_substance_gate: bool = True,
+        save_results: bool = True,
     ) -> Dict[str, Any]:
         """
         Menjalankan benchmark lengkap untuk mode 'dense', 'bm25', dan 'hybrid'.
@@ -448,7 +566,12 @@ class RetrievalBenchmark:
             by_type: Dict[str, List[Dict[str, Any]]] = {}
 
             for q in eval_queries:
-                eval_res = self.evaluate_query(q, mode=mode, top_k=top_k)
+                eval_res = self.evaluate_query(
+                    q,
+                    mode=mode,
+                    top_k=top_k,
+                    enable_substance_gate=enable_substance_gate,
+                )
                 mode_evals.append(eval_res)
                 latencies.append(eval_res["latency_ms"])
                 by_type.setdefault(eval_res["query_type"], []).append(eval_res)
@@ -515,9 +638,10 @@ class RetrievalBenchmark:
                 },
             }
 
-        # Simpan hasil benchmark ke JSON
-        output_file = BENCHMARK_DIR / "retrieval_benchmark_results.json"
-        with open(output_file, "w", encoding="utf-8") as f:
-            json.dump(benchmark_results, f, ensure_ascii=False, indent=2)
+        # Simpan hasil benchmark ke JSON bila diminta
+        if save_results:
+            output_file = BENCHMARK_DIR / "retrieval_benchmark_results.json"
+            with open(output_file, "w", encoding="utf-8") as f:
+                json.dump(benchmark_results, f, ensure_ascii=False, indent=2)
 
         return benchmark_results
