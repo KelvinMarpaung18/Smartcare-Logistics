@@ -438,7 +438,7 @@ async def test_web_ui_fase4_markdown_formatting_welcome_card_and_mode_demo_accor
 
     demo = create_gradio_app(runtime=runtime)
     accordions = [c for c in demo.blocks.values() if isinstance(c, gr.Accordion)]
-    mode_demo = [a for a in accordions if a.label == "Mode Demo"]
+    mode_demo = [a for a in accordions if a.label == "Template Pertanyaan Uji"]
     assert len(mode_demo) == 1
     assert mode_demo[0].open is False
 

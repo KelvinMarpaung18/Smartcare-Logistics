@@ -65,27 +65,27 @@ WELCOME_EXAMPLES: List[str] = [
 
 DEMO_SCENARIOS: List[Tuple[str, str]] = [
     (
-        "Stok & Rute M1",
+        "Cek Stok & Rute RSUD Porsea",
         "Periksa ketersediaan stok vaksin yang membutuhkan rantai dingin di Pasar Balige (FAC_S0_BALIGE) dan hitung rute terpendek ke RSUD Porsea (S1).",
     ),
     (
-        "Suhu Rantai Dingin",
+        "SOP Suhu Vaksin (Sitasi)",
         "Berapa standar suhu penyimpanan cold chain vaksin sensitif beku di Puskesmas dan cold box?",
     ),
     (
-        "Lanjutan Multi-Turn",
+        "Alokasi Armada Sesi 1 (Lanjutan)",
         "Berdasarkan stok vaksin tersebut, alokasikan armada untuk sesi 1 (RSUD_Porsea, RSU_HKBP_Balige, Puskesmas_Tandang_Buhit, Puskesmas_Laguboti) tanpa membuat pesanan dulu.",
     ),
     (
-        "Uji OOD (Luar Domain)",
+        "Uji Tolak Topik Luar (OOD)",
         "Bagaimana resep bumbu memasak ikan mas arsik khas Balige Danau Toba?",
     ),
     (
-        "Uji Near-OOD (Gaji)",
+        "Uji Tolak Tanpa Bukti (Near-OOD)",
         "Berapa gaji dan tunjangan apoteker penanggung jawab di Puskesmas menurut Permenkes 74 Tahun 2016?",
     ),
     (
-        "Uji Self-Correction",
+        "Uji Koreksi Armada (Self-Correction)",
         "Kirimkan 10 vial vaksin DPT (INV_VAC_DPT_01) dari FAC_S0_BALIGE ke FAC_S1_PORSEA dengan shipment_id SHP-WEB-005. Coba gunakan kendaraan VEH_A2 terlebih dahulu; jika ditolak karena rantai dingin, koreksi sendiri ke armada cold-chain yang sesuai.",
     ),
 ]
@@ -1486,7 +1486,7 @@ def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Block
                     send_btn = gr.Button("Kirim", variant="primary", scale=1, min_width=90, elem_classes=["sc-primary-btn"])
 
                 demo_bindings: List[Tuple[gr.Button, str]] = []
-                with gr.Accordion("Mode Demo", open=False):
+                with gr.Accordion("Template Pertanyaan Uji", open=False):
                     with gr.Row(elem_classes=["sc-chip-row"]):
                         for btn_label, prompt_text in DEMO_SCENARIOS[:3]:
                             btn = gr.Button(btn_label, size="sm", elem_classes=["sc-chip-btn"])

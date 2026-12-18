@@ -357,7 +357,7 @@ Milestone 5 mengemas seluruh subsistem Milestone 1 s.d. Milestone 4 ke dalam das
 
 ### ✨ Fitur Transparansi, Multi-Turn, & Human-in-the-Loop
 1. **Layar Utama Fokus Chat & Kartu Sambutan Toba**:
-   * Area chat awal menampilkan kartu sambutan **"Asisten Logistik Farmasi RS Kabupaten Toba"** beserta 4 contoh pertanyaan berbahasa pengguna yang mengisi kotak input saat diklik; 6 tombol uji lanjutan dirapikan ke dalam accordion **Mode Demo** (tertutup secara default), dengan format teks rapi (`→` dan `A-star`).
+   * Area chat awal menampilkan kartu sambutan **"Asisten Logistik Farmasi RS Kabupaten Toba"** beserta 4 contoh pertanyaan berbahasa pengguna yang mengisi kotak input saat diklik; 6 tombol uji lanjutan dirapikan ke dalam accordion **Template Pertanyaan Uji** (tertutup secara default), dengan format teks rapi (`→` dan `A-star`).
 2. **Dialog Interaktif & Streaming Bertahap (`stream_chat_turn`)**:
    * Menampilkan progres siklus ReAct secara *real-time* (status koneksi MCP, iterasi penalaran, pemanggilan alat) melalui callback `on_event` di [`agent_core.py`](src/smartcare_logistics/agent_core.py), lalu mengalirkan jawaban akhir terverifikasi secara bertahap.
 3. **Manajemen Sesi Multi-Turn (`gr.State`)**:
