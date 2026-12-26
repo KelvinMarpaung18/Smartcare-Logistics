@@ -20,6 +20,8 @@ from google.genai import types
 from smartcare_logistics.agent_config import (
     AgentConfig,
     DEFAULT_GEMINI_MODEL,
+    DEFAULT_GEMINI_TEMPERATURE,
+    DEFAULT_GEMINI_TOP_P,
     DEFAULT_MAX_ITERATIONS,
     GeminiConfigurationError,
     create_gemini_client,
@@ -399,3 +401,34 @@ def test_mcp_bridge_stdio_transport_strips_gemini_api_key_from_child_env(monkeyp
     transport = bridge._build_stdio_transport()
     assert "GEMINI_API_KEY" not in (transport.env or {})
     assert "GOOGLE_API_KEY" not in (transport.env or {})
+
+
+def test_agent_config_temperature_and_top_p_defaults_env_and_validation():
+    """Memastikan parameter decoding temperature dan top_p tervalidasi, muncul di repr/safe_dict, dan mendukung env."""
+    cfg_default = AgentConfig.from_env(environ={})
+    assert cfg_default.temperature == DEFAULT_GEMINI_TEMPERATURE == 0.1
+    assert cfg_default.top_p == DEFAULT_GEMINI_TOP_P == 0.9
+    assert "top_p=0.9" in repr(cfg_default)
+    assert cfg_default.to_safe_dict()["temperature"] == 0.1
+    assert cfg_default.to_safe_dict()["top_p"] == 0.9
+
+    cfg_env = AgentConfig.from_env(
+        environ={
+            "SMARTCARE_GEMINI_TEMPERATURE": "0.25",
+            "SMARTCARE_GEMINI_TOP_P": "0.8",
+        }
+    )
+    assert cfg_env.temperature == 0.25
+    assert cfg_env.top_p == 0.8
+    assert cfg_env.to_safe_dict()["top_p"] == 0.8
+
+    for bad_temp in (-0.1, 2.5):
+        with pytest.raises(GeminiConfigurationError):
+            AgentConfig(temperature=bad_temp)
+
+    for bad_top_p in (0.0, 1.2):
+        with pytest.raises(GeminiConfigurationError):
+            AgentConfig(top_p=bad_top_p)
+
+    with pytest.raises(GeminiConfigurationError):
+        AgentConfig.from_env(environ={"SMARTCARE_GEMINI_TOP_P": "bukan_angka"})

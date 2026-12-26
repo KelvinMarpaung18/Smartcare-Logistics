@@ -20,6 +20,8 @@ DEFAULT_MAX_ITERATIONS = 8
 DEFAULT_MCP_STARTUP_TIMEOUT_SECONDS = 30.0
 DEFAULT_MCP_CALL_TIMEOUT_SECONDS = 90.0
 DEFAULT_GEMINI_TIMEOUT_SECONDS = 60.0
+DEFAULT_GEMINI_TEMPERATURE = 0.1
+DEFAULT_GEMINI_TOP_P = 0.9
 
 _PLACEHOLDER_KEYS = frozenset({
     "your_gemini_api_key_here",
@@ -56,7 +58,8 @@ class AgentConfig:
     mcp_startup_timeout_seconds: float = DEFAULT_MCP_STARTUP_TIMEOUT_SECONDS
     mcp_call_timeout_seconds: float = DEFAULT_MCP_CALL_TIMEOUT_SECONDS
     gemini_timeout_seconds: float = DEFAULT_GEMINI_TIMEOUT_SECONDS
-    temperature: float = 0.1
+    temperature: float = DEFAULT_GEMINI_TEMPERATURE
+    top_p: float = DEFAULT_GEMINI_TOP_P
     include_thoughts: bool = False
     gemini_api_key: Optional[str] = field(default=None, repr=False, compare=False)
 
@@ -71,6 +74,10 @@ class AgentConfig:
             raise GeminiConfigurationError("mcp_call_timeout_seconds harus > 0.")
         if self.gemini_timeout_seconds <= 0:
             raise GeminiConfigurationError("gemini_timeout_seconds harus > 0.")
+        if not (0.0 <= self.temperature <= 2.0):
+            raise GeminiConfigurationError("temperature harus berada pada rentang 0.0 s/d 2.0.")
+        if not (0.0 < self.top_p <= 1.0):
+            raise GeminiConfigurationError("top_p harus berada pada rentang (0.0, 1.0].")
 
     def __repr__(self) -> str:
         return (
@@ -80,6 +87,7 @@ class AgentConfig:
             f"mcp_call_timeout_seconds={self.mcp_call_timeout_seconds!r}, "
             f"gemini_timeout_seconds={self.gemini_timeout_seconds!r}, "
             f"temperature={self.temperature!r}, "
+            f"top_p={self.top_p!r}, "
             f"include_thoughts={self.include_thoughts!r}, "
             f"gemini_api_key={mask_api_key(self.gemini_api_key)!r})"
         )
@@ -110,6 +118,18 @@ class AgentConfig:
                 or DEFAULT_MCP_CALL_TIMEOUT_SECONDS
             )
             gemini_to = float(env.get("GEMINI_TIMEOUT_SECONDS") or DEFAULT_GEMINI_TIMEOUT_SECONDS)
+            raw_temp = env.get("SMARTCARE_GEMINI_TEMPERATURE")
+            temperature = (
+                float(raw_temp)
+                if raw_temp is not None and str(raw_temp).strip() != ""
+                else DEFAULT_GEMINI_TEMPERATURE
+            )
+            raw_top_p = env.get("SMARTCARE_GEMINI_TOP_P")
+            top_p = (
+                float(raw_top_p)
+                if raw_top_p is not None and str(raw_top_p).strip() != ""
+                else DEFAULT_GEMINI_TOP_P
+            )
         except ValueError as exc:
             raise GeminiConfigurationError(
                 "Nilai konfigurasi numerik environment variable tidak valid."
@@ -121,6 +141,8 @@ class AgentConfig:
             mcp_startup_timeout_seconds=mcp_startup_to,
             mcp_call_timeout_seconds=mcp_call_to,
             gemini_timeout_seconds=gemini_to,
+            temperature=temperature,
+            top_p=top_p,
             gemini_api_key=cleaned_key,
         )
         if require_api_key:
@@ -149,6 +171,7 @@ class AgentConfig:
             "mcp_call_timeout_seconds": self.mcp_call_timeout_seconds,
             "gemini_timeout_seconds": self.gemini_timeout_seconds,
             "temperature": self.temperature,
+            "top_p": self.top_p,
             "include_thoughts": self.include_thoughts,
             "gemini_api_key_configured": bool(
                 self.gemini_api_key
