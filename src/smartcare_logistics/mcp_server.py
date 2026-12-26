@@ -80,6 +80,18 @@ class OrderItemInput(BaseModel):
     )
 
 
+class MCPToolErrorPayload(BaseModel):
+    """Schema keluaran terstruktur Pydantic untuk seluruh respons galat/penolakan MCP tools."""
+
+    model_config = ConfigDict(extra="allow")
+
+    ok: Literal[False] = False
+    status: str = Field(..., min_length=1)
+    error_code: str = Field(..., min_length=1)
+    message: str = Field(..., min_length=1)
+    is_simulation_data: bool = True
+
+
 def _error_payload(
     error_code: str,
     message: str,
@@ -96,7 +108,7 @@ def _error_payload(
     }
     if extra:
         payload.update(extra)
-    return payload
+    return MCPToolErrorPayload.model_validate(payload).model_dump()
 
 
 def _estimate_item_unit_weight(inv_item: Dict[str, Any], override_kg: Optional[float]) -> float:

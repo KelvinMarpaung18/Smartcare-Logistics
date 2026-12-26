@@ -18,12 +18,13 @@ import inspect
 import json
 import logging
 import re
-from typing import Any, AsyncIterator, Callable, Dict, List, Optional, Protocol, Set, Tuple
+from typing import Any, AsyncIterator, Callable, Dict, List, Literal, Optional, Protocol, Set, Tuple
 import uuid
 
 from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
+from pydantic import BaseModel, ConfigDict, Field
 
 from smartcare_logistics.agent_config import (
     AgentConfig,
@@ -312,6 +313,81 @@ class AgentResponse:
             "pending_order": self.pending_order,
             "trace": self.trace.to_dict(),
         }
+
+    def to_pydantic(self) -> "AgentResponseSchema":
+        """Memvalidasi dan mengonversi respons agen ke skema Pydantic v2 ketat."""
+        return AgentResponseSchema.model_validate(self.to_dict())
+
+    def to_json(self, *, indent: Optional[int] = None) -> str:
+        """Menghasilkan string JSON tervalidasi Pydantic dari `AgentResponse`."""
+        return self.to_pydantic().model_dump_json(indent=indent)
+
+
+class VerifiedCitationSchema(BaseModel):
+    """Schema keluaran Pydantic ketat untuk satu sitasi dokumen terverifikasi."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    chunk_id: str = Field(..., min_length=1)
+    document_id: str = Field(..., min_length=1)
+    document_name: str = Field(..., min_length=1)
+    document_title: str = ""
+    page_number: int = Field(..., ge=1)
+    retrieval_score: Optional[float] = None
+    dense_similarity: Optional[float] = None
+    bm25_score: Optional[float] = None
+    excerpt: str = ""
+
+
+class TraceStepSchema(BaseModel):
+    """Schema keluaran Pydantic ketat untuk satu langkah `AgentTrace`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    session_id: str = Field(..., min_length=1)
+    user_query: str
+    step_index: int = Field(..., ge=1)
+    action_type: str = Field(..., min_length=1)
+    tool_name: Optional[str] = None
+    tool_args: Optional[Dict[str, Any]] = None
+    observation_status: str = "PENDING"
+    observation_summary: str = ""
+    self_correction_note: Optional[str] = None
+    grounding_status: Optional[str] = None
+    citation_ids: List[str] = Field(default_factory=list)
+    termination_reason: Optional[str] = None
+    final_status: Optional[str] = None
+
+
+class AgentTraceSchema(BaseModel):
+    """Schema keluaran Pydantic ketat untuk objek `AgentTrace`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    session_id: str = Field(..., min_length=1)
+    user_query: str
+    steps: List[TraceStepSchema] = Field(default_factory=list)
+    termination_reason: str
+    final_status: str
+
+
+class AgentResponseSchema(BaseModel):
+    """Schema keluaran Pydantic ketat untuk respons akhir `SmartCareReActAgent.run()`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    session_id: str = Field(..., min_length=1)
+    status: Literal["SUCCESS", "ABSTAINED", "ERROR", "MAX_ITERATIONS_REACHED", "INVALID_CITATION"]
+    answer: str
+    verified_citations: List[VerifiedCitationSchema] = Field(default_factory=list)
+    grounding_status: str = Field(..., min_length=1)
+    source_types: List[str] = Field(default_factory=list)
+    simulation_labels: List[str] = Field(default_factory=list)
+    iterations_used: int = Field(..., ge=0)
+    error_code: Optional[str] = None
+    termination_reason: str = Field(..., min_length=1)
+    pending_order: Optional[Dict[str, Any]] = None
+    trace: AgentTraceSchema
 
 
 def build_agent_system_instruction() -> str:

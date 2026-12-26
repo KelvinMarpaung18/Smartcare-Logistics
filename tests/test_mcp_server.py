@@ -23,7 +23,7 @@ from fastmcp.client.transports import PythonStdioTransport
 from smartcare_logistics.database import OperationalDatabase
 from smartcare_logistics.knowledge_base.config import CHROMA_DB_DIR, LEXICAL_INDEX_DIR
 from smartcare_logistics.knowledge_base.retriever import KnowledgeBaseRetriever
-from smartcare_logistics.mcp_server import create_mcp_server
+from smartcare_logistics.mcp_server import MCPToolErrorPayload, create_mcp_server
 from smartcare_logistics.search import GRAPH, a_star_search, compute_admissible_heuristic, uniform_cost_search
 
 
@@ -1028,3 +1028,49 @@ async def test_mcp_search_kb_returns_friendly_error_when_embedding_model_not_cac
         assert res.data["error_code"] == "EMBEDDING_MODEL_NOT_READY"
         assert res.data["status"] == "SERVICE_UNAVAILABLE"
         assert "belum terunduh" in res.data["message"]
+
+
+@pytest.mark.anyio
+async def test_mcp_error_payload_enforces_pydantic_schema(tmp_path):
+    """Memastikan respons galat MCP tools mematuhi skema keluaran Pydantic `MCPToolErrorPayload`."""
+    from pydantic import ValidationError
+
+    # Payload valid dengan extra field (misalnya available_nodes) harus lolos
+    ok_model = MCPToolErrorPayload.model_validate({
+        "ok": False,
+        "status": "ERROR",
+        "error_code": "INVALID_NODE",
+        "message": "Node tidak valid.",
+        "is_simulation_data": True,
+        "available_nodes": ["S0", "S1"],
+    })
+    assert ok_model.error_code == "INVALID_NODE"
+    assert ok_model.model_dump()["available_nodes"] == ["S0", "S1"]
+
+    # Payload tidak valid harus ditolak Pydantic
+    with pytest.raises(ValidationError):
+        MCPToolErrorPayload.model_validate({
+            "ok": True,
+            "status": "ERROR",
+            "error_code": "INVALID_NODE",
+            "message": "Seharusnya gagal karena ok=True.",
+        })
+    with pytest.raises(ValidationError):
+        MCPToolErrorPayload.model_validate({
+            "ok": False,
+            "status": "ERROR",
+            "error_code": "",
+            "message": "error_code tidak boleh kosong.",
+        })
+
+    # Respons galat nyata dari MCP tool juga harus lolos validasi Pydantic
+    server = create_mcp_server(db_path=tmp_path / "err_schema.db", retriever=_StubKnowledgeRetriever(), auto_seed=True)
+    async with Client(server) as client:
+        res_bad_node = await client.call_tool(
+            "optimize_delivery_route",
+            {"origin_node": "S0", "destination_node": "S99"},
+        )
+        assert not res_bad_node.is_error
+        validated = MCPToolErrorPayload.model_validate(res_bad_node.data)
+        assert validated.ok is False
+        assert validated.error_code == "INVALID_NODE"
