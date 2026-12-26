@@ -44,9 +44,11 @@ from smartcare_logistics.grounding import (
 from smartcare_logistics.knowledge_base.embedding import check_embedding_model_availability
 from smartcare_logistics.mcp_client import MCPToolBridge
 from smartcare_logistics.mcp_server import create_mcp_server
+from smartcare_logistics.observability import StructuredTraceLogger
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 DEFAULT_WEB_DB_PATH = REPO_ROOT / "data" / "smartcare_web.db"
+DEFAULT_TRACE_LOG_PATH = REPO_ROOT / "logs" / "trace.jsonl"
 
 MCP_TOOL_CATALOG: List[Tuple[str, str, str]] = [
     ("check_inventory_stock", "M4 SQLite", "Cek stok obat, vaksin & syarat suhu"),
@@ -907,6 +909,7 @@ class SmartCareWebRuntime:
         environ: Optional[Dict[str, str]] = None,
         stream_delay_seconds: float = 0.015,
         preload_kb: bool = False,
+        trace_log_path: Optional[Path] = None,
     ) -> None:
         self.environ = dict(environ) if environ is not None else load_dotenv_file()
         self.base_config = base_config or AgentConfig.from_env(
@@ -914,6 +917,15 @@ class SmartCareWebRuntime:
             require_api_key=False,
         )
         self.db_path = Path(db_path) if db_path is not None else DEFAULT_WEB_DB_PATH
+        if trace_log_path is not None:
+            resolved_log_path = Path(trace_log_path)
+        elif self.environ.get("SMARTCARE_TRACE_LOG_PATH", "").strip():
+            resolved_log_path = Path(self.environ["SMARTCARE_TRACE_LOG_PATH"].strip())
+        elif db_path is None:
+            resolved_log_path = DEFAULT_TRACE_LOG_PATH
+        else:
+            resolved_log_path = self.db_path.parent / "trace.jsonl"
+        self.trace_logger = StructuredTraceLogger(log_path=resolved_log_path)
         self.llm_client = llm_client
         self.stream_delay_seconds = float(stream_delay_seconds)
         self.kb_startup_error: Optional[str] = None
@@ -1080,6 +1092,7 @@ async def stream_chat_turn(
         config=config,
         mcp_bridge=bridge,
         llm_client=runtime.llm_client,
+        trace_logger=runtime.trace_logger,
     )
     event_queue: asyncio.Queue[Optional[Dict[str, Any]]] = asyncio.Queue()
     mcp_connected = False

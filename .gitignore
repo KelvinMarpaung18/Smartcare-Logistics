@@ -28,3 +28,6 @@ knowledge_base/chunks/chunks_*.json
 
 # Generated runtime operational SQLite databases (recreated idempotently via database.py)
 data/*.db
+
+# Generated AgentOps observability trace logs
+logs/

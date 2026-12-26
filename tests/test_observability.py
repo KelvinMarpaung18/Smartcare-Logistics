@@ -316,3 +316,55 @@ async def test_agent_streaming_preserves_usage_metadata_in_telemetry(tmp_path):
     assert res.telemetry["output_tokens"] == 15
     assert res.telemetry["total_tokens"] == 105
     assert len(trace_logger.records) == 1
+
+
+@pytest.mark.anyio
+async def test_web_ui_runtime_writes_latency_trace_to_jsonl(tmp_path):
+    """Aplikasi web menulis trace latensi terstruktur ke trace.jsonl dan default mengarah ke logs/trace.jsonl."""
+    from smartcare_logistics.web_ui import (
+        DEFAULT_TRACE_LOG_PATH,
+        SmartCareWebRuntime,
+        create_initial_session_state,
+        stream_chat_turn,
+    )
+
+    assert DEFAULT_TRACE_LOG_PATH.parent.name == "logs"
+    assert DEFAULT_TRACE_LOG_PATH.name == "trace.jsonl"
+
+    adapter = _ReplayWithUsageAdapter([
+        types.GenerateContentResponse(
+            candidates=[
+                types.Candidate(
+                    content=types.Content(
+                        role="model",
+                        parts=[types.Part.from_text(text="Halo dari Web UI.")],
+                    )
+                )
+            ],
+            usage_metadata=types.GenerateContentResponseUsageMetadata(
+                prompt_token_count=40,
+                candidates_token_count=10,
+                total_token_count=50,
+            ),
+        )
+    ])
+    custom_log = tmp_path / "logs" / "trace.jsonl"
+    runtime = SmartCareWebRuntime(
+        db_path=tmp_path / "web_obs.db",
+        retriever=_StubRetriever(),
+        llm_client=adapter,
+        environ={"GEMINI_API_KEY": "dummy_web_obs_key"},
+        stream_delay_seconds=0.0,
+        trace_log_path=custom_log,
+    )
+    frames = []
+    async for frame in stream_chat_turn(runtime, "Halo SmartCare", [], create_initial_session_state()):
+        frames.append(frame)
+
+    assert len(frames) >= 1
+    assert custom_log.is_file()
+    records = load_jsonl_trace_records(custom_log)
+    assert len(records) == 1
+    assert records[0]["telemetry"]["total_tokens"] == 50
+    assert records[0]["telemetry"]["total_ms"] >= 0.0
+    assert "dummy_web_obs_key" not in custom_log.read_text(encoding="utf-8")
