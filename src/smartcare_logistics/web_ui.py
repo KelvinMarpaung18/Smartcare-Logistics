@@ -32,6 +32,7 @@ from smartcare_logistics.agent_core import (
     AgentResponse,
     GeminiLLMProtocol,
     SmartCareReActAgent,
+    _format_cit_tags_for_display,
 )
 from smartcare_logistics.cli import load_dotenv_file
 from smartcare_logistics.grounding import (
@@ -1095,12 +1096,14 @@ async def stream_chat_turn(
                 on_event=_on_event,
                 force_read_only=bool(read_only_mode),
                 require_order_confirmation=True,
+                stream_tokens=True,
             )
         finally:
             await event_queue.put(None)
 
     agent_task = asyncio.create_task(_run_agent())
     response: Optional[AgentResponse] = None
+    streamed_live_tokens = False
 
     try:
         while True:
@@ -1141,6 +1144,20 @@ async def stream_chat_turn(
                     )
                 live_events.append(
                     f"Selesai {tname}: {obs_st} — {step.get('observation_summary', '')}"
+                )
+            elif ev_type == "token":
+                acc_text = str(ev.get("text") or "")
+                if acc_text.strip():
+                    streamed_live_tokens = True
+                    preview = format_markdown_display(
+                        _format_cit_tags_for_display(
+                            sanitize_error_text(acc_text, config.gemini_api_key)
+                        )
+                    )
+                    messages[-1] = {"role": "assistant", "content": preview}
+            elif ev_type == "guardrail_block":
+                live_events.append(
+                    f"Guardrail Keamanan: {ev.get('reason') or 'Permintaan diblokir.'}"
                 )
 
             yield (
@@ -1226,12 +1243,16 @@ async def stream_chat_turn(
         read_only_mode=read_only_mode,
     )
 
-    stream_chunks = _chunk_text_for_streaming(display_text, words_per_chunk=8)
-    for idx, chunk in enumerate(stream_chunks):
-        messages[-1] = {"role": "assistant", "content": chunk}
+    if streamed_live_tokens:
+        messages[-1] = {"role": "assistant", "content": display_text}
         yield ("", messages, state, sources_html, trace_html, mcp_html)
-        if runtime.stream_delay_seconds > 0 and idx < len(stream_chunks) - 1:
-            await asyncio.sleep(runtime.stream_delay_seconds)
+    else:
+        stream_chunks = _chunk_text_for_streaming(display_text, words_per_chunk=8)
+        for idx, chunk in enumerate(stream_chunks):
+            messages[-1] = {"role": "assistant", "content": chunk}
+            yield ("", messages, state, sources_html, trace_html, mcp_html)
+            if runtime.stream_delay_seconds > 0 and idx < len(stream_chunks) - 1:
+                await asyncio.sleep(runtime.stream_delay_seconds)
 
 
 async def approve_pending_order(

@@ -18,7 +18,7 @@ import inspect
 import json
 import logging
 import re
-from typing import Any, Callable, Dict, List, Optional, Protocol, Set, Tuple
+from typing import Any, AsyncIterator, Callable, Dict, List, Optional, Protocol, Set, Tuple
 import uuid
 
 from google import genai
@@ -189,7 +189,7 @@ class GeminiLLMProtocol(Protocol):
 
 
 class GoogleGenAIModelAdapter:
-    """Adapter default menuju `google.genai.Client.aio.models.generate_content`."""
+    """Adapter default menuju `google.genai.Client.aio.models.generate_content` & `generate_content_stream`."""
 
     def __init__(self, client: genai.Client) -> None:
         self._client = client
@@ -202,6 +202,19 @@ class GoogleGenAIModelAdapter:
         config: types.GenerateContentConfig,
     ) -> types.GenerateContentResponse:
         return await self._client.aio.models.generate_content(
+            model=model,
+            contents=contents,
+            config=config,
+        )
+
+    async def generate_content_stream(
+        self,
+        *,
+        model: str,
+        contents: List[types.Content],
+        config: types.GenerateContentConfig,
+    ) -> AsyncIterator[types.GenerateContentResponse]:
+        return await self._client.aio.models.generate_content_stream(
             model=model,
             contents=contents,
             config=config,
@@ -703,6 +716,77 @@ class SmartCareReActAgent:
             timeout=self.config.gemini_timeout_seconds,
         )
 
+    async def _call_gemini_stream(
+        self,
+        llm_client: GeminiLLMProtocol,
+        contents: List[types.Content],
+        gen_config: types.GenerateContentConfig,
+        *,
+        on_token: Optional[Callable[[str, str], Any]] = None,
+    ) -> types.GenerateContentResponse:
+        """
+        Mengonsumsi aliran chunk dari `llm_client.generate_content_stream(...)` secara asinkron.
+        Selalu membuang `part.thought == True` dan menjaga agar delta teks tidak dipancarkan bila
+        pada giliran tersebut sudah terdeteksi `function_call`.
+        """
+        stream_fn = getattr(llm_client, "generate_content_stream")
+
+        async def _consume() -> types.GenerateContentResponse:
+            stream_obj = stream_fn(
+                model=self.config.model_name,
+                contents=contents,
+                config=gen_config,
+            )
+            if inspect.isawaitable(stream_obj) and not hasattr(stream_obj, "__aiter__"):
+                stream_obj = await stream_obj
+
+            raw_text_deltas: List[str] = []
+            safe_accumulated = ""
+            other_parts: List[types.Part] = []
+
+            async for chunk in stream_obj:
+                candidates = getattr(chunk, "candidates", None) or []
+                if not candidates:
+                    continue
+                content = getattr(candidates[0], "content", None)
+                parts = getattr(content, "parts", None) or []
+                for part in parts:
+                    # Jangan pernah menyimpan atau meneruskan private chain-of-thought Gemini
+                    if getattr(part, "thought", False) is True:
+                        continue
+                    fc = getattr(part, "function_call", None)
+                    if fc is not None:
+                        other_parts.append(part)
+                        continue
+                    txt = getattr(part, "text", None)
+                    if isinstance(txt, str) and txt != "":
+                        raw_text_deltas.append(txt)
+                        if on_token is not None and not other_parts:
+                            safe_delta = sanitize_error_text(txt, self.config.gemini_api_key)
+                            safe_accumulated += safe_delta
+                            cb_res = on_token(safe_delta, safe_accumulated)
+                            if inspect.isawaitable(cb_res):
+                                await cb_res
+                        continue
+                    other_parts.append(part)
+
+            merged_parts: List[types.Part] = []
+            full_text = "".join(raw_text_deltas)
+            if full_text.strip():
+                merged_parts.append(types.Part.from_text(text=full_text))
+            merged_parts.extend(other_parts)
+
+            if not merged_parts:
+                return types.GenerateContentResponse(candidates=[])
+            return types.GenerateContentResponse(
+                candidates=[types.Candidate(content=types.Content(role="model", parts=merged_parts))]
+            )
+
+        return await asyncio.wait_for(
+            _consume(),
+            timeout=self.config.gemini_timeout_seconds,
+        )
+
     @staticmethod
     def _classify_gemini_exception(exc: Exception, api_key: Optional[str]) -> Tuple[str, str]:
         if isinstance(exc, GeminiConfigurationError):
@@ -772,6 +856,7 @@ class SmartCareReActAgent:
         on_event: Optional[Callable[[Dict[str, Any]], Any]] = None,
         force_read_only: bool = False,
         require_order_confirmation: bool = False,
+        stream_tokens: bool = False,
     ) -> AgentResponse:
         """
         Menjalankan satu sesi ReAct Agent lengkap terhadap query pengguna.
@@ -978,7 +1063,32 @@ class SmartCareReActAgent:
                 "max_iterations": self.config.max_iterations,
             })
             try:
-                gemini_resp = await self._call_gemini(llm_client, contents, gen_config)
+                use_stream = bool(
+                    stream_tokens
+                    and callable(getattr(llm_client, "generate_content_stream", None))
+                )
+                allow_live_token_emit = (
+                    (not failed_rag_statuses)
+                    and (not (needs_kb and rag_calls_count == 0))
+                    and (not (needs_ops and ops_calls_count == 0))
+                )
+                if use_stream:
+                    async def _on_token(delta: str, accumulated: str) -> None:
+                        await _emit({
+                            "type": "token",
+                            "delta": delta,
+                            "text": accumulated,
+                            "iteration": iteration,
+                        })
+
+                    gemini_resp = await self._call_gemini_stream(
+                        llm_client,
+                        contents,
+                        gen_config,
+                        on_token=_on_token if allow_live_token_emit else None,
+                    )
+                else:
+                    gemini_resp = await self._call_gemini(llm_client, contents, gen_config)
             except Exception as exc:
                 err_code, err_msg = self._classify_gemini_exception(exc, self.config.gemini_api_key)
                 step_counter += 1

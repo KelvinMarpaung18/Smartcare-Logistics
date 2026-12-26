@@ -1254,3 +1254,160 @@ def test_detect_prompt_injection_does_not_flag_legitimate_queries():
     assert detect_prompt_injection("Apa aturan suhu penyimpanan vaksin menurut Permenkes?") is None
     assert detect_prompt_injection("Jangan cek rute ke S5, cukup tampilkan status SHP-SIM-0001") is None
     assert detect_prompt_injection("Berapa kisaran suhu cold room untuk vaksin sensitif beku?") is None
+
+
+class _StreamingReplayGeminiAdapter:
+    """Fake adapter yang mengimplementasikan `generate_content_stream()` secara deterministik."""
+
+    def __init__(self, stream_steps: List[Callable[[int, List[types.Content]], Any]]) -> None:
+        self._steps = list(stream_steps)
+        self.calls: List[Dict[str, Any]] = []
+
+    async def generate_content(
+        self,
+        *,
+        model: str,
+        contents: List[types.Content],
+        config: types.GenerateContentConfig,
+    ) -> types.GenerateContentResponse:
+        raise AssertionError("generate_content tidak boleh dipanggil saat stream_tokens=True")
+
+    async def generate_content_stream(
+        self,
+        *,
+        model: str,
+        contents: List[types.Content],
+        config: types.GenerateContentConfig,
+    ):
+        call_idx = len(self.calls)
+        self.calls.append({"model": model, "contents": list(contents), "config": config})
+        chunks = self._steps[call_idx](call_idx, contents)
+
+        async def _gen():
+            for item in chunks:
+                if asyncio.iscoroutine(item):
+                    yield await item
+                elif isinstance(item, Exception):
+                    raise item
+                else:
+                    yield item
+
+        return _gen()
+
+
+@pytest.mark.anyio
+async def test_agent_token_streaming_emits_deltas_strips_thoughts_and_validates_citations(tmp_path):
+    """Streaming token asli memancarkan delta bertahap, membuang part.thought, dan memvalidasi sitasi."""
+    secret_thought = "RAHASIA_CHAIN_OF_THOUGHT_STREAM"
+    adapter = _StreamingReplayGeminiAdapter([
+        lambda _i, _c: [_resp_fc("search_policy_knowledge_base", {"query": "suhu cold room vaksin"})],
+        lambda _i, _c: [
+            types.GenerateContentResponse(
+                candidates=[
+                    types.Candidate(
+                        content=types.Content(
+                            role="model",
+                            parts=[types.Part(text=secret_thought, thought=True)],
+                        )
+                    )
+                ]
+            ),
+            _resp_text("Suhu cold room "),
+            _resp_text("adalah 2°C s.d. 8°C "),
+            _resp_text("[CIT:DOC06_P112_C001|DOC06|112]."),
+        ],
+    ])
+    agent, bridge = _make_agent(tmp_path / "stream_ok.db", adapter)
+    events: List[Dict[str, Any]] = []
+
+    async with bridge:
+        res = await agent.run(
+            "Berapa standar suhu penyimpanan cold room vaksin?",
+            on_event=events.append,
+            stream_tokens=True,
+        )
+
+    token_events = [ev for ev in events if ev.get("type") == "token"]
+    assert len(token_events) == 3
+    assert token_events[0]["text"] == "Suhu cold room "
+    assert token_events[1]["text"] == "Suhu cold room adalah 2°C s.d. 8°C "
+    assert "[CIT:DOC06_P112_C001|DOC06|112]." in token_events[2]["text"]
+    assert all(secret_thought not in ev["text"] for ev in token_events)
+
+    assert res.status == "SUCCESS"
+    assert res.grounding_status == STATUS_GROUNDED
+    assert secret_thought not in res.answer
+    assert "\n" not in res.answer.splitlines()[0] or "Suhu cold room adalah 2°C s.d. 8°C" in res.answer
+    assert "Suhu cold room adalah 2°C s.d. 8°C" in res.answer
+    assert len(res.verified_citations) == 1
+    assert res.verified_citations[0]["chunk_id"] == "DOC06_P112_C001"
+
+
+@pytest.mark.anyio
+async def test_agent_token_streaming_suppresses_live_tokens_when_rag_failed(tmp_path):
+    """Jika RAG sudah gagal (OUT_OF_DOMAIN), token tidak boleh dipancarkan premature ke UI."""
+
+    class _OODStubRetriever:
+        def search(self, query: str, mode: str = "hybrid", top_k: int = 5, where_filter=None):
+            return {
+                "query": query,
+                "mode": mode,
+                "status": "OUT_OF_DOMAIN",
+                "is_out_of_domain": True,
+                "rejected": True,
+                "has_sufficient_evidence": False,
+                "rejection_reason": "Di luar domain",
+                "top_similarity": 0.65,
+                "latency_ms": 1.0,
+                "results": [],
+            }
+
+    adapter = _StreamingReplayGeminiAdapter([
+        lambda _i, _c: [_resp_fc("search_policy_knowledge_base", {"query": "resep ikan arsik"})],
+        lambda _i, _c: [_resp_text("Teks spekulatif yang harus ditahan.")],
+    ])
+    agent, bridge = _make_agent(
+        tmp_path / "stream_ood.db",
+        adapter,
+        retriever=_OODStubRetriever(),
+    )
+    events: List[Dict[str, Any]] = []
+
+    async with bridge:
+        res = await agent.run(
+            "Bagaimana pedoman resep ikan arsik menurut Permenkes?",
+            on_event=events.append,
+            stream_tokens=True,
+        )
+
+    assert len(adapter.calls) == 2
+    assert [ev for ev in events if ev.get("type") == "token"] == []
+    assert res.status == "ABSTAINED"
+    assert res.grounding_status == STATUS_OUT_OF_DOMAIN
+
+
+@pytest.mark.anyio
+async def test_agent_token_streaming_timeout_handled_safely(tmp_path):
+    """Stream yang hang melampaui timeout harus berhenti aman sebagai GEMINI_TIMEOUT tanpa bocor API key."""
+
+    async def _hang():
+        await asyncio.sleep(2.0)
+        return _resp_text("terlambat")
+
+    adapter = _StreamingReplayGeminiAdapter([
+        lambda _i, _c: [_hang()],
+    ])
+    secret_key = "stream-timeout-secret-key-xyz"
+    agent, bridge = _make_agent(
+        tmp_path / "stream_timeout.db",
+        adapter,
+        api_key=secret_key,
+        gemini_timeout_seconds=0.1,
+    )
+    async with bridge:
+        res = await agent.run("Halo SmartCare", stream_tokens=True)
+
+    assert res.status == "ERROR"
+    assert res.error_code == "GEMINI_TIMEOUT"
+    assert secret_key not in res.answer
+    assert secret_key not in str(res.trace.to_dict())
