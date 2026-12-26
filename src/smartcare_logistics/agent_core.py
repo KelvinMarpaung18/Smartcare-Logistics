@@ -18,6 +18,7 @@ import inspect
 import json
 import logging
 import re
+import time
 from typing import Any, AsyncIterator, Callable, Dict, List, Literal, Optional, Protocol, Set, Tuple
 import uuid
 
@@ -56,6 +57,13 @@ from smartcare_logistics.mcp_client import (
     MCPConnectionError,
     MCPToolBridge,
     MCPToolSpec,
+)
+from smartcare_logistics.observability import (
+    SessionTelemetryTracker,
+    StructuredTraceLogger,
+    TelemetrySummarySchema,
+    extract_usage_metadata,
+    resolve_default_trace_log_path,
 )
 
 logger = logging.getLogger(__name__)
@@ -239,6 +247,7 @@ class TraceStep:
     citation_ids: List[str] = field(default_factory=list)
     termination_reason: Optional[str] = None
     final_status: Optional[str] = None
+    latency_ms: Optional[float] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -255,6 +264,7 @@ class TraceStep:
             "citation_ids": list(self.citation_ids),
             "termination_reason": self.termination_reason,
             "final_status": self.final_status,
+            "latency_ms": self.latency_ms,
         }
 
 
@@ -267,6 +277,7 @@ class AgentTrace:
     steps: List[TraceStep] = field(default_factory=list)
     termination_reason: str = "IN_PROGRESS"
     final_status: str = "IN_PROGRESS"
+    telemetry: Dict[str, Any] = field(default_factory=lambda: TelemetrySummarySchema().model_dump())
 
     def add_step(self, step: TraceStep) -> None:
         self.steps.append(step)
@@ -278,6 +289,7 @@ class AgentTrace:
             "steps": [s.to_dict() for s in self.steps],
             "termination_reason": self.termination_reason,
             "final_status": self.final_status,
+            "telemetry": dict(self.telemetry),
         }
 
 
@@ -297,6 +309,7 @@ class AgentResponse:
     error_code: Optional[str] = None
     termination_reason: str = "COMPLETED"
     pending_order: Optional[Dict[str, Any]] = None
+    telemetry: Dict[str, Any] = field(default_factory=lambda: TelemetrySummarySchema().model_dump())
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -311,6 +324,7 @@ class AgentResponse:
             "error_code": self.error_code,
             "termination_reason": self.termination_reason,
             "pending_order": self.pending_order,
+            "telemetry": dict(self.telemetry),
             "trace": self.trace.to_dict(),
         }
 
@@ -357,6 +371,7 @@ class TraceStepSchema(BaseModel):
     citation_ids: List[str] = Field(default_factory=list)
     termination_reason: Optional[str] = None
     final_status: Optional[str] = None
+    latency_ms: Optional[float] = Field(default=None, ge=0.0)
 
 
 class AgentTraceSchema(BaseModel):
@@ -369,6 +384,7 @@ class AgentTraceSchema(BaseModel):
     steps: List[TraceStepSchema] = Field(default_factory=list)
     termination_reason: str
     final_status: str
+    telemetry: TelemetrySummarySchema = Field(default_factory=TelemetrySummarySchema)
 
 
 class AgentResponseSchema(BaseModel):
@@ -387,6 +403,7 @@ class AgentResponseSchema(BaseModel):
     error_code: Optional[str] = None
     termination_reason: str = Field(..., min_length=1)
     pending_order: Optional[Dict[str, Any]] = None
+    telemetry: TelemetrySummarySchema = Field(default_factory=TelemetrySummarySchema)
     trace: AgentTraceSchema
 
 
@@ -708,6 +725,7 @@ class SmartCareReActAgent:
         grounding_verifier: Optional[GroundingVerifier] = None,
         llm_client: Optional[GeminiLLMProtocol] = None,
         system_instruction: Optional[str] = None,
+        trace_logger: Optional[StructuredTraceLogger] = None,
     ) -> None:
         self.config = config or AgentConfig.from_env(require_api_key=False)
         self.mcp_bridge = mcp_bridge or MCPToolBridge(
@@ -717,6 +735,9 @@ class SmartCareReActAgent:
         self._injected_grounding = grounding_verifier
         self._llm_client = llm_client
         self.system_instruction = system_instruction or build_agent_system_instruction()
+        self._trace_logger = trace_logger or StructuredTraceLogger(
+            log_path=resolve_default_trace_log_path()
+        )
 
     def _get_or_init_llm_client(self) -> GeminiLLMProtocol:
         if self._llm_client is not None:
@@ -819,8 +840,12 @@ class SmartCareReActAgent:
             raw_text_deltas: List[str] = []
             safe_accumulated = ""
             other_parts: List[types.Part] = []
+            last_usage_metadata: Any = None
 
             async for chunk in stream_obj:
+                chunk_usage = getattr(chunk, "usage_metadata", None)
+                if chunk_usage is not None:
+                    last_usage_metadata = chunk_usage
                 candidates = getattr(chunk, "candidates", None) or []
                 if not candidates:
                     continue
@@ -853,9 +878,13 @@ class SmartCareReActAgent:
             merged_parts.extend(other_parts)
 
             if not merged_parts:
-                return types.GenerateContentResponse(candidates=[])
+                return types.GenerateContentResponse(
+                    candidates=[],
+                    usage_metadata=last_usage_metadata,
+                )
             return types.GenerateContentResponse(
-                candidates=[types.Candidate(content=types.Content(role="model", parts=merged_parts))]
+                candidates=[types.Candidate(content=types.Content(role="model", parts=merged_parts))],
+                usage_metadata=last_usage_metadata,
             )
 
         return await asyncio.wait_for(
@@ -933,6 +962,42 @@ class SmartCareReActAgent:
         force_read_only: bool = False,
         require_order_confirmation: bool = False,
         stream_tokens: bool = False,
+    ) -> AgentResponse:
+        """
+        Menjalankan satu sesi ReAct Agent lengkap terhadap query pengguna.
+        Mendukung konteks `conversation_history` multi-turn, callback event real-time `on_event`,
+        kontrol *Human-in-the-Loop* `force_read_only`, serta pelacakan latensi & token terstruktur.
+        """
+        tracker = SessionTelemetryTracker(model_name=self.config.model_name)
+        response = await self._run_impl(
+            user_query,
+            conversation_history=conversation_history,
+            on_event=on_event,
+            force_read_only=force_read_only,
+            require_order_confirmation=require_order_confirmation,
+            stream_tokens=stream_tokens,
+            _tracker=tracker,
+        )
+        telemetry = tracker.summarize()
+        response.trace.telemetry = telemetry
+        response.telemetry = telemetry
+        self._trace_logger.log_response(
+            response,
+            model_name=self.config.model_name,
+            api_key=self.config.gemini_api_key,
+        )
+        return response
+
+    async def _run_impl(
+        self,
+        user_query: str,
+        *,
+        conversation_history: Optional[List[Dict[str, str]]] = None,
+        on_event: Optional[Callable[[Dict[str, Any]], Any]] = None,
+        force_read_only: bool = False,
+        require_order_confirmation: bool = False,
+        stream_tokens: bool = False,
+        _tracker: SessionTelemetryTracker,
     ) -> AgentResponse:
         """
         Menjalankan satu sesi ReAct Agent lengkap terhadap query pengguna.
@@ -1130,6 +1195,7 @@ class SmartCareReActAgent:
 
         step_counter = 0
         iterations_used = 0
+        last_llm_wall_ms: Optional[float] = None
 
         for iteration in range(1, self.config.max_iterations + 1):
             iterations_used = iteration
@@ -1138,6 +1204,7 @@ class SmartCareReActAgent:
                 "iteration": iteration,
                 "max_iterations": self.config.max_iterations,
             })
+            llm_t0 = time.perf_counter()
             try:
                 use_stream = bool(
                     stream_tokens
@@ -1165,7 +1232,14 @@ class SmartCareReActAgent:
                     )
                 else:
                     gemini_resp = await self._call_gemini(llm_client, contents, gen_config)
+                last_llm_wall_ms = round((time.perf_counter() - llm_t0) * 1000.0, 2)
+                _tracker.record_llm_call(
+                    last_llm_wall_ms,
+                    extract_usage_metadata(gemini_resp),
+                )
             except Exception as exc:
+                last_llm_wall_ms = round((time.perf_counter() - llm_t0) * 1000.0, 2)
+                _tracker.record_llm_call(last_llm_wall_ms)
                 err_code, err_msg = self._classify_gemini_exception(exc, self.config.gemini_api_key)
                 step_counter += 1
                 trace.termination_reason = err_code
@@ -1403,11 +1477,19 @@ class SmartCareReActAgent:
                         "tool_name": fc_name,
                         "tool_args": _sanitize_trace_args(tool_call_args, self.config.gemini_api_key),
                     })
+                    tool_t0 = time.perf_counter()
                     call_res = await self.mcp_bridge.call_tool(
                         fc_name,
                         tool_call_args,
                         timeout=self.config.mcp_call_timeout_seconds,
                     )
+                    tool_wall_ms = round((time.perf_counter() - tool_t0) * 1000.0, 2)
+                    kb_ret_ms: Optional[float] = None
+                    if fc_name in KNOWLEDGE_BASE_TOOLS:
+                        raw_kb_lat = (call_res.get("data") or {}).get("latency_ms")
+                        if isinstance(raw_kb_lat, (int, float)):
+                            kb_ret_ms = float(raw_kb_lat)
+                    _tracker.record_tool_call(wall_ms=tool_wall_ms, retrieval_ms=kb_ret_ms)
 
                     # 6. Evaluasi GroundingVerifier terhadap hasil observation
                     g_res = verifier.verify_mcp_tool_result(
@@ -1516,6 +1598,7 @@ class SmartCareReActAgent:
                         else None,
                         grounding_status=g_res.status,
                         citation_ids=list(g_res.evidence_ids),
+                        latency_ms=tool_wall_ms,
                     ))
                     await _emit({"type": "tool_end", "step": trace.steps[-1].to_dict()})
 
@@ -1886,6 +1969,7 @@ class SmartCareReActAgent:
                 citation_ids=[c["chunk_id"] for c in final_citations],
                 termination_reason=term_reason,
                 final_status=final_status,
+                latency_ms=last_llm_wall_ms,
             ))
             await _emit({
                 "type": "final",
