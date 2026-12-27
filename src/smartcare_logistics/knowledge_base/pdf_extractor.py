@@ -71,16 +71,26 @@ class PDFExtractor:
                 ocr_warning: Optional[str] = None
 
                 if self.enable_ocr and self.ocr_extractor.is_target_page(doc_id, page_num):
-                    ocr_text = self.ocr_extractor.extract_page_ocr(doc, page, doc_id, page_num)
+                    ocr_text = self.ocr_extractor.extract_page_ocr(
+                        doc,
+                        page,
+                        doc_id,
+                        page_num,
+                        pdf_path=file_path,
+                    )
                     if ocr_text:
                         ocr_applied = True
+                        ocr_source = self.ocr_extractor.last_ocr_source
                         text = (
                             f"{text.rstrip()}\n\n"
                             f"[Teks OCR Gambar/Tabel - {doc_id} Halaman {page_num}]\n"
                             f"{ocr_text}"
                         )
                     else:
+                        ocr_source = None
                         ocr_warning = self.ocr_extractor.last_warning
+                else:
+                    ocr_source = None
 
                 # Simpan metadata per halaman
                 page_meta = {
@@ -99,6 +109,8 @@ class PDFExtractor:
                     page_meta["ocr_applied"] = True
                     page_meta["ocr_engine"] = "opencv+tesseract"
                     page_meta["ocr_languages"] = self.ocr_extractor.languages
+                    if ocr_source:
+                        page_meta["ocr_source"] = ocr_source
 
                 page_data = {
                     "doc_id": doc_id,
@@ -110,6 +122,8 @@ class PDFExtractor:
                     "ocr_text": ocr_text,
                     "metadata": page_meta,
                 }
+                if ocr_source:
+                    page_data["ocr_source"] = ocr_source
                 if ocr_warning:
                     page_data["ocr_warning"] = ocr_warning
                 extracted_pages.append(page_data)

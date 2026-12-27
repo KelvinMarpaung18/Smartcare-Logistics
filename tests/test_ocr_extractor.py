@@ -85,13 +85,13 @@ def test_subprocess_error_returns_empty_without_crashing():
         assert msg
 
 
-def test_pdf_extractor_fallback_when_tesseract_missing():
-    """PDFExtractor tetap mengekstrak teks PyMuPDF DOC06 dengan aman walau Tesseract tidak ada."""
+def test_pdf_extractor_fallback_when_tesseract_missing(tmp_path):
+    """PDFExtractor tetap mengekstrak teks PyMuPDF DOC06 dengan aman bila Tesseract & cache tidak ada."""
     doc06_path = DOCUMENTS_DIR / "DOC06_Modul_Pelatihan_Imunisasi.pdf"
     if not doc06_path.exists():
         pytest.skip("File DOC06 PDF tidak tersedia.")
 
-    ocr = TesseractOCRExtractor()
+    ocr = TesseractOCRExtractor(cache_dir=tmp_path)
     extractor = PDFExtractor(DOCUMENTS_DIR, enable_ocr=True, ocr_extractor=ocr)
 
     with patch("smartcare_logistics.knowledge_base.ocr_extractor.shutil.which", return_value=None):
@@ -250,4 +250,80 @@ def test_doc06_table_structure_and_branch_separation_integration():
     assert chunks_145[1]["text"].lstrip().startswith("Cabang (Tidak,")
     assert "cold box" not in chunks_145[1]["text"].lower()
     assert "kotak kanan" not in chunks_145[1]["text"].lower()
+
+
+def test_pdf_extractor_uses_valid_ocr_cache_without_tesseract():
+    """Laptop tanpa Tesseract tetap mendapat teks OCR DOC06 hal. 137 dan 145 dari cache repo."""
+    doc06_path = DOCUMENTS_DIR / "DOC06_Modul_Pelatihan_Imunisasi.pdf"
+    if not doc06_path.exists():
+        pytest.skip("File DOC06 PDF tidak tersedia.")
+
+    ocr = TesseractOCRExtractor()
+    c137 = ocr.get_cache_path("DOC06", 137)
+    c145 = ocr.get_cache_path("DOC06", 145)
+    if not (c137 and c137.exists() and c145 and c145.exists()):
+        pytest.skip("Cache OCR repo belum dibuat.")
+
+    extractor = PDFExtractor(DOCUMENTS_DIR, enable_ocr=True, ocr_extractor=ocr)
+    with patch("smartcare_logistics.knowledge_base.ocr_extractor.shutil.which", return_value=None):
+        with pytest.warns(RuntimeWarning, match="cache OCR"):
+            pages = extractor.extract_document("DOC06")
+
+    by_page = {p["page_number"]: p for p in pages}
+    assert [p["page_number"] for p in pages if p["ocr_applied"]] == [137, 145]
+    for page_num in (137, 145):
+        assert by_page[page_num]["ocr_source"] == "cache"
+        assert by_page[page_num]["metadata"].get("ocr_source") == "cache"
+        assert f"[Teks OCR Gambar/Tabel - DOC06 Halaman {page_num}]" in by_page[page_num]["raw_text"]
+    assert "PKM/Pustu: 1 Bulan + 1 Minggu" in by_page[137]["ocr_text"]
+    assert "Cabang (Ya, <5 hari):" in by_page[145]["ocr_text"]
+    assert "Cabang (Tidak," in by_page[145]["ocr_text"]
+    assert by_page[148]["ocr_applied"] is False
+
+
+def test_ocr_cache_invalidated_when_pdf_hash_changes(tmp_path):
+    """Jika file PDF berubah (hash SHA-256 tidak cocok), cache OCR harus ditolak."""
+    ocr = TesseractOCRExtractor(cache_dir=tmp_path)
+    ocr.save_cached_ocr(
+        doc_id="DOC06",
+        page_number=137,
+        file_name="DOC06_Modul_Pelatihan_Imunisasi.pdf",
+        pdf_sha256="hash_lama_000000000000",
+        ocr_text="teks cache lama",
+    )
+    with pytest.warns(RuntimeWarning, match="tidak berlaku"):
+        loaded = ocr.load_cached_ocr("DOC06", 137, pdf_sha256="hash_baru_111111111111")
+    assert loaded == ""
+
+
+def test_ocr_cache_corrupted_json_handled_safely(tmp_path):
+    """Cache JSON rusak tidak boleh membuat aplikasi atau tes crash."""
+    ocr = TesseractOCRExtractor(cache_dir=tmp_path)
+    bad_path = ocr.get_cache_path("DOC06", 137)
+    assert bad_path is not None
+    bad_path.write_text("{bukan json valid", encoding="utf-8")
+
+    with pytest.warns(RuntimeWarning, match="gagal dibaca"):
+        loaded = ocr.load_cached_ocr("DOC06", 137, pdf_sha256="abc")
+    assert loaded == ""
+
+
+def test_ocr_cache_save_and_reload_roundtrip_and_language_check(tmp_path):
+    """Cache yang disimpan otomatis dapat dimuat kembali bila hash dan bahasa cocok."""
+    ocr = TesseractOCRExtractor(cache_dir=tmp_path, languages="ind+eng")
+    saved_path = ocr.save_cached_ocr(
+        doc_id="DOC06",
+        page_number=137,
+        file_name="DOC06_Modul_Pelatihan_Imunisasi.pdf",
+        pdf_sha256="abc123",
+        ocr_text="isi contoh uji roundtrip",
+    )
+    assert saved_path is not None and saved_path.exists()
+
+    with pytest.warns(RuntimeWarning, match="memakai cache OCR"):
+        assert ocr.load_cached_ocr("DOC06", 137, pdf_sha256="abc123") == "isi contoh uji roundtrip"
+
+    ocr_other_lang = TesseractOCRExtractor(cache_dir=tmp_path, languages="eng")
+    with pytest.warns(RuntimeWarning, match="Bahasa cache"):
+        assert ocr_other_lang.load_cached_ocr("DOC06", 137, pdf_sha256="abc123") == ""
 

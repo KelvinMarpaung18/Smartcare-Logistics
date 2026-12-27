@@ -17,7 +17,9 @@ peringatan (warning) yang jelas dan mengembalikan string kosong.
 """
 
 import csv
+import hashlib
 import io
+import json
 import logging
 import re
 import shutil
@@ -31,9 +33,22 @@ import cv2
 import numpy as np
 import pymupdf
 
-from .config import OCR_LANGUAGES, OCR_TARGET_PAGES
+from .config import DOCUMENTS_DIR, OCR_CACHE_DIR, OCR_LANGUAGES, OCR_TARGET_PAGES
+from .document_metadata import get_document_metadata
 
 logger = logging.getLogger(__name__)
+
+
+def compute_file_sha256(file_path: Path, chunk_size: int = 1024 * 1024) -> str:
+    """Menghitung hash SHA-256 isi file secara bertahap (hemat memori)."""
+    digest = hashlib.sha256()
+    with open(file_path, "rb") as fh:
+        while True:
+            block = fh.read(chunk_size)
+            if not block:
+                break
+            digest.update(block)
+    return digest.hexdigest()
 
 
 class TesseractOCRExtractor:
@@ -52,6 +67,9 @@ class TesseractOCRExtractor:
         timeout_seconds: int = 45,
         psm: int = 11,
         dpi: int = 300,
+        cache_dir: Optional[Path] = OCR_CACHE_DIR,
+        use_cache: bool = True,
+        write_cache: bool = False,
     ):
         self.languages = languages
         self.target_pages: Dict[str, Tuple[int, ...]] = (
@@ -63,16 +81,110 @@ class TesseractOCRExtractor:
         self.timeout_seconds = timeout_seconds
         self.psm = psm
         self.dpi = dpi
+        self.cache_dir: Optional[Path] = Path(cache_dir) if cache_dir is not None else None
+        self.use_cache = use_cache
+        self.write_cache = write_cache
 
         self._availability_checked = False
         self._is_available = False
         self._resolved_cmd: Optional[str] = None
         self._last_warning: Optional[str] = None
+        self._last_ocr_source: Optional[str] = None
 
     @property
     def last_warning(self) -> Optional[str]:
         """Mengembalikan pesan peringatan terakhir (jika Tesseract tidak siap atau gagal)."""
         return self._last_warning
+
+    @property
+    def last_ocr_source(self) -> Optional[str]:
+        """Mengembalikan sumber teks OCR terakhir: 'tesseract', 'cache', atau None."""
+        return self._last_ocr_source
+
+    def get_cache_path(self, doc_id: str, page_number: int) -> Optional[Path]:
+        if self.cache_dir is None:
+            return None
+        return self.cache_dir / f"{doc_id}_P{page_number:03d}.json"
+
+    def load_cached_ocr(self, doc_id: str, page_number: int, pdf_sha256: str) -> str:
+        """
+        Memuat teks OCR dari cache JSON bila tersedia dan hash SHA-256 PDF cocok.
+        Jika PDF telah berubah atau cache rusak, cache ditolak dengan peringatan jelas.
+        """
+        cache_path = self.get_cache_path(doc_id, page_number)
+        if cache_path is None or not cache_path.exists():
+            return ""
+
+        try:
+            payload = json.loads(cache_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            self._emit_warning(
+                f"Peringatan OCR: Cache '{cache_path.name}' gagal dibaca ({exc}). "
+                "Cache diabaikan dan aplikasi menggunakan teks asli PyMuPDF."
+            )
+            return ""
+
+        if not isinstance(payload, dict):
+            self._emit_warning(
+                f"Peringatan OCR: Format cache '{cache_path.name}' tidak valid. "
+                "Cache diabaikan dan aplikasi menggunakan teks asli PyMuPDF."
+            )
+            return ""
+
+        cached_hash = str(payload.get("pdf_sha256") or "").strip().lower()
+        current_hash = pdf_sha256.strip().lower()
+        if not cached_hash or cached_hash != current_hash:
+            self._emit_warning(
+                f"Peringatan OCR: File PDF {doc_id} berubah sehingga cache '{cache_path.name}' "
+                "tidak berlaku lagi (hash SHA-256 tidak cocok). Jalankan ulang pembuatan cache "
+                "di komputer yang memiliki Tesseract."
+            )
+            return ""
+
+        cached_lang = str(payload.get("ocr_languages") or "").strip()
+        if cached_lang and cached_lang != self.languages:
+            self._emit_warning(
+                f"Peringatan OCR: Bahasa cache '{cache_path.name}' ({cached_lang}) berbeda "
+                f"dari konfigurasi ({self.languages}). Cache diabaikan."
+            )
+            return ""
+
+        ocr_text = str(payload.get("ocr_text") or "").strip()
+        if not ocr_text:
+            return ""
+
+        msg = (
+            f"Peringatan OCR: Tesseract tidak tersedia, memakai cache OCR '{cache_path.name}' "
+            f"untuk {doc_id} halaman {page_number}."
+        )
+        self._emit_warning(msg)
+        return ocr_text
+
+    def save_cached_ocr(
+        self,
+        doc_id: str,
+        page_number: int,
+        file_name: str,
+        pdf_sha256: str,
+        ocr_text: str,
+    ) -> Optional[Path]:
+        """Menyimpan hasil OCR Tesseract beserta hash SHA-256 PDF ke file JSON cache."""
+        cache_path = self.get_cache_path(doc_id, page_number)
+        if cache_path is None or not ocr_text.strip():
+            return None
+
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "doc_id": doc_id,
+            "file_name": file_name,
+            "page_number": page_number,
+            "pdf_sha256": pdf_sha256,
+            "ocr_engine": "opencv+tesseract",
+            "ocr_languages": self.languages,
+            "ocr_text": ocr_text,
+        }
+        cache_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        return cache_path
 
     def is_target_page(self, doc_id: str, page_number: int) -> bool:
         """Memeriksa apakah pasangan (doc_id, page_number) masuk daftar izin OCR."""
@@ -982,15 +1094,28 @@ class TesseractOCRExtractor:
         page: pymupdf.Page,
         doc_id: str,
         page_number: int,
+        pdf_path: Optional[Path] = None,
     ) -> str:
         """
         Menjalankan OCR hanya jika (doc_id, page_number) termasuk target yang diizinkan.
+        Jika Tesseract tidak tersedia dan `use_cache=True`, otomatis memakai cache JSON
+        selama hash SHA-256 PDF masih cocok.
         """
+        self._last_ocr_source = None
         if not self.is_target_page(doc_id, page_number):
             return ""
 
+        pdf_sha256: Optional[str] = None
+        if pdf_path is not None and Path(pdf_path).exists():
+            pdf_sha256 = compute_file_sha256(Path(pdf_path))
+
         available, _ = self.check_availability()
         if not available:
+            if self.use_cache and pdf_sha256:
+                cached_text = self.load_cached_ocr(doc_id, page_number, pdf_sha256)
+                if cached_text:
+                    self._last_ocr_source = "cache"
+                    return cached_text
             return ""
 
         image_bgr = self.extract_main_image_from_page(doc, page)
@@ -1000,4 +1125,75 @@ class TesseractOCRExtractor:
             )
             return ""
 
-        return self.run_ocr_on_image(image_bgr)
+        ocr_text = self.run_ocr_on_image(image_bgr)
+        if ocr_text:
+            self._last_ocr_source = "tesseract"
+            if self.write_cache and pdf_sha256 and pdf_path is not None:
+                self.save_cached_ocr(
+                    doc_id=doc_id,
+                    page_number=page_number,
+                    file_name=Path(pdf_path).name,
+                    pdf_sha256=pdf_sha256,
+                    ocr_text=ocr_text,
+                )
+        return ocr_text
+
+
+def build_ocr_cache(
+    documents_dir: Path = DOCUMENTS_DIR,
+    cache_dir: Path = OCR_CACHE_DIR,
+    target_pages: Optional[Dict[str, Tuple[int, ...]]] = None,
+    languages: str = OCR_LANGUAGES,
+) -> List[Path]:
+    """
+    Membuat atau memperbarui file cache JSON hasil OCR otomatis dari Tesseract
+    untuk seluruh target halaman (default: DOC06 halaman 137 dan 145).
+    """
+    extractor = TesseractOCRExtractor(
+        languages=languages,
+        target_pages=target_pages,
+        cache_dir=cache_dir,
+        use_cache=False,
+        write_cache=True,
+    )
+    available, reason = extractor.check_availability()
+    if not available:
+        raise RuntimeError(reason or "Tesseract tidak tersedia untuk membangun cache OCR.")
+
+    written_files: List[Path] = []
+    for doc_id, page_numbers in sorted(extractor.target_pages.items()):
+        meta = get_document_metadata(doc_id)
+        if not meta:
+            raise ValueError(f"Metadata untuk dokumen '{doc_id}' tidak ditemukan.")
+        file_path = Path(documents_dir) / meta["file_name"]
+        if not file_path.exists():
+            raise FileNotFoundError(f"File PDF tidak ditemukan: {file_path}")
+
+        pdf_sha256 = compute_file_sha256(file_path)
+        doc = pymupdf.open(str(file_path))
+        try:
+            for page_num in page_numbers:
+                if not (1 <= page_num <= len(doc)):
+                    continue
+                page = doc[page_num - 1]
+                text = extractor.extract_page_ocr(
+                    doc=doc,
+                    page=page,
+                    doc_id=doc_id,
+                    page_number=page_num,
+                    pdf_path=file_path,
+                )
+                if text:
+                    cache_path = extractor.get_cache_path(doc_id, page_num)
+                    if cache_path is not None and cache_path.exists():
+                        written_files.append(cache_path)
+                        print(f"[OCR Cache] Tersimpan: {cache_path} (sha256={pdf_sha256[:12]}...)")
+        finally:
+            doc.close()
+
+    return written_files
+
+
+if __name__ == "__main__":
+    files = build_ocr_cache()
+    print(f"Selesai membuat {len(files)} file cache OCR.")

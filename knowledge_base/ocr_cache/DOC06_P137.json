@@ -1,0 +1,9 @@
+{
+  "doc_id": "DOC06",
+  "file_name": "DOC06_Modul_Pelatihan_Imunisasi.pdf",
+  "page_number": 137,
+  "pdf_sha256": "c2b1db96861d8d9a5966b6ba9681791c9de9c661538ae1c2697a8fe4ab747f3f",
+  "ocr_engine": "opencv+tesseract",
+  "ocr_languages": "ind+eng",
+  "ocr_text": "Ringkasan Masa Simpan Vaksin:\n- Pusat: 6 Bulan\n- Provinsi: 3 Bulan\n- Kab/Kota: 2 Bulan\n- PKM/Pustu: 1 Bulan + 1 Minggu\n- Polindes/Unit Pelayanan\n\nTabel (Jenis Vaksin | Pusat (6 Bulan) | Provinsi (3 Bulan) | Kab/Kota (2 Bulan) | PKM/Pustu (1 Bulan + 1 Minggu) | Polindes/Unit Pelayanan):\n- bOPV, Rotavirus: Pusat (6 Bulan), Provinsi (3 Bulan), Kab/Kota (2 Bulan) = Suhu -25°C s.d. -15°C; PKM/Pustu (1 Bulan + 1 Minggu), Polindes/Unit Pelayanan = Suhu 2°C s.d. 8°C\n- BCG, DPT-HB-Hib, IPV, Campak Rubela, PCV, JE, DT, Td, HPV: semua level (Pusat (6 Bulan), Provinsi (3 Bulan), Kab/Kota (2 Bulan), PKM/Pustu (1 Bulan + 1 Minggu), Polindes/Unit Pelayanan) = Suhu 2°C s.d. 8°C\n- Hepatitis B: Pusat (6 Bulan), Provinsi (3 Bulan), Kab/Kota (2 Bulan), PKM/Pustu (1 Bulan + 1 Minggu) = Suhu 2°C s.d. 8°C; Polindes/Unit Pelayanan = Suhu Ruang"
+}

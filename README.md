@@ -378,6 +378,33 @@ python app.py
 ```
 Dashboard dapat diakses melalui browser pada **`http://127.0.0.1:7860`** (opsi port/host kustom: `uv run python app.py --host 127.0.0.1 --port 7860`).
 
+### 💻 Pemasangan di Laptop Baru (Dengan atau Tanpa Tesseract)
+1. **Ambil kode terbaru & pasang dependensi Python:**
+   ```powershell
+   git clone <URL_REPO>
+   cd CERTAN-Milestone1
+   git checkout feature/uas-final
+   uv sync
+   ```
+2. **Siapkan konfigurasi API key:**
+   Salin `.env.example` menjadi `.env`, lalu isi `GEMINI_API_KEY` milik Anda.
+3. **Cache OCR `DOC06` (halaman 137 & 145) — tidak wajib pasang Tesseract:**
+   - Repositori sudah menyertakan cache hasil OCR otomatis di `knowledge_base/ocr_cache/` (`DOC06_P137.json` dan `DOC06_P145.json`).
+   - Di laptop **tanpa Tesseract**, pipeline otomatis memakai cache tersebut selama hash SHA-256 file `DOC06_Modul_Pelatihan_Imunisasi.pdf` masih sama (dengan peringatan informatif tanpa crash).
+   - Jika file PDF diubah atau ingin membuat ulang cache dari awal, pasang **Tesseract OCR** beserta bahasa **`eng`** dan **`ind`** (pastikan `tesseract --list-langs` menampilkan `eng` dan `ind`), lalu jalankan:
+     ```powershell
+     uv run python -m smartcare_logistics.knowledge_base.ocr_extractor
+     ```
+4. **Bangun indeks lokal ChromaDB & BM25** *(folder `chroma_db/`, `lexical_index/`, `processed/`, dan `chunks/chunks_*.json` ada di `.gitignore`)*:
+   ```powershell
+   uv run python -m smartcare_logistics.knowledge_base.run_pipeline
+   ```
+5. **Jalankan pengujian & aplikasi web:**
+   ```powershell
+   uv run pytest
+   uv run python app.py
+   ```
+
 ---
 
 ## 📁 Struktur Repositori
@@ -387,6 +414,7 @@ SmartCare-Logistics/
 ├── .venv/                      # Virtual Environment (Managed by Astral uv)
 ├── knowledge_base/             # Aset & Penyimpanan Knowledge Base Milestone 3
 │   ├── documents/              # 10 Dokumen PDF Resmi (Kemenkes RI & WHO)
+│   ├── ocr_cache/              # Cache JSON hasil OCR otomatis DOC06 hal. 137 & 145 (masuk Git)
 │   ├── processed/              # Data teks hasil ekstraksi & pembersihan (JSON)
 │   ├── chunks/                 # Hasil eksperimen chunking & laporan token safety
 │   ├── chroma_db/              # Persistent Vector Database ChromaDB (768-D Cosine)
@@ -402,7 +430,8 @@ SmartCare-Logistics/
 │   │       ├── __init__.py
 │   │       ├── config.py           # Konfigurasi path, model, dan parameter threshold
 │   │       ├── document_metadata.py # Registri metadata resmi 10 dokumen PDF
-│   │       ├── pdf_extractor.py    # Ekstraksi PyMuPDF per halaman
+│   │       ├── pdf_extractor.py    # Ekstraksi PyMuPDF per halaman + OCR selektif
+│   │       ├── ocr_extractor.py    # OCR OpenCV + Tesseract (DOC06 hal. 137 & 145) + cache SHA-256
 │   │       ├── text_cleaner.py     # Pembersihan teks & proteksi suhu cold chain
 │   │       ├── chunker.py          # Word-aware recursive chunker
 │   │       ├── embedding.py        # Model dense embedding multilingual-e5-base (768-D)

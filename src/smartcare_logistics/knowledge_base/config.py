@@ -62,6 +62,7 @@ DEFAULT_TOP_K = 5
 # Dibatasi khusus untuk halaman bergambar/tabel pada DOC06 yang tidak terbaca penuh oleh PyMuPDF.
 OCR_ENABLED = True
 OCR_LANGUAGES = "ind+eng"
+OCR_CACHE_DIR = KB_DIR / "ocr_cache"
 OCR_TARGET_PAGES = {
     "DOC06": (137, 145),
 }
