@@ -579,7 +579,7 @@ class _StreamingWebReplayAdapter:
 
 @pytest.mark.anyio
 async def test_web_ui_live_token_streaming_updates_incrementally_and_finalizes_verified_text(tmp_path):
-    """Web UI menampilkan token Gemini secara inkremental dengan sitasi bersih dan finalisasi tanpa ketik ulang."""
+    """Web UI menahan token mentah hingga terverifikasi, lalu menampilkannya bertahap per 3 kata."""
     adapter = _StreamingWebReplayAdapter([
         lambda _i, _c: [_fc_resp("search_policy_knowledge_base", {"query": "suhu cold room"})],
         lambda _i, _c: [
@@ -606,16 +606,65 @@ async def test_web_ui_live_token_streaming_updates_incrementally_and_finalizes_v
         frames.append(frame)
         assistant_contents.append(frame[1][-1]["content"])
 
-    # Harus muncul preview inkremental langsung saat stream berlangsung
-    assert any(c == "Suhu cold room" for c in assistant_contents)
-    assert any("Suhu cold room vaksin adalah 2°C s.d. 8°C" in c for c in assistant_contents)
-    # Tag mentah [CIT:...] tidak boleh tampil di preview maupun final
+    # Indikator proses tetap tampil selama menunggu verifikasi
+    assert any("Menalar" in c for c in assistant_contents)
+    assert any("Mengeksekusi alat MCP" in c for c in assistant_contents)
+
+    # Sebelum panel Sumber Rujukan berstatus GROUNDED, teks jawaban belum boleh tampil sama sekali
+    pre_verified = [c for frame, c in zip(frames, assistant_contents) if "GROUNDED" not in frame[3]]
+    assert all("Suhu cold room" not in c for c in pre_verified)
+
+    # Setelah terverifikasi, jawaban tampil bertahap per 3 kata sampai lengkap
+    verified_contents = [c for frame, c in zip(frames, assistant_contents) if "GROUNDED" in frame[3]]
+    assert len(verified_contents) >= 3
+    assert verified_contents[0] == "Suhu cold room"
+    assert len(verified_contents[1].split(" ")) > len(verified_contents[0].split(" "))
+
+    # Tag mentah [CIT:...] tidak boleh tampil di frame mana pun
     assert all("[CIT:" not in c for c in assistant_contents)
 
     final_text = assistant_contents[-1]
     assert "(DOC06, Hal. 112)" in final_text
     assert "DOC06_P112_C001" in frames[-1][3]  # Panel Grounded Sources
     assert "GROUNDED" in frames[-1][3]
+
+
+@pytest.mark.anyio
+async def test_web_ui_unverified_forged_citation_never_flashes_during_stream(tmp_path):
+    """Jawaban streaming dengan sitasi palsu tidak boleh sempat tampil di gr.Chatbot."""
+    adapter = _StreamingWebReplayAdapter([
+        lambda _i, _c: [_fc_resp("search_policy_knowledge_base", {"query": "suhu cold room"})],
+        lambda _i, _c: [
+            _txt_resp("KLAIM_SITASI_PALSU_RAHASIA "),
+            _txt_resp("[CIT:DOC99_P999_C001|DOC99|999]."),
+        ],
+        lambda _i, _c: [
+            _txt_resp("KLAIM_SITASI_PALSU_KEDUA "),
+            _txt_resp("[CIT:DOC99_P999_C001|DOC99|999]."),
+        ],
+        lambda _i, _c: [
+            _txt_resp("Suhu vaksin 2°C s.d. 8°C [CIT:DOC06_P112_C001|DOC06|112]."),
+        ],
+    ])
+    runtime = SmartCareWebRuntime(
+        db_path=tmp_path / "ui_no_flash_forged.db",
+        retriever=_StubRetriever(),
+        llm_client=adapter,
+        environ={"GEMINI_API_KEY": "dummy_key"},
+        stream_delay_seconds=0.0,
+    )
+    assistant_contents = []
+    async for frame in stream_chat_turn(
+        runtime,
+        "Berapa standar suhu penyimpanan cold room vaksin?",
+        [],
+        create_initial_session_state(),
+    ):
+        assistant_contents.append(frame[1][-1]["content"])
+
+    assert all("KLAIM_SITASI_PALSU" not in c for c in assistant_contents)
+    assert all("DOC99" not in c for c in assistant_contents)
+    assert "(DOC06, Hal. 112)" in assistant_contents[-1]
 
 
 @pytest.mark.anyio
