@@ -190,9 +190,12 @@ class RecursiveWordChunker:
             candidate = "\n\n".join(current_units + [unit]) if current_units else unit
             if current_units and not self._within_limits(candidate):
                 chunk_texts.append("\n\n".join(current_units))
-                # Ambil overlap kata dari akhir chunk sebelumnya jika masih muat bersama unit baru
+                # Ambil overlap kata dari akhir chunk sebelumnya jika masih muat bersama unit baru.
+                # Hindari overlap melintasi batas cabang bagan alur ('Cabang (...):') agar dua
+                # cabang berbeda tidak bercampur dalam satu chunk.
                 prev_words = current_units[-1].split()
-                if self.chunk_overlap > 0 and prev_words:
+                is_branch_boundary = unit.lstrip().startswith("Cabang (")
+                if self.chunk_overlap > 0 and prev_words and not is_branch_boundary:
                     overlap_str = " ".join(prev_words[-self.chunk_overlap :])
                     with_overlap = f"{overlap_str}\n\n{unit}"
                     if self._within_limits(with_overlap):

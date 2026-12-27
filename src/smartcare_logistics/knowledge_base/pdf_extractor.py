@@ -7,17 +7,27 @@ from pathlib import Path
 from typing import List, Dict, Any, Optional
 import pymupdf
 
+from .config import OCR_ENABLED
 from .document_metadata import OFFICIAL_DOCUMENTS_REGISTRY, get_document_metadata
+from .ocr_extractor import TesseractOCRExtractor
 
 
 class PDFExtractor:
     """
     Ekstraktor teks dokumen PDF berbasis PyMuPDF.
     Mempertahankan nomor halaman fisik dokumen dan struktur teks per halaman.
+    Mendukung OCR selektif OpenCV + Tesseract (default: hanya DOC06 halaman 137 dan 145).
     """
 
-    def __init__(self, documents_dir: Path):
+    def __init__(
+        self,
+        documents_dir: Path,
+        enable_ocr: bool = OCR_ENABLED,
+        ocr_extractor: Optional[TesseractOCRExtractor] = None,
+    ):
         self.documents_dir = Path(documents_dir)
+        self.enable_ocr = enable_ocr
+        self.ocr_extractor = ocr_extractor if ocr_extractor is not None else TesseractOCRExtractor()
 
     def extract_document(self, doc_id: str) -> List[Dict[str, Any]]:
         """
@@ -56,27 +66,52 @@ class PDFExtractor:
 
                 page = doc[idx]
                 text = page.get_text("text")
+                ocr_text = ""
+                ocr_applied = False
+                ocr_warning: Optional[str] = None
+
+                if self.enable_ocr and self.ocr_extractor.is_target_page(doc_id, page_num):
+                    ocr_text = self.ocr_extractor.extract_page_ocr(doc, page, doc_id, page_num)
+                    if ocr_text:
+                        ocr_applied = True
+                        text = (
+                            f"{text.rstrip()}\n\n"
+                            f"[Teks OCR Gambar/Tabel - {doc_id} Halaman {page_num}]\n"
+                            f"{ocr_text}"
+                        )
+                    else:
+                        ocr_warning = self.ocr_extractor.last_warning
 
                 # Simpan metadata per halaman
+                page_meta = {
+                    "document_id": meta["document_id"],
+                    "title": meta["title"],
+                    "publisher": meta["publisher"],
+                    "publication_year": meta["publication_year"],
+                    "document_type": meta["document_type"],
+                    "category": meta["category"],
+                    "source": meta["file_name"],
+                    "file_name": meta["file_name"],
+                    "page_number": page_num,
+                    "related_documents": meta.get("related_documents", []),
+                }
+                if ocr_applied:
+                    page_meta["ocr_applied"] = True
+                    page_meta["ocr_engine"] = "opencv+tesseract"
+                    page_meta["ocr_languages"] = self.ocr_extractor.languages
+
                 page_data = {
                     "doc_id": doc_id,
                     "file_name": meta["file_name"],
                     "page_number": page_num,
                     "total_pdf_pages": total_pages,
                     "raw_text": text,
-                    "metadata": {
-                        "document_id": meta["document_id"],
-                        "title": meta["title"],
-                        "publisher": meta["publisher"],
-                        "publication_year": meta["publication_year"],
-                        "document_type": meta["document_type"],
-                        "category": meta["category"],
-                        "source": meta["file_name"],
-                        "file_name": meta["file_name"],
-                        "page_number": page_num,
-                        "related_documents": meta.get("related_documents", []),
-                    },
+                    "ocr_applied": ocr_applied,
+                    "ocr_text": ocr_text,
+                    "metadata": page_meta,
                 }
+                if ocr_warning:
+                    page_data["ocr_warning"] = ocr_warning
                 extracted_pages.append(page_data)
         finally:
             doc.close()

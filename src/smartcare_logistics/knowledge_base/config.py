@@ -57,3 +57,11 @@ EVIDENCE_SIMILARITY_THRESHOLD = 0.84
 
 # Default retrieval limit
 DEFAULT_TOP_K = 5
+
+# Konfigurasi OCR selektif (OpenCV + Tesseract)
+# Dibatasi khusus untuk halaman bergambar/tabel pada DOC06 yang tidak terbaca penuh oleh PyMuPDF.
+OCR_ENABLED = True
+OCR_LANGUAGES = "ind+eng"
+OCR_TARGET_PAGES = {
+    "DOC06": (137, 145),
+}
