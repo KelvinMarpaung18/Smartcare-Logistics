@@ -1076,7 +1076,16 @@ def create_initial_session_state() -> Dict[str, Any]:
         "tool_states": _default_tool_states(),
         "turn_count": 0,
         "pending_order": None,
+        "last_sources_html": None,
     }
+
+
+def _current_sources_html(state: Dict[str, Any]) -> str:
+    """Mengembalikan HTML panel Sumber Rujukan terakhir pada sesi aktif (tanpa mereset ke kosong)."""
+    saved = state.get("last_sources_html")
+    if isinstance(saved, str) and saved.strip():
+        return saved
+    return render_grounded_sources_html(None)
 
 
 def render_pending_order_html(pending_order: Optional[Dict[str, Any]]) -> str:
@@ -1514,7 +1523,7 @@ async def stream_chat_turn(
             "",
             temp_messages,
             state,
-            render_grounded_sources_html(None),
+            _current_sources_html(state),
             render_reasoning_trace_html(state.get("turn_traces")),
             render_mcp_status_html(
                 state.get("tool_states"),
@@ -1522,6 +1531,7 @@ async def stream_chat_turn(
                 model_name=model_name or runtime.base_config.model_name,
                 turn_count=state.get("turn_count", 0),
                 read_only_mode=read_only_mode,
+                kb_warning=runtime.kb_startup_error,
             ),
         )
         return
@@ -1540,7 +1550,7 @@ async def stream_chat_turn(
             "",
             messages,
             state,
-            render_grounded_sources_html(None),
+            _current_sources_html(state),
             render_reasoning_trace_html(state.get("turn_traces")),
             render_mcp_status_html(
                 state.get("tool_states"),
@@ -1548,6 +1558,7 @@ async def stream_chat_turn(
                 model_name=model_name or runtime.base_config.model_name,
                 turn_count=state.get("turn_count", 0),
                 read_only_mode=read_only_mode,
+                kb_warning=runtime.kb_startup_error,
             ),
         )
         return
@@ -1569,6 +1580,7 @@ async def stream_chat_turn(
             model_name=config.model_name,
             turn_count=state.get("turn_count", 0),
             read_only_mode=read_only_mode,
+            kb_warning=runtime.kb_startup_error,
         ),
     )
 
@@ -1670,6 +1682,7 @@ async def stream_chat_turn(
                     model_name=config.model_name,
                     turn_count=state.get("turn_count", 0),
                     read_only_mode=read_only_mode,
+                    kb_warning=runtime.kb_startup_error,
                 ),
             )
 
@@ -1695,6 +1708,7 @@ async def stream_chat_turn(
                 model_name=config.model_name,
                 turn_count=state.get("turn_count", 0),
                 read_only_mode=read_only_mode,
+                kb_warning=runtime.kb_startup_error,
             ),
         )
         return
@@ -1730,6 +1744,7 @@ async def stream_chat_turn(
     state["pending_order"] = response.pending_order
 
     sources_html = render_grounded_sources_html(response)
+    state["last_sources_html"] = sources_html
     trace_html = render_reasoning_trace_html(state["turn_traces"])
     mcp_html = render_mcp_status_html(
         tool_states,
@@ -1738,6 +1753,7 @@ async def stream_chat_turn(
         model_name=config.model_name,
         turn_count=state["turn_count"],
         read_only_mode=read_only_mode,
+        kb_warning=runtime.kb_startup_error,
     )
 
     if streamed_live_tokens:
@@ -1774,7 +1790,7 @@ async def approve_pending_order(
         return (
             messages,
             state,
-            render_grounded_sources_html(None),
+            _current_sources_html(state),
             render_reasoning_trace_html(state.get("turn_traces")),
             render_mcp_status_html(
                 tool_states,
@@ -1782,6 +1798,7 @@ async def approve_pending_order(
                 model_name=model_name or runtime.base_config.model_name,
                 turn_count=state.get("turn_count", 0),
                 read_only_mode=read_only_mode,
+                kb_warning=runtime.kb_startup_error,
             ),
         )
 
@@ -1793,7 +1810,7 @@ async def approve_pending_order(
         return (
             messages,
             state,
-            render_grounded_sources_html(None),
+            _current_sources_html(state),
             render_reasoning_trace_html(state.get("turn_traces")),
             render_mcp_status_html(
                 tool_states,
@@ -1801,6 +1818,7 @@ async def approve_pending_order(
                 model_name=model_name or runtime.base_config.model_name,
                 turn_count=state.get("turn_count", 0),
                 read_only_mode=True,
+                kb_warning=runtime.kb_startup_error,
             ),
         )
 
@@ -1845,7 +1863,7 @@ async def approve_pending_order(
     return (
         messages,
         state,
-        render_grounded_sources_html(None),
+        _current_sources_html(state),
         render_reasoning_trace_html(state.get("turn_traces")),
         render_mcp_status_html(
             tool_states,
@@ -1854,6 +1872,7 @@ async def approve_pending_order(
             model_name=config.model_name,
             turn_count=state.get("turn_count", 0),
             read_only_mode=read_only_mode,
+            kb_warning=runtime.kb_startup_error,
         ),
     )
 
@@ -1878,7 +1897,7 @@ def cancel_pending_order(
     return (
         messages,
         state,
-        render_grounded_sources_html(None),
+        _current_sources_html(state),
         render_reasoning_trace_html(state.get("turn_traces")),
         render_mcp_status_html(
             tool_states,
@@ -1886,6 +1905,7 @@ def cancel_pending_order(
             model_name=model_name or runtime.base_config.model_name,
             turn_count=state.get("turn_count", 0),
             read_only_mode=read_only_mode,
+            kb_warning=runtime.kb_startup_error,
         ),
     )
 
@@ -1909,6 +1929,7 @@ def reset_session(
             model_name=model_name or runtime.base_config.model_name,
             turn_count=0,
             read_only_mode=read_only_mode,
+            kb_warning=runtime.kb_startup_error,
         ),
     )
 

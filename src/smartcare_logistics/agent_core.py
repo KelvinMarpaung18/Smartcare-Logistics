@@ -719,6 +719,22 @@ def _format_cit_tags_for_display(text: str) -> str:
     return _CIT_BRACKET_PATTERN.sub(_replace_bracket, text or "").strip()
 
 
+def _build_friendly_abstention_message(grounding_status: str) -> str:
+    """Pesan penolakan ramah untuk pengguna tanpa istilah teknis 'Query' atau 'Cosine Similarity'."""
+    if grounding_status == STATUS_OUT_OF_DOMAIN:
+        return (
+            "Maaf, pertanyaan Anda berada di luar topik yang dapat saya bantu. "
+            "Saya hanya menjawab pertanyaan seputar logistik kesehatan, pengelolaan obat dan vaksin, "
+            "rantai dingin (cold chain), serta regulasi terkait pada dokumen resmi SmartCare Logistics."
+        )
+    return (
+        "Maaf, informasi yang Anda tanyakan tidak tersedia atau belum ditemukan secara jelas "
+        "di dokumen resmi SmartCare Logistics untuk menjawab pertanyaan Anda secara pasti. "
+        "Coba perjelas pertanyaan atau gunakan istilah yang lebih spesifik sesuai topik logistik kesehatan, "
+        "vaksin, atau kefarmasian."
+    )
+
+
 def _summarize_tool_observation(tool_name: str, call_res: Dict[str, Any], g_res: GroundingResult) -> str:
     """Membuat ringkasan observasi yang ringkas, faktual, dan dapat diaudit untuk AgentTrace."""
     if call_res.get("transport_error"):
@@ -1752,12 +1768,8 @@ class SmartCareReActAgent:
                     rej_reason = last_rag_grounding.rejection_reason or (
                         "Informasi yang diminta tidak tersedia atau tidak cukup didukung oleh dokumen korpus."
                     )
-                    safe_answer = (
-                        f"Maaf, saya tidak dapat memberikan jawaban pasti karena {rej_reason} "
-                        "Berdasarkan korpus Knowledge Base SmartCare Logistics yang tersedia, bukti yang "
-                        "mendukung pertanyaan tersebut tidak ditemukan."
-                    )
                     final_grounding = last_rag_grounding.status
+                    safe_answer = _build_friendly_abstention_message(final_grounding)
                 step_counter += 1
                 trace.termination_reason = final_grounding
                 trace.final_status = "ABSTAINED"

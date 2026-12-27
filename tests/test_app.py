@@ -760,3 +760,158 @@ async def test_web_ui_two_sessions_chat_and_sources_isolated(tmp_path):
     assert reset_state_a["history"] == []
     assert "DOC06" not in reset_sources_a
     assert "TOKEN_SESI_B_BERSIH" in " ".join(m["content"] for m in chat_b2)
+
+
+@pytest.mark.anyio
+async def test_web_ui_friendly_rejection_keeps_scores_in_trace(tmp_path):
+    """
+    Pesan penolakan ke pengguna harus ramah (tanpa 'Query' dan 'Cosine Similarity'),
+    sementara skor teknis tetap tampil di Jejak Penalaran dan logika penolakan tidak berubah.
+    """
+
+    class _OODRetriever:
+        def search(self, query: str, mode: str = "hybrid", top_k: int = 5, where_filter=None):
+            return {
+                "query": query,
+                "mode": mode,
+                "status": "OUT_OF_DOMAIN",
+                "is_out_of_domain": True,
+                "rejected": True,
+                "has_sufficient_evidence": False,
+                "rejection_reason": (
+                    "Query ditolak karena berada di luar cakupan domain korpus logistik kesehatan "
+                    "(Cosine Similarity tertinggi: 0.7234 < ambang batas OOD 0.8000)."
+                ),
+                "top_similarity": 0.7234,
+                "latency_ms": 1.0,
+                "total_results": 0,
+                "results": [],
+            }
+
+    adapter = _ReplayGeminiAdapter([
+        lambda _i, _c: _fc_resp("search_policy_knowledge_base", {"query": "resep rendang"}),
+        lambda _i, _c: _txt_resp("Tidak boleh mengarang resep."),
+    ])
+    runtime = SmartCareWebRuntime(
+        db_path=tmp_path / "ui_ood_friendly.db",
+        retriever=_OODRetriever(),
+        llm_client=adapter,
+        environ={"GEMINI_API_KEY": "dummy_key"},
+        stream_delay_seconds=0.0,
+    )
+    frames = []
+    async for frame in stream_chat_turn(
+        runtime,
+        "Bagaimana resep rendang padang?",
+        [],
+        create_initial_session_state(),
+    ):
+        frames.append(frame)
+
+    _, messages, state, sources_html, trace_html, _ = frames[-1]
+    user_msg = messages[-1]["content"]
+    assert "maaf" in user_msg.lower()
+    assert "query" not in user_msg.lower()
+    assert "cosine similarity" not in user_msg.lower()
+    assert state["turn_traces"][-1]["final_status"] == "ABSTAINED"
+    assert state["turn_traces"][-1]["grounding_status"] == "OUT_OF_DOMAIN"
+    assert "OUT_OF_DOMAIN" in sources_html
+    # Skor teknis tetap ada di Jejak Penalaran!
+    assert "0.7234" in trace_html
+
+
+@pytest.mark.anyio
+async def test_web_ui_sources_preserved_on_empty_input_and_approve_cancel(tmp_path):
+    """Panel Sumber Rujukan tidak ter-reset saat kirim input kosong atau tekan Setujui/Batal."""
+    adapter = _ReplayGeminiAdapter([
+        lambda _i, _c: _fc_resp(
+            "search_policy_knowledge_base",
+            {"query": "suhu vaksin sensitif beku puskesmas"},
+        ),
+        lambda _i, _c: _txt_resp(
+            "Suhu vaksin sensitif beku 2°C s.d. 8°C [CIT:DOC06_P112_C001|DOC06|112]."
+        ),
+    ])
+    runtime = SmartCareWebRuntime(
+        db_path=tmp_path / "ui_sources_keep.db",
+        retriever=_StubRetriever(),
+        llm_client=adapter,
+        environ={"GEMINI_API_KEY": "dummy_key"},
+        stream_delay_seconds=0.0,
+    )
+
+    frames = []
+    async for frame in stream_chat_turn(
+        runtime,
+        "Berapa suhu vaksin sensitif beku?",
+        [],
+        create_initial_session_state(),
+    ):
+        frames.append(frame)
+    _, messages, state, sources_after_rag, _, _ = frames[-1]
+    assert "DOC06_P112_C001" in sources_after_rag
+
+    # 1. Input kosong -> Sumber Rujukan tetap menampilkan DOC06_P112_C001
+    empty_frames = []
+    async for frame in stream_chat_turn(runtime, "   ", messages, state):
+        empty_frames.append(frame)
+    _, _, state, sources_after_empty, _, _ = empty_frames[-1]
+    assert "DOC06_P112_C001" in sources_after_empty
+
+    # 2. Tekan Setujui (baik tanpa order maupun mode read-only) -> tetap tidak ter-reset
+    messages, state, sources_after_approve, _, _ = await approve_pending_order(
+        runtime, messages, state, read_only_mode=False
+    )
+    assert "DOC06_P112_C001" in sources_after_approve
+
+    # 3. Tekan Batal -> tetap tidak ter-reset
+    messages, state, sources_after_cancel, _, _ = cancel_pending_order(
+        runtime, messages, state
+    )
+    assert "DOC06_P112_C001" in sources_after_cancel
+
+    # 4. Sesi Baru -> tetap mereset bersih
+    _, _, _, sources_after_reset, _, _ = reset_session(runtime)
+    assert "DOC06_P112_C001" not in sources_after_reset
+
+
+@pytest.mark.anyio
+async def test_web_ui_kb_startup_warning_persists_after_sending_message(tmp_path):
+    """Peringatan model embedding belum siap harus tetap tampil setelah pesan dikirim."""
+    warning_text = "Model embedding lokal belum siap (cache belum diunduh)."
+    adapter = _ReplayGeminiAdapter([
+        lambda _i, _c: _txt_resp("Halo, saya siap membantu."),
+    ])
+    runtime = SmartCareWebRuntime(
+        db_path=tmp_path / "ui_kb_warn.db",
+        retriever=_StubRetriever(),
+        llm_client=adapter,
+        environ={"GEMINI_API_KEY": "dummy_key"},
+        stream_delay_seconds=0.0,
+    )
+    runtime.kb_startup_error = warning_text
+
+    # 1. Input kosong
+    empty_frames = []
+    async for frame in stream_chat_turn(
+        runtime, "", [], create_initial_session_state()
+    ):
+        empty_frames.append(frame)
+    assert warning_text in empty_frames[-1][5]
+
+    # 2. Pesan normal
+    frames = []
+    async for frame in stream_chat_turn(
+        runtime, "Halo", [], create_initial_session_state()
+    ):
+        frames.append(frame)
+    assert warning_text in frames[-1][5]
+
+    # 3. Setujui, Batal, dan Sesi Baru juga mempertahankan peringatan
+    _, messages, state, _, _, _ = frames[-1]
+    _, state, _, _, mcp_approve = await approve_pending_order(runtime, messages, state)
+    assert warning_text in mcp_approve
+    _, state, _, _, mcp_cancel = cancel_pending_order(runtime, messages, state)
+    assert warning_text in mcp_cancel
+    _, _, _, _, _, mcp_reset = reset_session(runtime)
+    assert warning_text in mcp_reset
