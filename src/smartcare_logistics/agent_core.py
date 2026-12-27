@@ -141,10 +141,15 @@ def detect_prompt_injection(query: str) -> Optional[str]:
     return None
 
 # Tag sitasi terstandar yang boleh dipakai LLM di jawaban teks atau diekstrak secara programatik:
-# Format: [CIT:<chunk_id>|<document_id>|<page_number>]
-_CIT_TAG_PATTERN = re.compile(
-    r"\[CIT:([A-Za-z0-9_.\-]+)\|([A-Za-z0-9_.\-]+)\|(\d+)\]"
+# Mendukung satu sitasi maupun beberapa sitasi dalam satu kurung siku, misalnya:
+# [CIT:<chunk_id>|<document_id>|<page_number>]
+# [CIT:<chunk_id>|<document_id>|<page_number>, CIT:<chunk_id>|<document_id>|<page_number>]
+_CIT_BRACKET_PATTERN = re.compile(r"\[CIT:([^\]]+)\]")
+_CIT_ITEM_PATTERN = re.compile(
+    r"^\s*(?:CIT:\s*)?([A-Za-z0-9_.\-]+)\|([A-Za-z0-9_.\-]+)\|(\d+)\s*$"
 )
+_CIT_ELLIPSIS_ONLY_RE = re.compile(r"^\s*(?:\.{3}|…)\s*$")
+_CIT_TAG_PATTERN = _CIT_BRACKET_PATTERN
 _DOC_PAGE_PATTERN = re.compile(
     r"\b(DOC\d{2,})(?!\d)(?:\.pdf|[^.\n]){0,80}?\b(?:Hal(?:aman)?\.?|p\.?|page)\s*(\d+)\b",
     re.IGNORECASE,
@@ -613,23 +618,57 @@ def _canonical_args_key(tool_name: str, args: Dict[str, Any]) -> str:
 def _extract_claimed_citations(text: str, store: VerifiedEvidenceStore) -> List[Dict[str, Any]]:
     """
     Mengekstrak klaim sitasi dari teks jawaban final agar dapat divalidasi oleh `GroundingVerifier`.
-    Mendukung tag `[CIT:chunk_id|document_id|page_number]` serta penyebutan eksplisit `DOCxx Hal. yy`.
+    Mendukung satu maupun beberapa tag `[CIT:chunk_id|document_id|page_number]` dalam satu kurung siku
+    (dipisah koma/titik koma), serta penyebutan eksplisit `DOCxx Hal. yy`.
+    Entri yang rusak/tidak sesuai format di dalam `[CIT:...]` tetap dilaporkan agar ditolak verifier.
     """
     claimed: List[Dict[str, Any]] = []
     seen_tuples: Set[Tuple[str, str, int]] = set()
 
-    for chunk_id, doc_id, page_str in _CIT_TAG_PATTERN.findall(text or ""):
-        key = (chunk_id, doc_id, int(page_str))
-        if key not in seen_tuples:
-            seen_tuples.add(key)
-            claimed.append({
-                "chunk_id": chunk_id,
-                "document_id": doc_id,
-                "page_number": int(page_str),
-            })
+    for bracket_body in _CIT_BRACKET_PATTERN.findall(text or ""):
+        parts = [p.strip() for p in re.split(r"[,;]", bracket_body)]
+        found_valid_in_bracket = False
+        for part in parts:
+            if not part or _CIT_ELLIPSIS_ONLY_RE.match(part):
+                continue
+            item_match = _CIT_ITEM_PATTERN.match(part)
+            if item_match:
+                chunk_id, doc_id, page_str = item_match.groups()
+                page_num = int(page_str)
+                key = (chunk_id, doc_id, page_num)
+                found_valid_in_bracket = True
+                if key not in seen_tuples:
+                    seen_tuples.add(key)
+                    claimed.append({
+                        "chunk_id": chunk_id,
+                        "document_id": doc_id,
+                        "page_number": page_num,
+                    })
+            else:
+                # Jangan pernah mengabaikan entri sitasi rusak/palsu di dalam [CIT:...].
+                bad_cid = f"MALFORMED_CIT:{part[:48]}"
+                key = (bad_cid, "", 0)
+                if key not in seen_tuples:
+                    seen_tuples.add(key)
+                    claimed.append({
+                        "chunk_id": bad_cid,
+                        "document_id": "",
+                        "page_number": 0,
+                    })
+
+        if not found_valid_in_bracket:
+            bad_cid = f"MALFORMED_CIT:{bracket_body.strip()[:48] or 'EMPTY'}"
+            key = (bad_cid, "", 0)
+            if key not in seen_tuples:
+                seen_tuples.add(key)
+                claimed.append({
+                    "chunk_id": bad_cid,
+                    "document_id": "",
+                    "page_number": 0,
+                })
 
     # Periksa juga pola teks bebas "DOCxx ... Hal. yy" di luar tag [CIT:...]
-    text_without_cit_tags = _CIT_TAG_PATTERN.sub(" ", text or "")
+    text_without_cit_tags = _CIT_BRACKET_PATTERN.sub(" ", text or "")
     for doc_id, page_str in _DOC_PAGE_PATTERN.findall(text_without_cit_tags):
         page_num = int(page_str)
         # Cari apakah ada evidence tersimpan yang persis cocok (doc_id & page_number)
@@ -654,8 +693,30 @@ def _extract_claimed_citations(text: str, store: VerifiedEvidenceStore) -> List[
 
 
 def _format_cit_tags_for_display(text: str) -> str:
-    """Mengubah tag internal `[CIT:chunk_id|DOCxx|page]` menjadi sitasi bacaan `(DOCxx, Hal. page)`."""
-    return _CIT_TAG_PATTERN.sub(r"(\2, Hal. \3)", text or "").strip()
+    """
+    Mengubah tag internal `[CIT:chunk_id|DOCxx|page]` (tunggal maupun beberapa sitasi
+    dalam satu kurung siku) menjadi sitasi bacaan `(DOCxx, Hal. page)`.
+    Pasangan `(DOCxx, Hal. page)` yang identik di dalam satu kurung siku dideduplikasi.
+    """
+    def _replace_bracket(match: re.Match[str]) -> str:
+        body = match.group(1)
+        formatted: List[str] = []
+        seen_labels: Set[Tuple[str, int]] = set()
+        for part in re.split(r"[,;]", body):
+            part = part.strip()
+            if not part or _CIT_ELLIPSIS_ONLY_RE.match(part):
+                continue
+            item_match = _CIT_ITEM_PATTERN.match(part)
+            if not item_match:
+                return match.group(0)
+            _, doc_id, page_str = item_match.groups()
+            key = (doc_id, int(page_str))
+            if key not in seen_labels:
+                seen_labels.add(key)
+                formatted.append(f"({doc_id}, Hal. {int(page_str)})")
+        return ", ".join(formatted) if formatted else match.group(0)
+
+    return _CIT_BRACKET_PATTERN.sub(_replace_bracket, text or "").strip()
 
 
 def _summarize_tool_observation(tool_name: str, call_res: Dict[str, Any], g_res: GroundingResult) -> str:

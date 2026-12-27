@@ -638,3 +638,74 @@ def test_fase3_in_domain_queries_pass_m3_and_grounding(m3_retriever, in_domain_q
     assert g_res.status == STATUS_GROUNDED
     assert g_res.is_grounded is True
     assert len(g_res.verified_citations) > 0
+
+
+def test_multi_citation_formatting_and_strict_validation():
+    """
+    Memastikan tag [CIT:...] tunggal maupun majemuk dalam satu kurung siku:
+    1. Tampil sebagai (DOCxx, Hal. yy) tanpa menyisakan kode mentah [CIT:...].
+    2. Tetap memvalidasi SELURUH entri di dalam kurung; jika ada satu sitasi palsu atau rusak,
+       validasi tetap menolak (STATUS_INVALID_CITATION).
+    """
+    from smartcare_logistics.agent_core import (
+        _extract_claimed_citations,
+        _format_cit_tags_for_display,
+    )
+    from smartcare_logistics.web_ui import _format_citations_for_web_display
+
+    store = VerifiedEvidenceStore(session_id="sess-cit-multi")
+    store.add_evidence(_sample_coldchain_citation(chunk_id="DOC06_P145_C001", document_id="DOC06", page_number=145))
+    store.add_evidence(_sample_coldchain_citation(chunk_id="DOC06_P145_C002", document_id="DOC06", page_number=145))
+    store.add_evidence(_sample_coldchain_citation(chunk_id="DOC06_P137_C002", document_id="DOC06", page_number=137))
+    verifier = GroundingVerifier(evidence_store=store)
+
+    # 1. Tunggal -> (DOC06, Hal. 145)
+    single_txt = "Penyelamatan vaksin [CIT:DOC06_P145_C001|DOC06|145]."
+    assert _format_cit_tags_for_display(single_txt) == "Penyelamatan vaksin (DOC06, Hal. 145)."
+    assert "[CIT:" not in _format_citations_for_web_display(single_txt)
+    assert verifier.validate_citations(_extract_claimed_citations(single_txt, store)).is_grounded is True
+
+    # 2. Majemuk dengan dua halaman berbeda (dengan maupun tanpa awalan CIT: ulang)
+    multi_diff = "Aturan suhu dan penyelamatan [CIT:DOC06_P145_C001|DOC06|145, DOC06_P137_C002|DOC06|137]."
+    assert _format_cit_tags_for_display(multi_diff) == (
+        "Aturan suhu dan penyelamatan (DOC06, Hal. 145), (DOC06, Hal. 137)."
+    )
+    web_multi = _format_citations_for_web_display(multi_diff)
+    assert "[CIT:" not in web_multi
+    assert "`(DOC06, Hal. 145)`" in web_multi
+    assert "`(DOC06, Hal. 137)`" in web_multi
+    claimed_multi = _extract_claimed_citations(multi_diff, store)
+    assert len(claimed_multi) == 2
+    assert verifier.validate_citations(claimed_multi).is_grounded is True
+
+    # 3. Majemuk dengan halaman sama & pemisah titik koma -> deduplikasi tampilan, semua tetap divalidasi
+    multi_same = "Langkah penyelamatan [CIT:DOC06_P145_C001|DOC06|145; CIT:DOC06_P145_C002|DOC06|145]."
+    assert _format_cit_tags_for_display(multi_same) == "Langkah penyelamatan (DOC06, Hal. 145)."
+    claimed_same = _extract_claimed_citations(multi_same, store)
+    assert {c["chunk_id"] for c in claimed_same} == {"DOC06_P145_C001", "DOC06_P145_C002"}
+    assert verifier.validate_citations(claimed_same).is_grounded is True
+
+    # 4. Majemuk dengan elipsis di akhir -> tetap rapi
+    multi_ellipsis = "Rujukan [CIT:DOC06_P145_C001|DOC06|145, ...]."
+    assert _format_cit_tags_for_display(multi_ellipsis) == "Rujukan (DOC06, Hal. 145)."
+    assert verifier.validate_citations(_extract_claimed_citations(multi_ellipsis, store)).is_grounded is True
+
+    # 5. Valid + PALSU dalam satu kurung -> WAJIB ditolak
+    mixed_forged = "Klaim [CIT:DOC06_P145_C001|DOC06|145, CIT:DOC99_P999_C001|DOC99|999]."
+    claimed_forged = _extract_claimed_citations(mixed_forged, store)
+    assert len(claimed_forged) == 2
+    res_forged = verifier.validate_citations(claimed_forged)
+    assert res_forged.status == STATUS_INVALID_CITATION
+    assert res_forged.is_grounded is False
+
+    # 6. Valid + entri rusak/malformed dalam satu kurung -> WAJIB ditolak
+    mixed_malformed = "Klaim [CIT:DOC06_P145_C001|DOC06|145, ngawur_tanpa_pipe]."
+    res_malformed = verifier.validate_citations(_extract_claimed_citations(mixed_malformed, store))
+    assert res_malformed.status == STATUS_INVALID_CITATION
+    assert res_malformed.is_grounded is False
+
+    # 7. Kurung berisi elipsis saja -> WAJIB ditolak
+    only_ellipsis = "Klaim [CIT:...]."
+    res_ellipsis = verifier.validate_citations(_extract_claimed_citations(only_ellipsis, store))
+    assert res_ellipsis.status == STATUS_INVALID_CITATION
+    assert res_ellipsis.is_grounded is False

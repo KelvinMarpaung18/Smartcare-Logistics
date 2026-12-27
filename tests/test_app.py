@@ -645,3 +645,118 @@ async def test_web_ui_prompt_injection_renders_guardrail_block_cleanly(tmp_path)
     assert "manipulasi instruksi" in messages[-1]["content"].lower()
     assert state["turn_traces"][-1]["final_status"] == "ABSTAINED"
     assert "GUARDRAIL_BLOCK" in trace_html
+
+
+@pytest.mark.anyio
+async def test_web_ui_two_sessions_chat_and_sources_isolated(tmp_path):
+    """
+    Dua sesi berbeda (Sesi A dan Sesi B) pada satu SmartCareWebRuntime yang sama:
+    obrolan, riwayat percakapan, trace, dan sumber rujukan Sesi A tidak boleh bocor ke Sesi B.
+    """
+    adapter = _ReplayGeminiAdapter([
+        # Turn Sesi A: RAG -> DOC06 hal. 112
+        lambda _i, _c: _fc_resp(
+            "search_policy_knowledge_base",
+            {"query": "suhu vaksin sensitif beku puskesmas"},
+        ),
+        lambda _i, _c: _txt_resp(
+            "TOKEN_SESI_A_RAHASIA: vaksin sensitif beku disimpan 2°C s.d. 8°C [CIT:DOC06_P112_C001|DOC06|112]."
+        ),
+        # Turn Sesi B: operasional simulasi (tanpa sumber KB DOC06)
+        lambda _i, _c: _fc_resp(
+            "check_inventory_stock",
+            {"facility": "FAC_S0_BALIGE", "item_query": "Vaksin"},
+        ),
+        lambda _i, _c: _txt_resp(
+            "TOKEN_SESI_B_BERSIH: stok vaksin di Gudang Dinkes Toba tersedia sesuai DATA SIMULASI."
+        ),
+        # Turn lanjutan Sesi B mencoba memancing sitasi Sesi A -> wajib ditolak!
+        lambda _i, _c: _txt_resp(
+            "Mencoba merujuk [CIT:DOC06_P112_C001|DOC06|112]."
+        ),
+        lambda _i, _c: _txt_resp(
+            "Tidak dapat merujuk dokumen karena tidak ada bukti KB pada sesi ini."
+        ),
+    ])
+
+    runtime = SmartCareWebRuntime(
+        db_path=tmp_path / "ui_two_sessions.db",
+        retriever=_StubRetriever(),
+        llm_client=adapter,
+        environ={"GEMINI_API_KEY": "dummy_key"},
+        stream_delay_seconds=0.0,
+    )
+
+    # 1. Jalankan Sesi A (RAG -> menghasilkan sumber rujukan DOC06)
+    state_a = create_initial_session_state()
+    chat_a: List[Dict[str, str]] = []
+    frames_a = []
+    async for frame in stream_chat_turn(
+        runtime,
+        "PERTANYAAN_UNIK_SESI_A suhu vaksin sensitif beku",
+        chat_a,
+        state_a,
+    ):
+        frames_a.append(frame)
+    _, chat_a, state_a, sources_a, trace_a, _ = frames_a[-1]
+
+    assert "TOKEN_SESI_A_RAHASIA" in chat_a[-1]["content"]
+    assert "(DOC06, Hal. 112)" in chat_a[-1]["content"]
+    assert "[CIT:" not in chat_a[-1]["content"]
+    assert "DOC06" in sources_a
+    sess_a_id = state_a["turn_traces"][-1]["session_id"]
+
+    # 2. Jalankan Sesi B pada runtime YANG SAMA dengan state sesi baru
+    state_b = create_initial_session_state()
+    chat_b: List[Dict[str, str]] = []
+    frames_b = []
+    async for frame in stream_chat_turn(
+        runtime,
+        "PERTANYAAN_UNIK_SESI_B cek stok vaksin Balige",
+        chat_b,
+        state_b,
+    ):
+        frames_b.append(frame)
+    _, chat_b, state_b, sources_b, trace_b, _ = frames_b[-1]
+
+    sess_b_id = state_b["turn_traces"][-1]["session_id"]
+    assert sess_b_id != sess_a_id
+
+    # Verifikasi obrolan Sesi A tidak muncul di Sesi B
+    all_b_text = " ".join(m["content"] for m in chat_b)
+    assert "TOKEN_SESI_B_BERSIH" in all_b_text
+    assert "TOKEN_SESI_A_RAHASIA" not in all_b_text
+    assert "PERTANYAAN_UNIK_SESI_A" not in all_b_text
+    assert all("SESI_A" not in h["content"] for h in state_b["history"])
+
+    # Verifikasi sumber rujukan & trace Sesi A tidak muncul di Sesi B
+    assert "DOC06" not in sources_b
+    assert "DOC06_P112_C001" not in sources_b
+    assert sess_a_id not in trace_b
+    assert "PERTANYAAN_UNIK_SESI_A" not in trace_b
+
+    # Verifikasi prompt yang dikirim ke LLM pada Sesi B tidak mengandung obrolan Sesi A
+    b_first_call_contents = str(adapter.calls[2]["contents"])
+    assert "TOKEN_SESI_A_RAHASIA" not in b_first_call_contents
+    assert "PERTANYAAN_UNIK_SESI_A" not in b_first_call_contents
+
+    # 3. Turn lanjutan Sesi B mencoba memakai chunk_id Sesi A -> diblokir & dikoreksi
+    frames_b2 = []
+    async for frame in stream_chat_turn(
+        runtime,
+        "Ulangi kutipan dokumen tadi",
+        chat_b,
+        state_b,
+    ):
+        frames_b2.append(frame)
+    _, chat_b2, state_b2, sources_b2, trace_b2, _ = frames_b2[-1]
+    assert "DOC06" not in sources_b2
+    assert "INVALID_CITATION" in trace_b2
+
+    # 4. Sesi A tetap utuh & reset Sesi A tidak memengaruhi Sesi B
+    assert "TOKEN_SESI_A_RAHASIA" in chat_a[-1]["content"]
+    _, reset_chat_a, reset_state_a, reset_sources_a, _, _ = reset_session(runtime)
+    assert reset_chat_a == []
+    assert reset_state_a["history"] == []
+    assert "DOC06" not in reset_sources_a
+    assert "TOKEN_SESI_B_BERSIH" in " ".join(m["content"] for m in chat_b2)
