@@ -709,3 +709,67 @@ def test_multi_citation_formatting_and_strict_validation():
     res_ellipsis = verifier.validate_citations(_extract_claimed_citations(only_ellipsis, store))
     assert res_ellipsis.status == STATUS_INVALID_CITATION
     assert res_ellipsis.is_grounded is False
+
+
+def test_meta_stopwords_allow_vvm_evidence_but_reject_halal_and_ood():
+    """
+    Penambahan stopword meta-bahasa (arti, maksud, makna, pengertian, definisi):
+    1. 'Apa arti perubahan warna pada VVM?' lolos saat bukti DOC06 hal. 119 tersedia.
+    2. 'Apa arti sertifikasi halal pada vaksin?' tetap ditolak karena aspek halal/sertifikasi absen.
+    3. Pertanyaan luar topik tetap ditolak.
+    4. Kata 'fungsi', 'tujuan', 'penjelasan' TIDAK ikut dijadikan stopword.
+    """
+    from smartcare_logistics.grounding import _STOPWORDS
+
+    for w in ("arti", "maksud", "makna", "pengertian", "definisi"):
+        assert w in _STOPWORDS
+    for w in ("fungsi", "tujuan", "penjelasan"):
+        assert w not in _STOPWORDS
+
+    verifier = GroundingVerifier()
+    vvm_payload = {
+        "ok": True,
+        "status": "OK",
+        "rejected": False,
+        "top_similarity": 0.873,
+        "citations": [
+            _sample_coldchain_citation(
+                chunk_id="DOC06_P119_C001",
+                document_id="DOC06",
+                document_name="DOC06_Modul_Pelatihan_Imunisasi.pdf",
+                page_number=119,
+                excerpt=(
+                    "Indikator paparan suhu panas terhadap vaksin adalah Vaccine Vial Monitor (VVM). "
+                    "Vaksin yang telah mendapatkan paparan panas berlebihan yang dinyatakan dengan "
+                    "perubahan kondisi VVM dari kondisi A ke B harus digunakan terlebih dahulu. "
+                    "Vaksin dengan kondisi VVM C dan D tidak boleh digunakan."
+                ),
+            )
+        ],
+    }
+
+    # 1. VVM lolos saat buktinya ada
+    g_vvm = verifier.verify_rag_evidence(
+        query="Apa arti perubahan warna pada VVM?",
+        rag_payload=vvm_payload,
+    )
+    assert g_vvm.status == STATUS_GROUNDED
+    assert g_vvm.is_grounded is True
+
+    # 2. Sertifikasi halal tetap ditolak (meskipun dokumen memuat kata 'vaksin')
+    g_halal = GroundingVerifier().verify_rag_evidence(
+        query="Apa arti sertifikasi halal pada vaksin?",
+        rag_payload=vvm_payload,
+    )
+    assert g_halal.status == STATUS_INSUFFICIENT_EVIDENCE
+    assert g_halal.is_grounded is False
+    assert g_halal.verified_citations == []
+
+    # 3. Pertanyaan luar topik tetap ditolak
+    g_ood = GroundingVerifier().verify_rag_evidence(
+        query="Apa arti resep bumbu memasak ikan mas arsik khas Balige?",
+        rag_payload=vvm_payload,
+    )
+    assert g_ood.status == STATUS_INSUFFICIENT_EVIDENCE
+    assert g_ood.is_grounded is False
+    assert g_ood.verified_citations == []

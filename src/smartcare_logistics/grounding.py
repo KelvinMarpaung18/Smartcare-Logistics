@@ -65,6 +65,7 @@ _STOPWORDS = frozenset({
     "berdasarkan", "sesuai", "bagi", "para", "antara", "atau", "dapat", "harus", "wajib",
     "boleh", "tidak", "bukan", "belum", "sudah", "telah", "akan", "bisa", "ada", "hal",
     "jenis", "cara", "salah", "satu", "dua", "tiga", "semua", "seluruh", "lain", "lainnya",
+    "arti", "maksud", "makna", "pengertian", "definisi",
 })
 
 # Kata judul/boilerplate regulasi & entitas geografis lokal Toba yang sering muncul meski inti pertanyaan tidak terjawab
