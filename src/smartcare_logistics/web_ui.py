@@ -35,16 +35,19 @@ from smartcare_logistics.agent_core import (
     _format_cit_tags_for_display,
 )
 from smartcare_logistics.cli import load_dotenv_file
+from smartcare_logistics.database import OperationalDatabase
 from smartcare_logistics.grounding import (
     STATUS_INSUFFICIENT_EVIDENCE,
     STATUS_INVALID_CITATION,
     STATUS_INVALID_EVIDENCE,
     STATUS_OUT_OF_DOMAIN,
 )
+from smartcare_logistics.knowledge_base.document_metadata import OFFICIAL_DOCUMENTS_REGISTRY
 from smartcare_logistics.knowledge_base.embedding import check_embedding_model_availability
 from smartcare_logistics.mcp_client import MCPToolBridge
 from smartcare_logistics.mcp_server import create_mcp_server
 from smartcare_logistics.observability import StructuredTraceLogger
+from smartcare_logistics.search import GRAPH, LOCATIONS, uniform_cost_search
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 DEFAULT_WEB_DB_PATH = REPO_ROOT / "data" / "smartcare_web.db"
@@ -95,63 +98,365 @@ DEMO_SCENARIOS: List[Tuple[str, str]] = [
 
 CUSTOM_CSS = """
 :root, .dark, body.dark, gradio-app, gradio-app.dark {
-    --body-background-fill: #FAFAFA !important;
+    --body-background-fill: #EEF1F5 !important;
     --background-fill-primary: #FFFFFF !important;
-    --background-fill-secondary: #FAFAFA !important;
+    --background-fill-secondary: #EEF1F5 !important;
     --block-background-fill: #FFFFFF !important;
     --panel-background-fill: #FFFFFF !important;
     --input-background-fill: #FFFFFF !important;
-    --body-text-color: #111827 !important;
-    --body-text-color-subdued: #4B5563 !important;
-    --block-label-text-color: #111827 !important;
+    --body-text-color: #26303B !important;
+    --body-text-color-subdued: #5B6572 !important;
+    --block-label-text-color: #26303B !important;
     --block-label-background-fill: #FFFFFF !important;
-    --block-title-text-color: #991B1B !important;
-    --border-color-primary: #E5E7EB !important;
-    --border-color-accent: #FCA5A5 !important;
-    --code-background-fill: #FEF2F2 !important;
-    --color-accent: #DC2626 !important;
-    --color-accent-soft: #FEF2F2 !important;
-    --button-primary-background-fill: #DC2626 !important;
-    --button-primary-background-fill-hover: #B91C1C !important;
+    --block-title-text-color: #6E1014 !important;
+    --border-color-primary: #DCE1E8 !important;
+    --border-color-accent: #E9CDCF !important;
+    --code-background-fill: #F9EEEF !important;
+    --color-accent: #A51D22 !important;
+    --color-accent-soft: #F9EEEF !important;
+    --button-primary-background-fill: #A51D22 !important;
+    --button-primary-background-fill-hover: #7A1116 !important;
     --button-primary-text-color: #FFFFFF !important;
-    --button-primary-border-color: #DC2626 !important;
+    --button-primary-border-color: #A51D22 !important;
     --button-secondary-background-fill: #FFFFFF !important;
-    --button-secondary-background-fill-hover: #FEF2F2 !important;
-    --button-secondary-text-color: #991B1B !important;
-    --button-secondary-border-color: #FCA5A5 !important;
+    --button-secondary-background-fill-hover: #F9EEEF !important;
+    --button-secondary-text-color: #7A1116 !important;
+    --button-secondary-border-color: #DCE1E8 !important;
     --chatbot-background-fill: #FFFFFF !important;
     --shadow-drop: none !important;
     color-scheme: light !important;
 }
 html, body, gradio-app {
-    background-color: #FAFAFA !important;
-    color: #111827 !important;
+    background-color: #EEF1F5 !important;
+    color: #26303B !important;
     margin: 0 !important;
     padding: 0 !important;
     width: 100% !important;
     overflow-x: hidden !important;
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    font-family: "DejaVu Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif !important;
+    font-size: 14px !important;
+    line-height: 1.5 !important;
+    -webkit-font-smoothing: antialiased !important;
 }
 .gradio-container {
     max-width: 100% !important;
     width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background-color: #EEF1F5 !important;
+    color: #26303B !important;
+}
+.gradio-container > .main,
+.gradio-container > .main > .wrap {
+    max-width: 100% !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+.gradio-container .contain {
+    max-width: 1420px !important;
+    width: 100% !important;
     margin: 0 auto !important;
-    padding: 14px 22px !important;
-    background-color: #FAFAFA !important;
-    color: #111827 !important;
+    padding: 12px 28px 20px 28px !important;
+    gap: 0 !important;
+    box-sizing: border-box !important;
 }
 .gradio-container code {
-    color: #991B1B !important;
-    background: #FEF2F2 !important;
-    border: 1px solid #FECACA !important;
-    padding: 1px 5px !important;
+    color: #7A1116 !important;
+    background: #F9EEEF !important;
+    border: 1px solid #E9CDCF !important;
+    padding: 1px 6px !important;
     border-radius: 4px !important;
+    font-size: 0.85em !important;
+    font-weight: 600 !important;
 }
-/* Force light theme on Gradio Chatbot, Accordion, Textbox & Slider */
+[data-testid="chatbot"] code {
+    color: #7A1116 !important;
+    background: #F9EEEF !important;
+    border: 1px solid #E9CDCF !important;
+    border-radius: 999px !important;
+    padding: 2px 9px !important;
+    font-size: 0.82em !important;
+    font-weight: 600 !important;
+    white-space: nowrap !important;
+    vertical-align: baseline !important;
+}
+[data-testid="chatbot"] pre code {
+    border-radius: 6px !important;
+    padding: 8px 10px !important;
+    white-space: pre-wrap !important;
+    display: block !important;
+}
+/* Force light theme on Gradio containers */
 .gr-box, .gr-panel, .block, .form, .accordion, [data-testid="chatbot"] {
     background-color: #FFFFFF !important;
-    color: #111827 !important;
-    border-color: #E5E7EB !important;
+    color: #26303B !important;
+    border-color: #DCE1E8 !important;
+}
+.gradio-container .block.sc-html-flush,
+.gradio-container .sc-html-flush,
+.gradio-container .sc-html-flush > .wrap,
+.gradio-container .sc-html-flush .html-container,
+.gradio-container .sc-html-flush .prose {
+    background: transparent !important;
+    border: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+    box-shadow: none !important;
+}
+/* Top Bar */
+.sc-topbar-row {
+    width: 100% !important;
+    background: #FFFFFF !important;
+    border: 1px solid #DCE1E8 !important;
+    border-bottom: 3px solid #A51D22 !important;
+    border-radius: 8px 8px 0 0 !important;
+    padding: 9px 24px !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+}
+.sc-topbar-text {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    font-size: 12px;
+    color: #5B6572;
+    flex-wrap: wrap;
+}
+.sc-topbar-text b {
+    color: #7A1116;
+    font-size: 14px;
+}
+.sc-reset-btn button {
+    background: #FFFFFF !important;
+    border: 1px solid #E9CDCF !important;
+    color: #7A1116 !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    border-radius: 6px !important;
+    padding: 5px 12px !important;
+    box-shadow: none !important;
+}
+.sc-reset-btn button:hover {
+    background: #F9EEEF !important;
+    border-color: #A51D22 !important;
+}
+/* Hero Gradient Banner + Network SVG */
+.sc-hero {
+    position: relative;
+    width: 100% !important;
+    display: flex !important;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+    padding: 16px 28px 34px 28px !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+    border-radius: 0 0 10px 10px !important;
+    color: #FFFFFF !important;
+    background: linear-gradient(105deg, #5F0C10, #94181D 55%, #B8292E) !important;
+}
+.sc-hero-copy h1 {
+    font-size: 32px !important;
+    font-weight: 700 !important;
+    line-height: 1.18 !important;
+    letter-spacing: -0.3px !important;
+    color: #FFFFFF !important;
+    margin: 0 !important;
+}
+.sc-hero-copy p {
+    margin: 10px 0 0 0 !important;
+    font-size: 14px !important;
+    line-height: 1.65 !important;
+    color: rgba(255, 255, 255, 0.93) !important;
+}
+.sc-hero-sim-badge {
+    display: inline-block;
+    margin-top: 14px;
+    font-size: 12px;
+    background: #FFC857;
+    color: #4A0A0D !important;
+    font-weight: 700;
+    border-radius: 4px;
+    padding: 5px 11px;
+}
+.sc-hero-svg-wrap {
+    flex-shrink: 0;
+    max-width: 640px;
+}
+.sc-hero-svg-wrap svg {
+    display: block;
+    max-width: 100%;
+    height: auto;
+}
+.sc-hero-legend {
+    position: absolute;
+    right: 28px;
+    bottom: 9px;
+    font-size: 11px;
+    display: flex;
+    gap: 7px;
+    align-items: center;
+    color: rgba(255, 255, 255, 0.92);
+}
+.sc-lg-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    margin-left: 10px;
+}
+.sc-lg-depot { background: #FFC857; }
+.sc-lg-fac { background: #FFFFFF; }
+.sc-lg-line {
+    display: inline-block;
+    width: 20px;
+    height: 2px;
+    background: rgba(255, 255, 255, 0.65);
+    margin-left: 10px;
+}
+/* 4 KPI Stat Cards */
+.sc-stats {
+    width: 100% !important;
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    padding: 14px 0 0 0 !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+}
+.sc-stat-card {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    background: #FFFFFF;
+    border-radius: 8px;
+    border-left: 5px solid #A51D22;
+    padding: 12px 16px;
+    box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06);
+}
+.sc-stat-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+.sc-stat-card strong {
+    font-size: 22px;
+    color: #A51D22;
+    display: block;
+    line-height: 1.2;
+}
+.sc-stat-card span {
+    font-size: 12px;
+    color: #5B6572;
+}
+/* Main 2-Column Workspace */
+.sc-workspace-row {
+    width: 100% !important;
+    display: flex !important;
+    gap: 14px !important;
+    padding: 14px 0 0 0 !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+    align-items: flex-start !important;
+}
+.sc-left-col {
+    flex: 1 1 0% !important;
+    min-width: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 14px !important;
+}
+.sc-right-col {
+    flex: 0 0 440px !important;
+    width: 440px !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 14px !important;
+}
+.sc-card-panel {
+    background: #FFFFFF !important;
+    border: 1px solid #DCE1E8 !important;
+    border-radius: 8px !important;
+    padding: 16px !important;
+    box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06) !important;
+}
+.sc-h3 {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px !important;
+    font-weight: 700 !important;
+    color: #6E1014 !important;
+    border-left: 4px solid #A51D22;
+    padding-left: 10px;
+    border-bottom: 2px solid #F3E3E4;
+    padding-bottom: 9px;
+    margin: 0 0 12px 0 !important;
+}
+.sc-h3-sub {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #66707D;
+}
+/* 2x2 Example Prompt Cards */
+.sc-example-grid {
+    gap: 10px !important;
+    margin-bottom: 10px !important;
+}
+button.sc-example-card-btn,
+.sc-example-card-btn button {
+    background: #FFFFFF !important;
+    border: 1px solid #DCE1E8 !important;
+    border-left: 4px solid #A51D22 !important;
+    color: #26303B !important;
+    border-radius: 8px !important;
+    font-size: 12.5px !important;
+    font-weight: 500 !important;
+    text-align: left !important;
+    justify-content: flex-start !important;
+    align-items: flex-start !important;
+    flex-direction: column !important;
+    white-space: normal !important;
+    line-height: 1.45 !important;
+    padding: 12px !important;
+    min-height: 64px !important;
+    box-shadow: none !important;
+    transition: background-color 0.15s ease, border-color 0.15s ease !important;
+}
+button.sc-example-card-btn:hover,
+.sc-example-card-btn button:hover {
+    background: #FDF7F7 !important;
+    border-color: #A51D22 !important;
+}
+button.sc-q-0::before, .sc-q-0 button::before,
+button.sc-q-1::before, .sc-q-1 button::before,
+button.sc-q-2::before, .sc-q-2 button::before,
+button.sc-q-3::before, .sc-q-3 button::before {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    color: #A51D22;
+    margin-bottom: 4px;
+    text-align: left;
+}
+button.sc-q-0::before, .sc-q-0 button::before { content: "Stok"; }
+button.sc-q-1::before, .sc-q-1 button::before { content: "Rute"; }
+button.sc-q-2::before, .sc-q-2 button::before { content: "Armada"; }
+button.sc-q-3::before, .sc-q-3 button::before { content: "Pedoman"; }
+/* Spacious Chatbot */
+[data-testid="chatbot"] {
+    border-radius: 8px !important;
+    border: 1px solid #DCE1E8 !important;
+    min-height: 480px !important;
 }
 [data-testid="chatbot"] .wrapper,
 [data-testid="chatbot"] .bubble-wrap,
@@ -159,214 +464,55 @@ html, body, gradio-app {
 [data-testid="chatbot"] .empty,
 [data-testid="chatbot"] .placeholder {
     background-color: #FFFFFF !important;
-    color: #374151 !important;
+    color: #26303B !important;
 }
-[data-testid="chatbot"] .placeholder {
-    text-align: center !important;
-    max-width: 520px !important;
-    margin: auto !important;
-    padding: 18px 22px !important;
-    border-radius: 12px !important;
-    border: 1px solid #E5E7EB !important;
-    background: #FFFFFF !important;
-}
-.sc-welcome-card {
-    background: #FFFFFF !important;
-    border: 1px solid #FECACA !important;
-    border-top: 3px solid #DC2626 !important;
-    border-radius: 14px !important;
-    padding: 20px 22px !important;
-    margin-bottom: 10px !important;
-}
-.sc-welcome-head {
-    margin-bottom: 14px;
-}
-.sc-welcome-badge {
-    display: inline-block;
-    font-size: 0.72rem;
-    font-weight: 700;
-    color: #991B1B;
-    background: #FEF2F2;
-    border: 1px solid #FECACA;
-    border-radius: 999px;
-    padding: 2px 10px;
-    margin-bottom: 8px;
-}
-.sc-welcome-title {
-    margin: 0 0 6px 0 !important;
-    font-size: 1.2rem !important;
-    font-weight: 700 !important;
-    color: #111827 !important;
-}
-.sc-welcome-desc {
-    margin: 0 !important;
-    font-size: 0.88rem !important;
-    color: #4B5563 !important;
-    line-height: 1.5 !important;
-}
-.sc-example-grid {
-    gap: 8px !important;
-    margin-bottom: 8px !important;
-}
-.sc-example-card-btn button {
-    background: #FFFFFF !important;
-    border: 1px solid #E5E7EB !important;
-    color: #111827 !important;
-    border-radius: 10px !important;
-    font-size: 0.82rem !important;
-    font-weight: 500 !important;
-    text-align: left !important;
-    justify-content: flex-start !important;
-    white-space: normal !important;
-    line-height: 1.4 !important;
-    padding: 10px 12px !important;
-    min-height: 58px !important;
-    box-shadow: none !important;
-}
-.sc-example-card-btn button:hover {
-    background: #FEF2F2 !important;
-    border-color: #FCA5A5 !important;
-    color: #991B1B !important;
-}
-.sc-confirm-card {
-    background: #FFFBEB !important;
-    border: 1px solid #FDE68A !important;
-    border-left: 4px solid #D97706 !important;
-    border-radius: 12px !important;
-    padding: 12px 14px !important;
-    margin-top: 8px !important;
-}
-[data-testid="chatbot"] .placeholder h3 {
-    color: #991B1B !important;
-    font-size: 1.18rem !important;
-    font-weight: 700 !important;
-    margin: 0 0 10px 0 !important;
-}
-[data-testid="chatbot"] .placeholder p {
-    color: #374151 !important;
-    font-size: 0.92rem !important;
-    line-height: 1.55 !important;
-    margin: 0 !important;
+[data-testid="chatbot"] .message,
+[data-testid="chatbot"] .message p,
+[data-testid="chatbot"] .message li {
+    font-size: 14px !important;
+    line-height: 1.6 !important;
+    color: #26303B !important;
 }
 [data-testid="chatbot"] .user {
-    background-color: #FEF2F2 !important;
-    border: 1px solid #FECACA !important;
-    color: #111827 !important;
+    background-color: #F9EEEF !important;
+    border: 1px solid #E9CDCF !important;
+    color: #26303B !important;
 }
 [data-testid="chatbot"] .bot {
     background-color: #FFFFFF !important;
-    border: 1px solid #E5E7EB !important;
-    color: #111827 !important;
+    border: 1px solid #DCE1E8 !important;
+    color: #26303B !important;
 }
-.accordion > .label-wrap {
-    background-color: #FFFFFF !important;
-    color: #991B1B !important;
+/* Composer Row */
+.sc-composer {
+    display: flex !important;
+    gap: 10px !important;
+    margin-top: 12px !important;
+    align-items: stretch !important;
 }
-.accordion > .label-wrap span,
-.accordion > .label-wrap svg {
-    color: #991B1B !important;
-}
-/* Slim Top Navbar */
-.sc-navbar-row {
+.sc-composer textarea {
+    border: 1px solid #C5CCD6 !important;
+    border-radius: 6px !important;
+    padding: 11px 13px !important;
+    font-size: 13px !important;
     background: #FFFFFF !important;
-    border: 1px solid #FECACA !important;
-    border-top: 3px solid #DC2626 !important;
-    border-radius: 12px !important;
-    padding: 8px 16px !important;
-    margin-bottom: 12px !important;
-    align-items: center !important;
-    box-shadow: 0 1px 4px rgba(220, 38, 38, 0.06) !important;
+    color: #26303B !important;
+    box-shadow: none !important;
 }
-.sc-brand-wrap {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 12px;
+.sc-composer textarea:focus {
+    border-color: #A51D22 !important;
 }
-.sc-brand-left {
-    display: flex;
-    align-items: center;
-    gap: 10px;
+.sc-primary-btn button {
+    background: #A51D22 !important;
+    border: 1px solid #A51D22 !important;
+    color: #FFFFFF !important;
+    font-weight: 700 !important;
+    border-radius: 6px !important;
+    min-height: 44px !important;
 }
-.sc-logo-box {
-    width: 34px;
-    height: 34px;
-    border-radius: 8px;
-    background: #FEF2F2;
-    border: 1px solid #FECACA;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-}
-.sc-brand-title {
-    font-size: 1.08rem;
-    font-weight: 700;
-    color: #991B1B !important;
-    letter-spacing: -0.01em;
-}
-.sc-brand-sub {
-    font-size: 0.76rem;
-    font-weight: 600;
-    color: #B91C1C !important;
-    background: #FEF2F2;
-    border: 1px solid #FECACA;
-    padding: 2px 10px;
-    border-radius: 999px;
-}
-.sc-nav-pills {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-}
-.sc-nav-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.77rem;
-    font-weight: 600;
-    color: #1F2937 !important;
-    background: #FFFFFF;
-    border: 1px solid #E5E7EB;
-    padding: 4px 10px;
-    border-radius: 999px;
-}
-.sc-dot-green {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: #10B981;
-    display: inline-block;
-}
-.sc-dot-amber {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: #F59E0B;
-    display: inline-block;
-}
-.sc-dot-red {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: #DC2626;
-    display: inline-block;
-}
-.sc-dot-teal {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: #DC2626;
-    display: inline-block;
-}
-/* Chat Workspace & Floating Composer */
-.sc-chat-stage {
-    background: #FFFFFF !important;
-    border: 1px solid #E5E7EB !important;
-    border-radius: 14px !important;
-    padding: 12px 14px !important;
-    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04) !important;
+.sc-primary-btn button:hover {
+    background: #7A1116 !important;
+    border-color: #7A1116 !important;
 }
 .sc-chip-row {
     gap: 6px !important;
@@ -375,180 +521,263 @@ html, body, gradio-app {
 }
 .sc-chip-btn button {
     background: #FFFFFF !important;
-    border: 1px solid #FCA5A5 !important;
-    color: #991B1B !important;
-    border-radius: 999px !important;
-    font-size: 0.78rem !important;
+    border: 1px solid #DCE1E8 !important;
+    color: #6E1014 !important;
+    border-radius: 6px !important;
+    font-size: 12px !important;
     font-weight: 600 !important;
-    padding: 5px 12px !important;
+    padding: 6px 12px !important;
     box-shadow: none !important;
 }
 .sc-chip-btn button:hover {
-    background: #FEF2F2 !important;
-    border-color: #DC2626 !important;
-    color: #7F1D1D !important;
+    background: #F9EEEF !important;
+    border-color: #A51D22 !important;
 }
-.sc-primary-btn button {
-    background: #DC2626 !important;
-    border: 1px solid #DC2626 !important;
-    color: #FFFFFF !important;
-    font-weight: 600 !important;
+.sc-confirm-card {
+    background: #FFFBEB !important;
+    border: 1px solid #FDE68A !important;
+    border-left: 4px solid #D97706 !important;
+    border-radius: 8px !important;
+    padding: 12px 14px !important;
+    margin-top: 10px !important;
 }
-.sc-primary-btn button:hover {
-    background: #B91C1C !important;
-    border-color: #B91C1C !important;
+/* Bottom 2 Data Tables */
+.sc-two-cards {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
 }
-.sc-composer {
-    border: 1px solid #FCA5A5 !important;
-    border-radius: 12px !important;
-    padding: 6px 8px !important;
-    background: #FFFFFF !important;
-    margin-top: 8px !important;
-    align-items: center !important;
-    box-shadow: 0 2px 8px rgba(220, 38, 38, 0.05) !important;
+.sc-data-card {
+    background: #FFFFFF;
+    border: 1px solid #DCE1E8;
+    border-radius: 8px;
+    padding: 16px;
+    box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06);
 }
-.sc-composer textarea {
-    border: none !important;
-    box-shadow: none !important;
-    background: #FFFFFF !important;
-    color: #111827 !important;
+.sc-data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
 }
-/* Right Transparency Inspector */
-.sc-inspector-header {
-    font-size: 1.02rem;
+.sc-data-table tr.sc-th td {
+    font-size: 11px;
     font-weight: 700;
-    color: #991B1B !important;
-    margin: 2px 0 8px 2px;
-    letter-spacing: -0.01em;
+    color: #6E1014;
+    background: #F9EEEF;
+    text-align: left;
+    border-bottom: 2px solid #E9CDCF;
 }
+.sc-data-table tr.sc-th td.n {
+    text-align: right;
+}
+.sc-data-table tr:nth-child(odd):not(.sc-th) td {
+    background: #FAFBFC;
+}
+.sc-data-table td {
+    padding: 7px 8px;
+    border-bottom: 1px solid #EDF0F4;
+    color: #26303B;
+}
+.sc-data-table td.n {
+    text-align: right;
+    font-weight: 700;
+}
+/* Right Column Inspector Cards */
 .sc-card {
-    background: #FFFFFF !important;
-    border: 1px solid #E5E7EB !important;
-    border-radius: 12px;
-    padding: 12px 14px;
-    margin-bottom: 10px;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+    background: #FFFFFF;
+    border: 1px solid #DCE1E8;
+    border-radius: 8px;
+    padding: 16px;
+    box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06);
 }
-.sc-card-head {
+.sc-tool-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+.sc-tool-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border: 1px solid #E3E7ED;
+    border-radius: 6px;
+    padding: 10px;
+    font-size: 12px;
+    color: #26303B;
+    background: #FFFFFF;
+}
+.sc-tool-dot {
+    margin-left: auto;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    display: inline-block;
+    flex-shrink: 0;
+}
+.sc-dot-green { background: #1E9E5A; }
+.sc-dot-amber { background: #D97706; }
+.sc-dot-red { background: #A51D22; }
+.sc-dot-teal { background: #1E9E5A; }
+.sc-tool-meta {
+    margin-top: 10px;
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 8px;
-    margin-bottom: 8px;
-}
-.sc-card-title {
-    font-size: 0.88rem;
-    font-weight: 700;
-    color: #991B1B !important;
-}
-.sc-meta-line {
-    font-size: 0.76rem;
-    color: #374151 !important;
-    margin-bottom: 8px;
-}
-.sc-chip-grid {
-    display: flex;
     flex-wrap: wrap;
-    gap: 6px;
-}
-.sc-mcp-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
-    border-radius: 999px;
-    border: 1px solid #FECACA;
-    background: #FFF5F5;
-    font-size: 0.75rem;
-    color: #111827 !important;
-}
-.sc-mcp-chip-name {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-weight: 600;
-    font-size: 0.72rem;
-    color: #111827 !important;
-}
-.sc-mcp-chip-state {
-    font-size: 0.68rem;
-    font-weight: 700;
-    color: #991B1B !important;
+    font-size: 11.5px;
+    color: #5B6572;
 }
 .sc-pill {
     padding: 2px 8px;
-    border-radius: 999px;
-    font-size: 0.69rem;
+    border-radius: 4px;
+    font-size: 10.5px;
     font-weight: 700;
     white-space: nowrap;
 }
 .sc-pill-ok { background: #ECFDF5; color: #047857 !important; border: 1px solid #A7F3D0; }
 .sc-pill-run { background: #FEFCE8; color: #A16207 !important; border: 1px solid #FDE047; }
 .sc-pill-err { background: #FEF2F2; color: #B91C1C !important; border: 1px solid #FECACA; }
-.sc-pill-ready { background: #FEF2F2; color: #B91C1C !important; border: 1px solid #FECACA; }
+.sc-pill-ready { background: #F9EEEF; color: #7A1116 !important; border: 1px solid #E9CDCF; }
 .sc-pill-warn { background: #FFFBEB; color: #B45309 !important; border: 1px solid #FDE68A; }
+.sc-muted-copy {
+    font-size: 12.5px;
+    color: #66707D;
+    line-height: 1.6;
+    margin: 0;
+}
 .sc-cit-card {
-    border: 1px solid #FECACA;
-    border-left: 3px solid #DC2626;
+    border: 1px solid #E9CDCF;
+    border-left: 3.5px solid #A51D22;
     background: #FFFDFD;
-    border-radius: 8px;
-    padding: 9px 11px;
+    border-radius: 6px;
+    padding: 10px 12px;
     margin-top: 8px;
-    font-size: 0.80rem;
-    color: #111827 !important;
+    font-size: 12px;
+    color: #26303B !important;
+}
+.sc-cit-badge {
+    display: inline-block;
+    background: #F9EEEF;
+    color: #7A1116 !important;
+    border: 1px solid #E9CDCF;
+    border-radius: 999px;
+    padding: 2px 9px;
+    font-size: 11px;
+    font-weight: 700;
 }
 .sc-sim-banner {
     border: 1px solid #FDE68A;
-    border-left: 3px solid #D97706;
+    border-left: 3.5px solid #D97706;
     background: #FFFBEB;
     color: #92400E !important;
-    border-radius: 8px;
+    border-radius: 6px;
     padding: 8px 10px;
     margin-top: 8px;
-    font-size: 0.78rem;
+    font-size: 12px;
+    line-height: 1.5;
 }
 .sc-abstain-banner {
-    border: 1px solid #FECACA;
-    border-left: 3px solid #DC2626;
-    background: #FEF2F2;
-    color: #991B1B !important;
-    border-radius: 8px;
+    border: 1px solid #E9CDCF;
+    border-left: 3.5px solid #A51D22;
+    background: #F9EEEF;
+    color: #7A1116 !important;
+    border-radius: 6px;
     padding: 8px 10px;
     margin-top: 8px;
-    font-size: 0.79rem;
+    font-size: 12px;
+    line-height: 1.5;
 }
 details.sc-trace-turn {
-    border: 1px solid #FECACA;
-    border-radius: 10px;
+    border: 1px solid #E9CDCF;
+    border-radius: 6px;
     padding: 8px 10px;
     margin-bottom: 8px;
     background: #FFFFFF;
-    color: #111827 !important;
+    color: #26303B !important;
 }
 details.sc-trace-turn > summary {
     cursor: pointer;
     font-weight: 600;
-    font-size: 0.82rem;
-    color: #991B1B !important;
+    font-size: 12px;
+    color: #6E1014 !important;
 }
 .sc-trace-step {
-    border: 1px solid #FEE2E2;
-    background: #FFFDFD;
-    border-radius: 8px;
+    border: 1px solid #EDF0F4;
+    background: #FAFBFC;
+    border-radius: 6px;
     margin-top: 7px;
     padding: 7px 9px;
-    font-size: 0.78rem;
-    color: #111827 !important;
+    font-size: 11.5px;
+    color: #26303B !important;
+    line-height: 1.45;
 }
 .sc-trace-code {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 0.72rem;
+    font-size: 11px;
     background: #FFFFFF;
-    border: 1px solid #E5E7EB;
+    border: 1px solid #DCE1E8;
     padding: 4px 6px;
-    border-radius: 6px;
+    border-radius: 4px;
     margin-top: 4px;
     white-space: pre-wrap;
     word-break: break-word;
-    color: #1F2937 !important;
+    color: #26303B !important;
+}
+.accordion > .label-wrap {
+    background-color: #FFFFFF !important;
+    color: #6E1014 !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+}
+.accordion > .label-wrap span,
+.accordion > .label-wrap svg {
+    color: #6E1014 !important;
+}
+.sc-footer-note {
+    display: block;
+    text-align: center;
+    font-size: 11px;
+    color: #6E7785;
+    padding: 8px 16px 14px 16px;
+}
+/* Laptop & Compact Viewport Responsiveness */
+@media (max-width: 1366px) {
+    .gradio-container .contain {
+        padding: 10px 18px 16px 18px !important;
+    }
+    .sc-topbar-row {
+        padding: 8px 18px !important;
+    }
+    .sc-hero {
+        padding: 14px 20px 32px 20px !important;
+    }
+    .sc-hero-copy h1 {
+        font-size: 27px !important;
+    }
+    .sc-right-col {
+        flex: 0 0 380px !important;
+        width: 380px !important;
+    }
+}
+@media (max-width: 1024px) {
+    .sc-hero {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+    .sc-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .sc-workspace-row {
+        flex-direction: column !important;
+    }
+    .sc-right-col {
+        flex: 1 1 100% !important;
+        width: 100% !important;
+    }
+    .sc-two-cards {
+        grid-template-columns: 1fr;
+    }
 }
 """
 
@@ -576,6 +805,263 @@ def format_markdown_display(text: Optional[str]) -> str:
     cleaned = _LATEX_LEFTARROW_RE.sub("←", cleaned)
     cleaned = _ASTAR_TOKEN_RE.sub("A-star", cleaned)
     return cleaned
+
+
+_INCOMPLETE_CIT_TAIL_RE = re.compile(r"\[CIT:[^\]]*$")
+_FORMATTED_CIT_PILL_RE = re.compile(r"(?<!`)\((DOC\d{2,},\s*Hal\.\s*\d+)\)(?!`)")
+
+
+def _format_citations_for_web_display(text: Optional[str], *, hide_incomplete: bool = False) -> str:
+    """
+    Menyajikan kode `[CIT:chunk_id|DOCxx|hal]` sebagai label sumber `(DOCxx, Hal. hal)` berbentuk pill
+    di tampilan web tanpa mengubah validasi sitasi pada `GroundingVerifier` atau `agent_core.py`.
+    """
+    if not text:
+        return ""
+    converted = _format_cit_tags_for_display(text)
+    if hide_incomplete:
+        converted = _INCOMPLETE_CIT_TAIL_RE.sub("", converted).rstrip()
+    converted = format_markdown_display(converted)
+    return _FORMATTED_CIT_PILL_RE.sub(r"`(\1)`", converted)
+
+
+# ----------------------------------------------------------------------
+# Ikon KPI (Persis Contoh) & Renderer Data Dinamis dari SQLite + search.py
+# ----------------------------------------------------------------------
+
+_KPI_SVG_FACILITY = (
+    '<svg width="28" height="28" viewBox="0 0 24 24" fill="#7A1116" fill-rule="evenodd" aria-hidden="true">'
+    '<path d="M3 21V8h5V3h8v5h5v13h-7v-5h-4v5zM11 6h2v2h2v2h-2v2h-2v-2H9V8h2zM5 11h2v2H5zm12 0h2v2h-2z"/></svg>'
+)
+_KPI_SVG_FLEET = (
+    '<svg width="28" height="28" viewBox="0 0 24 24" fill="#7A1116" fill-rule="evenodd" aria-hidden="true">'
+    '<path d="M2 5h12v11H9.8a2.8 2.8 0 00-5.6 0H2zM15 8h4l3 4v4h-1.2a2.8 2.8 0 00-5.6 0H15z'
+    'M7 14.5a2 2 0 110 4 2 2 0 010-4zm11 0a2 2 0 110 4 2 2 0 010-4z"/></svg>'
+)
+_KPI_SVG_DOCS = (
+    '<svg width="28" height="28" viewBox="0 0 24 24" fill="#7A1116" fill-rule="evenodd" aria-hidden="true">'
+    '<path d="M5 2h10l5 5v15H5zM8 11h9v1.6H8zm0 4h9v1.6H8z"/></svg>'
+)
+_KPI_SVG_THERMO = (
+    '<svg width="28" height="28" viewBox="0 0 24 24" fill="#7A1116" fill-rule="evenodd" aria-hidden="true">'
+    '<path d="M9 4a3 3 0 016 0v9a5 5 0 11-6 0zM11 9v6a2.5 2.5 0 102 0V9z"/></svg>'
+)
+
+_TOOL_SHORT_LABELS: Dict[str, str] = {
+    "check_inventory_stock": "Cek stok",
+    "get_shipment_status": "Status kiriman",
+    "create_distribution_order": "Buat pesanan",
+    "optimize_delivery_route": "Optimasi rute",
+    "allocate_coldchain_fleet": "Alokasi armada",
+    "search_policy_knowledge_base": "Cari pedoman",
+}
+
+_MAP_NODE_COORDS: Dict[str, Tuple[int, int]] = {
+    "S0": (250, 120),
+    "S1": (470, 62),
+    "S2": (100, 66),
+    "S3": (225, 32),
+    "S4": (85, 176),
+    "S5": (385, 142),
+    "S6": (565, 128),
+    "S7": (450, 182),
+}
+
+
+def _short_location_label(node: str) -> str:
+    raw = str(LOCATIONS.get(node, node))
+    if " - " in raw:
+        raw = raw.split(" - ", 1)[1]
+    raw = raw.replace(" (Depot Simulasi)", "").replace("Puskesmas ", "PKM ")
+    return raw.strip()
+
+
+def _format_km_id(val: float) -> str:
+    return f"{float(val):.1f}".replace(".", ",") + " km"
+
+
+def _load_db_snapshot(db_path: Path) -> Dict[str, Any]:
+    """Mengambil statistik faskes, armada, suhu vaksin, dan stok depot langsung dari SQLite."""
+    db = OperationalDatabase(db_path=db_path)
+    facilities = db.list_facilities()
+    vehicles = db.list_vehicles()
+    depot_items = db.check_inventory_stock(facility_id_or_code="FAC_S0_BALIGE")
+    all_cold_items = db.check_inventory_stock(cold_chain_only=True)
+
+    dest_facilities = [f for f in facilities if str(f.get("facility_type", "")).upper() != "DEPOT"]
+    std_cold = [
+        it
+        for it in all_cold_items
+        if float(it.get("required_min_temp_c", -99.0)) >= 0.0
+    ]
+    if std_cold:
+        min_t = min(float(it["required_min_temp_c"]) for it in std_cold)
+        max_t = max(float(it["required_max_temp_c"]) for it in std_cold)
+        temp_label = f"{int(round(min_t))}–{int(round(max_t))}°C"
+    else:
+        temp_label = "2–8°C"
+
+    return {
+        "destination_count": len(dest_facilities),
+        "vehicle_count": len(vehicles),
+        "doc_count": len(OFFICIAL_DOCUMENTS_REGISTRY),
+        "temp_label": temp_label,
+        "depot_items": depot_items,
+    }
+
+
+def render_hero_banner_html() -> str:
+    """Merender hero banner merah gradien beserta graf skematis dinamis dari `search.GRAPH` & `search.LOCATIONS`."""
+    edge_lines: List[str] = []
+    seen_edges: set[Tuple[str, str]] = set()
+    for u, neighbors in GRAPH.items():
+        if u not in _MAP_NODE_COORDS:
+            continue
+        for v in neighbors:
+            if v not in _MAP_NODE_COORDS:
+                continue
+            pair = (u, v) if u < v else (v, u)
+            if pair in seen_edges:
+                continue
+            seen_edges.add(pair)
+            x1, y1 = _MAP_NODE_COORDS[pair[0]]
+            x2, y2 = _MAP_NODE_COORDS[pair[1]]
+            edge_lines.append(
+                f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" '
+                f'stroke="#fff" stroke-opacity=".38" stroke-width="1.6"/>'
+            )
+
+    node_svg: List[str] = []
+    for node in sorted(_MAP_NODE_COORDS):
+        if node not in GRAPH:
+            continue
+        cx, cy = _MAP_NODE_COORDS[node]
+        is_depot = node == "S0"
+        radius = 17 if is_depot else 13
+        fill = "#FFC857" if is_depot else "#fff"
+        lbl = html.escape(_short_location_label(node))
+        node_svg.append(
+            f'<circle cx="{cx}" cy="{cy}" r="{radius}" fill="{fill}"/>'
+            f'<text x="{cx}" y="{cy + 4}" font-size="11" font-weight="700" text-anchor="middle" fill="#7A1116">{html.escape(node)}</text>'
+            f'<text x="{cx}" y="{cy + 29}" font-size="11" text-anchor="middle" fill="#fff">{lbl}</text>'
+        )
+
+    return f"""
+    <div class="sc-hero">
+        <div class="sc-hero-copy">
+            <h1>Sistem Informasi<br>Distribusi Farmasi</h1>
+            <p>Vaksin, obat esensial, dan bahan medis habis pakai<br>Kabupaten Toba · Depot Pasar Balige</p>
+            <span class="sc-hero-sim-badge">DATA SIMULASI</span>
+        </div>
+        <div class="sc-hero-svg-wrap">
+            <svg viewBox="0 0 640 240" width="640" height="240" role="img" aria-label="Peta skematis jaringan distribusi Kabupaten Toba">
+                {''.join(edge_lines)}
+                {''.join(node_svg)}
+            </svg>
+        </div>
+        <div class="sc-hero-legend">
+            <i class="sc-lg-dot sc-lg-depot"></i>Depot
+            <i class="sc-lg-dot sc-lg-fac"></i>Fasilitas tujuan
+            <i class="sc-lg-line"></i>Jalur dua arah
+        </div>
+    </div>
+    """
+
+
+def render_kpi_stats_html(db_path: Path) -> str:
+    """Merender 4 kartu KPI di bawah hero banner dengan angka langsung dari SQLite & Knowledge Base."""
+    snap = _load_db_snapshot(db_path)
+    return f"""
+    <div class="sc-stats">
+        <div class="sc-stat-card">
+            <div class="sc-stat-icon">{_KPI_SVG_FACILITY}</div>
+            <div><strong>{snap['destination_count']}</strong><span>Fasilitas tujuan</span></div>
+        </div>
+        <div class="sc-stat-card">
+            <div class="sc-stat-icon">{_KPI_SVG_FLEET}</div>
+            <div><strong>{snap['vehicle_count']}</strong><span>Armada simulasi</span></div>
+        </div>
+        <div class="sc-stat-card">
+            <div class="sc-stat-icon">{_KPI_SVG_DOCS}</div>
+            <div><strong>{snap['doc_count']}</strong><span>Dokumen pedoman</span></div>
+        </div>
+        <div class="sc-stat-card">
+            <div class="sc-stat-icon">{_KPI_SVG_THERMO}</div>
+            <div><strong>{html.escape(snap['temp_label'])}</strong><span>Rantai dingin vaksin</span></div>
+        </div>
+    </div>
+    """
+
+
+def render_depot_stock_card_html(db_path: Path) -> str:
+    """Merender tabel `Stok Depot Balige (simulasi)` langsung dari tabel `medical_inventory` SQLite."""
+    db = OperationalDatabase(db_path=db_path)
+    rows = db.check_inventory_stock(facility_id_or_code="FAC_S0_BALIGE")
+    cat_labels = {
+        "VACCINE": "Vaksin",
+        "ESSENTIAL_MEDICINE": "Obat",
+        "BMHP": "BMHP",
+        "BLOOD_BAG": "Darah",
+    }
+    cat_order = {"VACCINE": 0, "ESSENTIAL_MEDICINE": 1, "BMHP": 2, "BLOOD_BAG": 3}
+    ordered_rows = sorted(
+        rows,
+        key=lambda r: (cat_order.get(str(r.get("category", "")).upper(), 9), str(r.get("item_id", ""))),
+    )
+
+    body_rows: List[str] = []
+    for item in ordered_rows:
+        raw_name = str(item.get("item_name") or "-")
+        clean_name = raw_name.replace("[Simulasi]", "").strip()
+        cat_txt = cat_labels.get(str(item.get("category", "")).upper(), str(item.get("category", "-")))
+        qty_txt = f"{int(item.get('quantity_available') or 0)} {item.get('unit') or ''}".strip()
+        body_rows.append(
+            f"<tr><td>{html.escape(clean_name)}</td>"
+            f"<td>{html.escape(cat_txt)}</td>"
+            f'<td class="n">{html.escape(qty_txt)}</td></tr>'
+        )
+    if not body_rows:
+        body_rows.append('<tr><td colspan="3">Belum ada item inventaris di Depot Balige.</td></tr>')
+
+    return f"""
+    <div class="sc-data-card">
+        <h3 class="sc-h3">Stok Depot Balige (simulasi)</h3>
+        <table class="sc-data-table">
+            <tr class="sc-th"><td>Nama item</td><td>Kategori</td><td class="n">Jumlah</td></tr>
+            {''.join(body_rows)}
+        </table>
+    </div>
+    """
+
+
+def render_shortest_routes_card_html() -> str:
+    """Merender tabel `Jarak Terpendek dari Depot` menggunakan `uniform_cost_search` pada `search.GRAPH`."""
+    dest_nodes = [n for n in GRAPH if n != "S0"]
+    computed: List[Tuple[float, str, List[str]]] = []
+    for dest in dest_nodes:
+        path, cost, _ = uniform_cost_search(GRAPH, "S0", dest)
+        if path:
+            computed.append((float(cost), dest, path))
+    computed.sort(key=lambda x: (x[0], x[1]))
+
+    row_html: List[str] = []
+    for cost, dest, path in computed:
+        dest_name = html.escape(_short_location_label(dest))
+        route_str = html.escape("-".join(path))
+        dist_str = html.escape(_format_km_id(cost))
+        row_html.append(
+            f'<tr><td>{dest_name}</td><td>{route_str}</td><td class="n">{dist_str}</td></tr>'
+        )
+
+    return f"""
+    <div class="sc-data-card">
+        <h3 class="sc-h3">Jarak Terpendek dari Depot</h3>
+        <table class="sc-data-table">
+            <tr class="sc-th"><td>Tujuan</td><td>Rute</td><td class="n">Jarak</td></tr>
+            {''.join(row_html)}
+        </table>
+    </div>
+    """
 
 
 def _default_tool_states() -> Dict[str, str]:
@@ -662,7 +1148,7 @@ def render_mcp_status_html(
     read_only_mode: bool = False,
     kb_warning: Optional[str] = None,
 ) -> str:
-    """Merender kartu `MCP Tools Status` bergaya Clinical Minimalist chips dengan dot warna."""
+    """Merender kartu `Status Alat MCP` (2x3 kotak bersih dengan indikator dot status langsung)."""
     states = tool_states or _default_tool_states()
     srv_label = "ONLINE" if connected else "STANDBY"
     srv_cls = "sc-pill sc-pill-ok" if connected else "sc-pill sc-pill-ready"
@@ -673,36 +1159,42 @@ def render_mcp_status_html(
         else ""
     )
 
-    chips_html: List[str] = []
+    tools_html: List[str] = []
     for name, module_tag, desc in MCP_TOOL_CATALOG:
         st = states.get(name, "READY")
         dot_cls = _dot_class(st)
-        title_attr = html.escape(f"{module_tag} · {desc} ({st})")
-        chips_html.append(
+        short_lbl = _TOOL_SHORT_LABELS.get(name, name)
+        title_attr = html.escape(f"{name} ({module_tag}) · {desc} — Status: {st}")
+        state_badge = (
+            f'<span class="sc-pill {_status_pill_class(st)}" style="font-size:9.5px;padding:1px 5px;">{html.escape(st)}</span>'
+            if st not in ("READY", "OK")
+            else ""
+        )
+        tools_html.append(
             f"""
-            <div class="sc-mcp-chip" title="{title_attr}">
-                <span class="{dot_cls}"></span>
-                <span class="sc-mcp-chip-name">{html.escape(name)}</span>
-                <span class="sc-mcp-chip-state">{html.escape(st)}</span>
+            <div class="sc-tool-box" title="{title_attr}">
+                <span>{html.escape(short_lbl)}</span>
+                {state_badge}
+                <b class="sc-tool-dot {dot_cls}"></b>
             </div>
             """
         )
 
     return f"""
     <div class="sc-card">
-        <div class="sc-card-head">
-            <span class="sc-card-title">MCP Tools Status (6 Alat)</span>
-            <span style="display:flex;gap:6px;align-items:center;">
+        <h3 class="sc-h3">
+            <span>Status Alat MCP</span>
+            <span style="display:inline-flex;gap:5px;align-items:center;flex-wrap:wrap;">
                 {ro_badge}
                 <span class="{srv_cls}">MCP: {html.escape(srv_label)} ({html.escape(transport)})</span>
             </span>
+        </h3>
+        <div class="sc-tool-grid">
+            {''.join(tools_html)}
         </div>
-        <div class="sc-meta-line">
-            Model: <code>{html.escape(model_name)}</code> &nbsp;·&nbsp;
-            Turn Sesi: <b>{int(turn_count)}</b>
-        </div>
-        <div class="sc-chip-grid">
-            {''.join(chips_html)}
+        <div class="sc-tool-meta">
+            <span>Model: <code>{html.escape(model_name)}</code></span>
+            <span>Turn: <b>{int(turn_count)}</b></span>
         </div>
         {kb_warn_html}
     </div>
@@ -710,18 +1202,15 @@ def render_mcp_status_html(
 
 
 def render_grounded_sources_html(response: Optional[AgentResponse] = None) -> str:
-    """Merender kartu `Grounded Sources` bergaya Clinical Minimalist dengan badge & kutipan."""
+    """Merender kartu `Sumber Rujukan` berisi dokumen, halaman, chunk_id, dan label simulasi."""
     if response is None:
         return """
         <div class="sc-card">
-            <div class="sc-card-head">
-                <span class="sc-card-title">Grounded Sources</span>
+            <h3 class="sc-h3">
+                <span>Sumber Rujukan</span>
                 <span class="sc-pill sc-pill-ready">MENUNGGU KUERI</span>
-            </div>
-            <div style="font-size:0.80rem;color:#64748B;line-height:1.45;">
-                Ajukan pertanyaan untuk memverifikasi rujukan dokumen Permenkes/WHO
-                (lengkap dengan halaman dan <code>chunk_id</code>) serta label provenance simulasi.
-            </div>
+            </h3>
+            <p class="sc-muted-copy">Dokumen, halaman, dan kutipan akan tampil di sini.</p>
         </div>
         """
 
@@ -744,16 +1233,17 @@ def render_grounded_sources_html(response: Optional[AgentResponse] = None) -> st
             blocks.append(
                 f"""
                 <div class="sc-cit-card">
-                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-                        <span style="font-weight:700;color:#0F172A;">
-                            {idx}. [{doc_id}] {doc_name} — Hal. {page_no}
-                        </span>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                        <span class="sc-cit-badge">{idx}. ({doc_id}, Hal. {page_no})</span>
                         <span class="sc-pill sc-pill-ok">GROUNDED</span>
                     </div>
-                    <div style="color:#64748B;font-size:0.73rem;margin:3px 0;">
+                    <div style="font-weight:700;color:#26303B;margin-top:5px;">
+                        {doc_name} — Hal. {page_no}
+                    </div>
+                    <div style="color:#5B6572;font-size:11px;margin:3px 0;">
                         {doc_title} · <code>{chunk_id}</code>{html.escape(score_txt)}
                     </div>
-                    {f'<div style="color:#334155;margin-top:4px;line-height:1.4;">&ldquo;{excerpt}&rdquo;</div>' if excerpt else ''}
+                    {f'<div style="color:#26303B;margin-top:5px;line-height:1.48;">&ldquo;{excerpt}&rdquo;</div>' if excerpt else ''}
                 </div>
                 """
             )
@@ -772,7 +1262,7 @@ def render_grounded_sources_html(response: Optional[AgentResponse] = None) -> st
         blocks.append(
             f"""
             <div class="sc-abstain-banner">
-                🛡️ <b>Mitigasi Halusinasi ({html.escape(g_status)}):</b>
+                <b>Mitigasi Halusinasi ({html.escape(g_status)}):</b>
                 Agen melakukan <i>abstention</i> aman karena bukti korpus tidak ditemukan atau tidak mencukupi.
             </div>
             """
@@ -780,20 +1270,20 @@ def render_grounded_sources_html(response: Optional[AgentResponse] = None) -> st
 
     if not blocks:
         blocks.append(
-            '<div style="font-size:0.80rem;color:#64748B;">'
+            '<p class="sc-muted-copy">'
             "Tidak ada sitasi dokumen korpus maupun data operasional MCP yang digunakan pada respons ini."
-            "</div>"
+            "</p>"
         )
 
     return f"""
     <div class="sc-card">
-        <div class="sc-card-head">
-            <span class="sc-card-title">Grounded Sources</span>
+        <h3 class="sc-h3">
+            <span>Sumber Rujukan</span>
             <span class="{pill_cls}">{html.escape(g_status)}</span>
-        </div>
-        <div class="sc-meta-line">
-            Sumber: <b>{html.escape(', '.join(response.source_types) if response.source_types else 'NONE')}</b>
-            &nbsp;·&nbsp; Sitasi Terverifikasi: <b>{len(response.verified_citations)}</b>
+        </h3>
+        <div class="sc-tool-meta" style="margin-top:0;margin-bottom:8px;">
+            <span>Sumber: <b>{html.escape(', '.join(response.source_types) if response.source_types else 'NONE')}</b></span>
+            <span>Sitasi: <b>{len(response.verified_citations)}</b></span>
         </div>
         {''.join(blocks)}
     </div>
@@ -823,12 +1313,7 @@ def render_reasoning_trace_html(
 
     traces = list(turn_traces or [])
     if not traces and not live_events:
-        return (
-            '<div style="font-size:0.80rem;color:#4B5563;padding:4px 2px;line-height:1.45;">'
-            "Belum ada jejak penalaran. Kirim pertanyaan untuk memeriksa langkah "
-            "<i>Thought → Action → Observation → Self-Correction</i> secara transparan."
-            "</div>"
-        )
+        return '<p class="sc-muted-copy">Belum ada jejak penalaran. Langkah agen akan tampil di sini.</p>'
 
     total = len(traces)
     for idx in range(total - 1, -1, -1):
@@ -1162,10 +1647,9 @@ async def stream_chat_turn(
                 acc_text = str(ev.get("text") or "")
                 if acc_text.strip():
                     streamed_live_tokens = True
-                    preview = format_markdown_display(
-                        _format_cit_tags_for_display(
-                            sanitize_error_text(acc_text, config.gemini_api_key)
-                        )
+                    preview = _format_citations_for_web_display(
+                        sanitize_error_text(acc_text, config.gemini_api_key),
+                        hide_incomplete=True,
                     )
                     messages[-1] = {"role": "assistant", "content": preview}
             elif ev_type == "guardrail_block":
@@ -1223,7 +1707,7 @@ async def stream_chat_turn(
         display_text = f"⚠️ **[{response.error_code}]** {final_answer}"
     else:
         display_text = final_answer
-    display_text = format_markdown_display(display_text)
+    display_text = _format_citations_for_web_display(display_text, hide_incomplete=False)
 
     state["turn_count"] = int(state.get("turn_count", 0)) + 1
     state_history: List[Dict[str, str]] = list(state.get("history") or [])
@@ -1430,113 +1914,125 @@ def reset_session(
 
 
 def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Blocks:
-    """Membangun purwarupa dashboard web Gradio SmartCare Logistics bergaya Clinical Minimalist Light."""
+    """Membangun purwarupa dashboard web Gradio SmartCare Logistics selaras tampilan final Toba."""
     rt = runtime or SmartCareWebRuntime()
     initial_state = create_initial_session_state()
-    safe_model_label = html.escape(rt.base_config.model_name)
+
+    def _render_bottom_tables() -> str:
+        return (
+            '<div class="sc-two-cards">'
+            f"{render_depot_stock_card_html(rt.db_path)}"
+            f"{render_shortest_routes_card_html()}"
+            "</div>"
+        )
 
     with gr.Blocks(title="SmartCare Logistics — Medical AI Copilot (Toba)", fill_width=True) as demo:
         session_state = gr.State(value=initial_state)
 
-        # Slim Top Navigation Bar (Putih - Merah Medis)
-        with gr.Row(elem_classes=["sc-navbar-row"]):
-            with gr.Column(scale=9):
+        # Top Bar + Tombol Sesi Baru
+        with gr.Row(elem_classes=["sc-topbar-row"]):
+            with gr.Column(scale=10):
                 gr.HTML(
-                    f"""
-                    <div class="sc-brand-wrap">
-                        <div class="sc-brand-left">
-                            <span class="sc-logo-box" aria-hidden="true">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-                                    <path d="M12 4v16M4 12h16" stroke="#DC2626" stroke-width="2.8" stroke-linecap="round"/>
-                                </svg>
-                            </span>
-                            <span class="sc-brand-title">SmartCare Logistics</span>
-                            <span class="sc-brand-sub">Medical AI Copilot (Toba)</span>
-                        </div>
-                        <div class="sc-nav-pills">
-                            <span class="sc-nav-pill"><span class="sc-dot-green"></span>MCP Active (6 Tools)</span>
-                            <span class="sc-nav-pill">Model: {safe_model_label}</span>
-                            <span class="sc-nav-pill">M1 · M2 · M3 · M4 · M5</span>
-                        </div>
-                    </div>
-                    """
+                    '<div class="sc-topbar-text">'
+                    "<b>SmartCare Logistics</b>"
+                    "<span>Kelompok 06 · Institut Teknologi Del · Kecerdasan Buatan</span>"
+                    "</div>",
+                    elem_classes=["sc-html-flush"],
                 )
-            with gr.Column(scale=2, min_width=130):
-                reset_btn = gr.Button("+ Sesi Baru", variant="primary", size="sm", elem_classes=["sc-primary-btn"])
+            with gr.Column(scale=1, min_width=116):
+                reset_btn = gr.Button("Sesi Baru", variant="secondary", size="sm", elem_classes=["sc-reset-btn"])
 
-        # Main 2-Column Workspace (Left ~62% Chat, Right ~38% Transparency Inspector)
-        with gr.Row():
-            with gr.Column(scale=8, elem_classes=["sc-chat-stage"]):
-                with gr.Column(visible=True, elem_classes=["sc-welcome-card"]) as welcome_card:
+        # Hero Banner Merah Gradien + Graf Skematis Dinamis (search.py)
+        gr.HTML(value=render_hero_banner_html(), elem_classes=["sc-html-flush"])
+
+        # 4 Kartu KPI Dinamis (SQLite & Knowledge Base)
+        kpi_stats_panel = gr.HTML(value=render_kpi_stats_html(rt.db_path), elem_classes=["sc-html-flush"])
+
+        # Tata Letak Dua Kolom Utama
+        with gr.Row(elem_classes=["sc-workspace-row"]):
+            with gr.Column(elem_classes=["sc-left-col"]):
+                with gr.Column(elem_classes=["sc-card-panel"]):
                     gr.HTML(
-                        """
-                        <div class="sc-welcome-head">
-                            <span class="sc-welcome-badge">Kabupaten Toba · Depot Simulasi Pasar Balige</span>
-                            <h2 class="sc-welcome-title">Asisten Logistik Farmasi RS Kabupaten Toba</h2>
-                            <p class="sc-welcome-desc">
-                                Cek stok vaksin simulasi, optimasi rute ke 7 faskes tujuan Toba, alokasi armada rantai dingin, serta verifikasi SOP Kemenkes dan WHO bersitasi resmi.
-                            </p>
-                        </div>
-                        """
+                        '<h3 class="sc-h3">'
+                        "<span>Asisten Logistik Farmasi</span>"
+                        '<span class="sc-h3-sub">Asisten Logistik Farmasi RS Kabupaten Toba</span>'
+                        "</h3>",
+                        elem_classes=["sc-html-flush"],
                     )
-                    example_bindings: List[Tuple[gr.Button, str]] = []
-                    with gr.Row(elem_classes=["sc-example-grid"]):
-                        for prompt_text in WELCOME_EXAMPLES[:2]:
-                            ex_btn = gr.Button(prompt_text, size="sm", elem_classes=["sc-example-card-btn"])
-                            example_bindings.append((ex_btn, prompt_text))
-                    with gr.Row(elem_classes=["sc-example-grid"]):
-                        for prompt_text in WELCOME_EXAMPLES[2:4]:
-                            ex_btn = gr.Button(prompt_text, size="sm", elem_classes=["sc-example-card-btn"])
-                            example_bindings.append((ex_btn, prompt_text))
+                    with gr.Column(visible=True) as welcome_card:
+                        example_bindings: List[Tuple[gr.Button, str]] = []
+                        with gr.Row(elem_classes=["sc-example-grid"]):
+                            for idx, prompt_text in enumerate(WELCOME_EXAMPLES[:2]):
+                                ex_btn = gr.Button(
+                                    prompt_text,
+                                    size="sm",
+                                    elem_classes=["sc-example-card-btn", f"sc-q-{idx}"],
+                                )
+                                example_bindings.append((ex_btn, prompt_text))
+                        with gr.Row(elem_classes=["sc-example-grid"]):
+                            for idx, prompt_text in enumerate(WELCOME_EXAMPLES[2:4], start=2):
+                                ex_btn = gr.Button(
+                                    prompt_text,
+                                    size="sm",
+                                    elem_classes=["sc-example-card-btn", f"sc-q-{idx}"],
+                                )
+                                example_bindings.append((ex_btn, prompt_text))
 
-                chatbot = gr.Chatbot(
-                    value=[],
-                    visible=False,
-                    show_label=False,
-                    height=520,
-                    layout="bubble",
-                    buttons=["copy", "copy_all"],
-                    placeholder="Mulai percakapan logistik farmasi Kabupaten Toba.",
-                )
-
-                with gr.Column(visible=False, elem_classes=["sc-confirm-card"]) as order_confirm_box:
-                    order_confirm_html = gr.HTML(value="")
-                    with gr.Row():
-                        approve_order_btn = gr.Button(
-                            "Setujui", variant="primary", size="sm", elem_classes=["sc-primary-btn"]
-                        )
-                        cancel_order_btn = gr.Button(
-                            "Batal", variant="secondary", size="sm", elem_classes=["sc-chip-btn"]
-                        )
-
-                with gr.Row(elem_classes=["sc-composer"]):
-                    query_box = gr.Textbox(
-                        placeholder="Tanyakan stok vaksin di Pasar Balige, rute UCS atau A-star, alokasi armada, atau SOP rantai dingin...",
-                        lines=2,
-                        scale=6,
+                    chatbot = gr.Chatbot(
+                        value=[],
+                        visible=False,
                         show_label=False,
-                        container=False,
+                        height=540,
+                        layout="bubble",
+                        buttons=["copy", "copy_all"],
+                        placeholder="Mulai percakapan logistik farmasi Kabupaten Toba.",
                     )
-                    send_btn = gr.Button("Kirim", variant="primary", scale=1, min_width=90, elem_classes=["sc-primary-btn"])
 
-                demo_bindings: List[Tuple[gr.Button, str]] = []
-                with gr.Accordion("Template Pertanyaan Uji", open=False):
-                    with gr.Row(elem_classes=["sc-chip-row"]):
-                        for btn_label, prompt_text in DEMO_SCENARIOS[:3]:
-                            btn = gr.Button(btn_label, size="sm", elem_classes=["sc-chip-btn"])
-                            demo_bindings.append((btn, prompt_text))
-                    with gr.Row(elem_classes=["sc-chip-row"]):
-                        for btn_label, prompt_text in DEMO_SCENARIOS[3:]:
-                            btn = gr.Button(btn_label, size="sm", elem_classes=["sc-chip-btn"])
-                            demo_bindings.append((btn, prompt_text))
+                    with gr.Column(visible=False, elem_classes=["sc-confirm-card"]) as order_confirm_box:
+                        order_confirm_html = gr.HTML(value="")
+                        with gr.Row():
+                            approve_order_btn = gr.Button(
+                                "Setujui", variant="primary", size="sm", elem_classes=["sc-primary-btn"]
+                            )
+                            cancel_order_btn = gr.Button(
+                                "Batal", variant="secondary", size="sm", elem_classes=["sc-chip-btn"]
+                            )
 
-                for ex_btn, prompt_text in example_bindings:
-                    ex_btn.click(lambda p=prompt_text: p, inputs=None, outputs=query_box)
-                for btn, prompt_text in demo_bindings:
-                    btn.click(lambda p=prompt_text: p, inputs=None, outputs=query_box)
+                    with gr.Row(elem_classes=["sc-composer"]):
+                        query_box = gr.Textbox(
+                            placeholder="Tulis pertanyaan Anda...",
+                            lines=2,
+                            scale=6,
+                            show_label=False,
+                            container=False,
+                        )
+                        send_btn = gr.Button(
+                            "Kirim",
+                            variant="primary",
+                            scale=1,
+                            min_width=120,
+                            elem_classes=["sc-primary-btn"],
+                        )
 
-            with gr.Column(scale=5):
-                gr.HTML('<div class="sc-inspector-header">Transparency Inspector</div>')
+                    demo_bindings: List[Tuple[gr.Button, str]] = []
+                    with gr.Accordion("Template Pertanyaan Uji", open=False):
+                        with gr.Row(elem_classes=["sc-chip-row"]):
+                            for btn_label, prompt_text in DEMO_SCENARIOS[:3]:
+                                btn = gr.Button(btn_label, size="sm", elem_classes=["sc-chip-btn"])
+                                demo_bindings.append((btn, prompt_text))
+                        with gr.Row(elem_classes=["sc-chip-row"]):
+                            for btn_label, prompt_text in DEMO_SCENARIOS[3:]:
+                                btn = gr.Button(btn_label, size="sm", elem_classes=["sc-chip-btn"])
+                                demo_bindings.append((btn, prompt_text))
+
+                    for ex_btn, prompt_text in example_bindings:
+                        ex_btn.click(lambda p=prompt_text: p, inputs=None, outputs=query_box)
+                    for btn, prompt_text in demo_bindings:
+                        btn.click(lambda p=prompt_text: p, inputs=None, outputs=query_box)
+
+                bottom_tables_panel = gr.HTML(value=_render_bottom_tables(), elem_classes=["sc-html-flush"])
+
+            with gr.Column(elem_classes=["sc-right-col"]):
                 mcp_status_panel = gr.HTML(
                     value=render_mcp_status_html(
                         initial_state["tool_states"],
@@ -1544,11 +2040,13 @@ def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Block
                         model_name=rt.base_config.model_name,
                         turn_count=0,
                         kb_warning=rt.kb_startup_error,
-                    )
+                    ),
+                    elem_classes=["sc-html-flush"],
                 )
-                sources_panel = gr.HTML(value=render_grounded_sources_html(None))
-                with gr.Accordion("ReAct Reasoning Trace", open=True):
-                    trace_panel = gr.HTML(value=render_reasoning_trace_html([]))
+                sources_panel = gr.HTML(value=render_grounded_sources_html(None), elem_classes=["sc-html-flush"])
+                with gr.Column(elem_classes=["sc-card-panel"]):
+                    gr.HTML('<h3 class="sc-h3" style="margin-bottom:8px;">Jejak Penalaran</h3>', elem_classes=["sc-html-flush"])
+                    trace_panel = gr.HTML(value=render_reasoning_trace_html([]), elem_classes=["sc-html-flush"])
 
                 with gr.Accordion("Pengaturan & Kontrol Human-in-the-Loop", open=False):
                     model_input = gr.Textbox(
@@ -1568,6 +2066,11 @@ def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Block
                         label="Mode Read-Only (Blokir Pembuatan Order Distribusi Otomatis)",
                         info="Kontrol Human-in-the-Loop: mencegah perubahan stok/order SQLite selama sesi simulasi.",
                     )
+
+        gr.HTML(
+            '<small class="sc-footer-note">Bukan sistem resmi fasilitas kesehatan. Peta skematis, bukan peta geografis.</small>',
+            elem_classes=["sc-html-flush"],
+        )
 
         async def _on_submit(
             msg: str,
@@ -1637,6 +2140,8 @@ def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Block
                 src_val,
                 tr_val,
                 mcp_val,
+                _render_bottom_tables(),
+                render_kpi_stats_html(rt.db_path),
             )
 
         def _on_cancel_order(
@@ -1660,6 +2165,8 @@ def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Block
                 src_val,
                 tr_val,
                 mcp_val,
+                _render_bottom_tables(),
+                render_kpi_stats_html(rt.db_path),
             )
 
         outputs = [
@@ -1681,6 +2188,8 @@ def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Block
             sources_panel,
             trace_panel,
             mcp_status_panel,
+            bottom_tables_panel,
+            kpi_stats_panel,
         ]
         send_btn.click(
             _on_submit,
