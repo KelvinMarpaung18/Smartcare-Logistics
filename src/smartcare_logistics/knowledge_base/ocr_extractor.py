@@ -1,19 +1,20 @@
 """
-Modul OCR Selektif berbasis OpenCV + Tesseract (ind+eng).
-Digunakan khusus untuk halaman PDF yang memuat tabel atau diagram berupa gambar
-(dibatasi secara default hanya pada DOC06 halaman 137 dan 145).
+Modul OCR Otomatis berbasis OpenCV + Tesseract (ind+eng).
+Memindai halaman PDF yang memuat gambar konten besar (tabel/diagram) di seluruh dokumen
+resmi dengan penyaringan kualitas ketat agar foto, logo, stempel berulang, atau grafik
+yang tidak terbaca tidak mengotori indeks pencarian.
 
 Strategi ekstraksi berbasis struktur visual OpenCV (tanpa teks tabel/bagan hardcoded):
-1. Jika terdeteksi kisi garis tabel (grid), baca tiap sel header dan wilayah warna data
+1. Jika terdeteksi panel kotak bagan alur (flowchart) berpasangan dengan judul cabang di
+   atasnya, baca tiap kotak secara terpisah (potong per baris dengan proyeksi horizontal)
+   agar cabang kiri/kanan tidak pernah tercampur.
+2. Jika terdeteksi kisi garis tabel (multi-kolom maupun 2 kolom sederhana), baca tiap sel
    secara terpisah lalu pertahankan hubungan baris-kolom serta sub-header.
-2. Jika terdeteksi panel kotak bagan alur (flowchart) di atas latar berwarna, baca tiap
-   kotak secara terpisah (potong per baris dengan proyeksi horizontal), lalu pasangkan
-   judul cabang dengan kotak isi di bawahnya agar cabang kiri/kanan tidak pernah tercampur.
-3. Selain itu, fallback ke pengelompokan baris TSV Tesseract.
+3. Selain itu, fallback ke pengelompokan baris TSV Tesseract dengan ambang kepercayaan ketat.
 
 Jika Tesseract atau paket bahasa yang dibutuhkan tidak tersedia di komputer lain,
 modul ini TIDAK akan membuat aplikasi atau tes crash — hanya mengeluarkan
-peringatan (warning) yang jelas dan mengembalikan string kosong.
+peringatan (warning) yang jelas dan memakai cache JSON tervalidasi SHA-256 bila tersedia.
 """
 
 import csv
@@ -27,14 +28,14 @@ import subprocess
 import tempfile
 import warnings
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 import cv2
 import numpy as np
 import pymupdf
 
 from .config import DOCUMENTS_DIR, OCR_CACHE_DIR, OCR_LANGUAGES, OCR_TARGET_PAGES
-from .document_metadata import get_document_metadata
+from .document_metadata import OFFICIAL_DOCUMENTS_REGISTRY, get_document_metadata
 
 logger = logging.getLogger(__name__)
 
@@ -72,9 +73,12 @@ class TesseractOCRExtractor:
         write_cache: bool = False,
     ):
         self.languages = languages
-        self.target_pages: Dict[str, Tuple[int, ...]] = (
-            dict(OCR_TARGET_PAGES) if target_pages is None else dict(target_pages)
-        )
+        if target_pages is None:
+            self.target_pages: Optional[Dict[str, Tuple[int, ...]]] = (
+                None if OCR_TARGET_PAGES is None else dict(OCR_TARGET_PAGES)
+            )
+        else:
+            self.target_pages = dict(target_pages)
         self.tesseract_cmd = tesseract_cmd
         self.scale = scale
         self.min_conf = min_conf
@@ -84,6 +88,11 @@ class TesseractOCRExtractor:
         self.cache_dir: Optional[Path] = Path(cache_dir) if cache_dir is not None else None
         self.use_cache = use_cache
         self.write_cache = write_cache
+        self.min_tsv_words = 15
+        self.min_tsv_avg_conf = 84.0
+        self.min_tsv_clean_ratio = 0.85
+        self.min_unique_word_ratio = 0.35
+        self.recurring_xref_threshold = 3
 
         self._availability_checked = False
         self._is_available = False
@@ -187,7 +196,9 @@ class TesseractOCRExtractor:
         return cache_path
 
     def is_target_page(self, doc_id: str, page_number: int) -> bool:
-        """Memeriksa apakah pasangan (doc_id, page_number) masuk daftar izin OCR."""
+        """Memeriksa apakah pasangan (doc_id, page_number) masuk cakupan OCR."""
+        if self.target_pages is None:
+            return True
         return page_number in self.target_pages.get(doc_id, ())
 
     def _emit_warning(self, message: str) -> None:
@@ -215,8 +226,8 @@ class TesseractOCRExtractor:
         if not cmd:
             msg = (
                 "Peringatan OCR: Tesseract tidak ditemukan di PATH komputer ini. "
-                "OCR untuk DOC06 halaman 137 dan 145 dilewati; "
-                "aplikasi tetap berjalan menggunakan teks asli PyMuPDF."
+                "OCR gambar/tabel dilewati; aplikasi tetap berjalan menggunakan teks asli PyMuPDF "
+                "atau cache OCR yang valid."
             )
             self._emit_warning(msg)
             return False, msg
@@ -268,22 +279,33 @@ class TesseractOCRExtractor:
         self._is_available = True
         return True, ""
 
-    def preprocess_image(self, image_bgr: np.ndarray) -> np.ndarray:
+    def _compute_scale(self, image_bgr: np.ndarray) -> float:
+        """Menyesuaikan pembesaran gambar agar gambar beresolusi besar tidak memakan memori berlebih."""
+        h, w = image_bgr.shape[:2]
+        max_dim = max(h, w)
+        if max_dim >= 1400:
+            return 1.0
+        if max_dim >= 700:
+            return min(self.scale, 2.0)
+        return self.scale
+
+    def preprocess_image(self, image_bgr: np.ndarray, scale: Optional[float] = None) -> np.ndarray:
         """
         Pra-pemrosesan gambar umum dengan OpenCV untuk memperjelas teks:
-        grayscale, pembesaran cubic, dan penambahan tepi putih (quiet border).
+        grayscale, pembesaran cubic adaptif, dan penambahan tepi putih (quiet border).
         """
         if image_bgr.ndim == 3:
             gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
         else:
             gray = image_bgr.copy()
 
-        if self.scale != 1.0:
+        sc = self._compute_scale(image_bgr) if scale is None else scale
+        if sc != 1.0:
             gray = cv2.resize(
                 gray,
                 None,
-                fx=self.scale,
-                fy=self.scale,
+                fx=sc,
+                fy=sc,
                 interpolation=cv2.INTER_CUBIC,
             )
 
@@ -399,21 +421,48 @@ class TesseractOCRExtractor:
                 lines.append(text)
         return lines
 
+    def compute_recurring_xrefs(
+        self,
+        doc: pymupdf.Document,
+        start_page: int,
+        end_page: int,
+        min_occurrences: Optional[int] = None,
+    ) -> Set[int]:
+        """
+        Mencari xref gambar yang berulang di >= min_occurrences halaman aktif pada satu dokumen
+        (umumnya logo header/footer atau watermark) agar dilewati saat OCR.
+        """
+        threshold = self.recurring_xref_threshold if min_occurrences is None else min_occurrences
+        xref_pages: Dict[int, int] = {}
+        for pno in range(max(1, start_page), min(len(doc), end_page) + 1):
+            seen_on_page: Set[int] = set()
+            for info in doc[pno - 1].get_image_info(xrefs=True):
+                xr = info.get("xref")
+                if xr:
+                    seen_on_page.add(int(xr))
+            for xr in seen_on_page:
+                xref_pages[xr] = xref_pages.get(xr, 0) + 1
+        return {xr for xr, count in xref_pages.items() if count >= threshold}
+
     def extract_main_image_from_page(
         self,
         doc: pymupdf.Document,
         page: pymupdf.Page,
         min_width: int = 400,
         min_height: int = 250,
+        skip_xrefs: Optional[Set[int]] = None,
+        seen_image_hashes: Optional[Set[str]] = None,
     ) -> Optional[np.ndarray]:
         """
         Mengambil gambar konten utama terbesar pada halaman PDF
-        (mengabaikan logo/header kecil yang berulang).
+        (mengabaikan logo/header kecil, xref berulang, serta gambar duplikat seperti stempel legal).
         """
         candidates = [
             info
             for info in page.get_image_info(xrefs=True)
-            if info.get("width", 0) >= min_width and info.get("height", 0) >= min_height
+            if info.get("width", 0) >= min_width
+            and info.get("height", 0) >= min_height
+            and (skip_xrefs is None or int(info.get("xref") or 0) not in skip_xrefs)
         ]
         if not candidates:
             return None
@@ -424,7 +473,14 @@ class TesseractOCRExtractor:
         if xref:
             try:
                 raw = doc.extract_image(xref)
-                buf = np.frombuffer(raw["image"], dtype=np.uint8)
+                raw_bytes = raw["image"]
+                img_hash = hashlib.sha256(raw_bytes).hexdigest()
+                if seen_image_hashes is not None:
+                    if img_hash in seen_image_hashes:
+                        return None
+                    seen_image_hashes.add(img_hash)
+
+                buf = np.frombuffer(raw_bytes, dtype=np.uint8)
                 decoded = cv2.imdecode(buf, cv2.IMREAD_COLOR)
                 if decoded is not None:
                     smask_xref = raw.get("smask")
@@ -768,7 +824,70 @@ class TesseractOCRExtractor:
             row_lines.append(f"- {', '.join(labels)}: {detail}")
 
         output_blocks.append("\n".join(row_lines))
-        return "\n\n".join(output_blocks)
+        final_text = "\n\n".join(output_blocks)
+        if not self._is_good_table_output(col_top_headers, grouped_rows, final_text):
+            return ""
+        return final_text
+
+    def _detect_simple_two_col_grid(self, image_bgr: np.ndarray) -> Optional[Tuple[List[int], List[int]]]:
+        """Mendeteksi kisi tabel 2 kolom sederhana bergaris tegas (termasuk header berlatar gelap)."""
+        gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
+        h, w = gray.shape
+        hk = cv2.getStructuringElement(cv2.MORPH_RECT, (max(25, w // 15), 1))
+        vk = cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(25, h // 15)))
+        edges = cv2.Canny(gray, 25, 80)
+        ys = self._merge_positions(
+            self._find_line_positions(cv2.morphologyEx(edges, cv2.MORPH_OPEN, hk), axis=0, min_len_ratio=0.30)
+        )
+        xs = self._merge_positions(
+            self._find_line_positions(cv2.morphologyEx(edges, cv2.MORPH_OPEN, vk), axis=1, min_len_ratio=0.30)
+        )
+        if len(xs) == 3 and len(ys) >= 4:
+            if (xs[-1] - xs[0]) >= 0.7 * w and (ys[-1] - ys[0]) >= 0.7 * h:
+                return ys, xs
+        return None
+
+    def _extract_simple_table_by_grid(self, image_bgr: np.ndarray, ys: List[int], xs: List[int]) -> str:
+        """Membaca tabel 2 kolom sederhana sel demi sel (membalik warna sel gelap bila perlu)."""
+        rows: List[List[str]] = []
+        total_cells = 0
+        non_empty_cells = 0
+
+        for r in range(len(ys) - 1):
+            row_cells: List[str] = []
+            for c in range(len(xs) - 1):
+                crop = image_bgr[ys[r] + 2 : ys[r + 1] - 2, xs[c] + 2 : xs[c + 1] - 2]
+                if crop.size == 0:
+                    row_cells.append("")
+                    total_cells += 1
+                    continue
+                cg = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+                is_inverted = float(np.mean(cg)) < 100.0
+                if is_inverted:
+                    cg = 255 - cg
+                psm = 6 if r == 0 else 7
+                txt = self._ocr_crop(cg, psm=psm, scale=3.0, binarize=is_inverted).replace("\n", " ").strip()
+                if not txt and psm == 7:
+                    txt = self._ocr_crop(cg, psm=13, scale=3.0, binarize=False).replace("\n", " ").strip()
+                row_cells.append(txt)
+                total_cells += 1
+                if txt and self._is_meaningful_token(txt):
+                    non_empty_cells += 1
+            if any(cell for cell in row_cells):
+                rows.append(row_cells)
+
+        if len(rows) < 3 or total_cells == 0 or (non_empty_cells / total_cells) < 0.80:
+            return ""
+        # Pastikan baris header memiliki kata bermakna di kedua kolom.
+        if not all(re.search(r"[A-Za-z]{3,}", cell) for cell in rows[0]):
+            return ""
+
+        text = "\n".join(" | ".join(cell for cell in row) for row in rows)
+        raw_content = " ".join(cell for row in rows for cell in row if cell.strip())
+        total_words, clean_ratio, _ = self._compute_text_quality(raw_content)
+        if total_words < 10 or clean_ratio < 0.85 or self._has_repeated_char_junk(raw_content):
+            return ""
+        return text
 
     # ================= 2. DETEKSI & OCR KOTAK BAGAN ALUR (FLOWCHART) =================
 
@@ -882,7 +1001,12 @@ class TesseractOCRExtractor:
         found.sort(key=lambda item: item[0])
         return found
 
-    def _extract_flowchart_by_panels(self, image_bgr: np.ndarray, panels: List[Dict[str, object]]) -> str:
+    def _extract_flowchart_by_panels(
+        self,
+        image_bgr: np.ndarray,
+        panels: List[Dict[str, object]],
+        return_meta: bool = False,
+    ):
         """
         Membaca setiap kotak bagan alur secara terpisah dan memasangkan judul cabang
         dengan kotak isi tepat di bawahnya. Setiap cabang diformat sebagai satu paragraf
@@ -966,9 +1090,123 @@ class TesseractOCRExtractor:
         if footer_lines:
             sections.append("\n".join(footer_lines))
 
-        return "\n\n".join(sections)
+        text = "\n\n".join(sections)
+        if return_meta:
+            return text, len(paired_header_ids)
+        return text
 
-    # ================= 3. FALLBACK TSV =================
+    # ================= 3. QUALITY GATE & FALLBACK TSV =================
+
+    @staticmethod
+    def _has_repeated_char_junk(text: str) -> bool:
+        """Mendeteksi loop karakter huruf acak hasil salah baca OCR (mis. 'aaaaaaa', 'EEEEE')."""
+        return bool(re.search(r"([A-Za-z])\1{4,}", text))
+
+    @staticmethod
+    def _compute_text_quality(text: str) -> Tuple[int, float, float]:
+        """Menghitung (jumlah_kata, rasio_token_bersih, rasio_kata_unik) secara umum."""
+        tokens = [tok for tok in text.split() if tok.strip()]
+        if not tokens:
+            return 0, 0.0, 0.0
+        clean = 0
+        norm_tokens: List[str] = []
+        for tok in tokens:
+            stripped = re.sub(r"^[^A-Za-z0-9]+|[^A-Za-z0-9]+$", "", tok)
+            if stripped:
+                norm_tokens.append(stripped.lower())
+            if stripped and (re.search(r"[A-Za-z]{2,}", stripped) or re.search(r"\d", stripped)):
+                clean += 1
+        clean_ratio = clean / len(tokens)
+        unique_ratio = (len(set(norm_tokens)) / len(norm_tokens)) if norm_tokens else 0.0
+        return len(tokens), clean_ratio, unique_ratio
+
+    def _is_good_table_output(
+        self,
+        col_top_headers: List[str],
+        grouped_rows: List[Tuple[Tuple[str, ...], List[str]]],
+        text: str,
+    ) -> bool:
+        """Menyaring hasil mode tabel berkisi yang berasal dari foto/grafik bukan tabel."""
+        if len(col_top_headers) < 2 or not grouped_rows:
+            return False
+        fallback_headers = sum(1 for h in col_top_headers if re.fullmatch(r"Kolom\s+\d+", h.strip()))
+        if (fallback_headers / len(col_top_headers)) > 0.25:
+            return False
+        meaningful_headers = sum(
+            1 for h in col_top_headers if (re.search(r"[A-Za-z]{3,}", h) or re.search(r"\d", h))
+        )
+        if (meaningful_headers / len(col_top_headers)) < 0.70:
+            return False
+        total_vals = 0
+        populated_vals = 0
+        for sig, _ in grouped_rows:
+            for val in sig:
+                total_vals += 1
+                if val.strip() and val.strip() != "-":
+                    populated_vals += 1
+        if total_vals == 0 or (populated_vals / total_vals) < 0.50:
+            return False
+        total_words, clean_ratio, _ = self._compute_text_quality(text)
+        if total_words < 15 or clean_ratio < 0.75 or self._has_repeated_char_junk(text):
+            return False
+        return True
+
+    def _is_good_flowchart_output(self, text: str, paired_headers_count: int) -> bool:
+        """Menyaring hasil mode bagan cabang agar hanya menerima flowchart bercabang nyata & bersih."""
+        if paired_headers_count < 2 or not text.strip():
+            return False
+        total_words, clean_ratio, unique_ratio = self._compute_text_quality(text)
+        if total_words < 20 or clean_ratio < 0.72 or unique_ratio < self.min_unique_word_ratio:
+            return False
+        if self._has_repeated_char_junk(text):
+            return False
+        for line in text.splitlines():
+            lw, _, lu = self._compute_text_quality(line)
+            if lw >= 8 and lu < 0.45:
+                return False
+        return True
+
+    def _compute_tsv_stats(self, tsv_output: str, min_conf: float = 40.0) -> Tuple[int, float, float, float]:
+        """Menghitung statistik kualitas keluaran TSV Tesseract."""
+        words: List[Tuple[str, float]] = []
+        reader = csv.DictReader(
+            io.StringIO(tsv_output),
+            delimiter="\t",
+            quoting=csv.QUOTE_NONE,
+        )
+        for row in reader:
+            raw_text = (row.get("text") or "").strip()
+            if not self._is_meaningful_token(raw_text):
+                continue
+            try:
+                conf = float(row.get("conf", -1))
+            except (TypeError, ValueError):
+                continue
+            if conf >= min_conf:
+                words.append((raw_text, conf))
+        if not words:
+            return 0, 0.0, 0.0, 0.0
+        avg_conf = sum(c for _, c in words) / len(words)
+        clean_count = sum(1 for t, _ in words if re.match(r"^[A-Za-z]{2,}|.*\d.*$", t))
+        clean_ratio = clean_count / len(words)
+        norm = [re.sub(r"^[^A-Za-z0-9]+|[^A-Za-z0-9]+$", "", t).lower() for t, _ in words]
+        norm = [t for t in norm if t]
+        unique_ratio = (len(set(norm)) / len(norm)) if norm else 0.0
+        return len(words), avg_conf, clean_ratio, unique_ratio
+
+    def _is_good_tsv_output(self, stats: Tuple[int, float, float, float], text: str) -> bool:
+        word_count, avg_conf, clean_ratio, unique_ratio = stats
+        if word_count < self.min_tsv_words:
+            return False
+        if avg_conf < self.min_tsv_avg_conf:
+            return False
+        if clean_ratio < self.min_tsv_clean_ratio:
+            return False
+        if unique_ratio < self.min_unique_word_ratio:
+            return False
+        if self._has_repeated_char_junk(text):
+            return False
+        return True
 
     @staticmethod
     def _is_meaningful_token(text: str) -> bool:
@@ -1051,33 +1289,42 @@ class TesseractOCRExtractor:
 
         return "\n".join(rendered_lines)
 
-    def _extract_by_tsv(self, image_bgr: np.ndarray) -> str:
+    def _extract_by_tsv(self, image_bgr: np.ndarray, apply_quality_gate: bool = True) -> str:
         processed = self.preprocess_image(image_bgr)
         raw_tsv = self._run_tesseract(processed, psm=self.psm, extra_args=("tsv",))
         if not raw_tsv:
             return ""
-        return self._parse_tsv_to_text(raw_tsv)
+        text = self._parse_tsv_to_text(raw_tsv)
+        if not text:
+            return ""
+        if apply_quality_gate:
+            stats = self._compute_tsv_stats(raw_tsv, min_conf=40.0)
+            if not self._is_good_tsv_output(stats, text):
+                return ""
+        return text
 
     # ================= ENTRY POINT =================
 
     def run_ocr_on_image(self, image_bgr: np.ndarray) -> str:
         """
         Menjalankan OCR terstruktur OpenCV + Tesseract pada gambar BGR.
-        Otomatis memilih mode tabel berkisi, bagan panel bercabang, atau fallback TSV.
-        Mengembalikan string kosong bila Tesseract tidak tersedia atau terjadi kegagalan.
+        Otomatis memilih mode bagan panel bercabang, tabel berkisi (multi-kolom atau 2 kolom),
+        atau fallback TSV dengan penyaringan kualitas ketat di setiap mode.
+        Mengembalikan string kosong bila Tesseract tidak tersedia, terjadi kegagalan,
+        atau kualitas hasil OCR di bawah ambang batas (foto/stempel/grafik tak terbaca).
         """
         available, _ = self.check_availability()
         if not available or not self._resolved_cmd:
             return ""
 
-        # 1. Coba deteksi bagan alur berpanel cabang terlebih dahulu.
+        # 1. Coba deteksi bagan alur berpanel cabang yang memiliki label cabang berpasangan.
         panels = self._detect_white_panels(image_bgr)
         if len(panels) >= 4 and self._has_side_by_side_branches(panels, image_bgr.shape[1]):
-            text = self._extract_flowchart_by_panels(image_bgr, panels)
-            if text.strip():
+            text, paired_headers = self._extract_flowchart_by_panels(image_bgr, panels, return_meta=True)
+            if self._is_good_flowchart_output(text, paired_headers):
                 return text
 
-        # 2. Coba deteksi kisi tabel (baris, kolom, header gabungan, dan warna sel data).
+        # 2. Coba deteksi kisi tabel multi-kolom (baris, kolom, header gabungan, dan warna sel data).
         grid = self._detect_table_grid(image_bgr)
         if grid is not None:
             ys, xs = grid
@@ -1085,8 +1332,16 @@ class TesseractOCRExtractor:
             if text.strip():
                 return text
 
-        # 3. Fallback umum TSV.
-        return self._extract_by_tsv(image_bgr)
+        # 3. Coba deteksi tabel 2 kolom sederhana bergaris tegas (termasuk header berlatar gelap).
+        simple_grid = self._detect_simple_two_col_grid(image_bgr)
+        if simple_grid is not None:
+            ys, xs = simple_grid
+            text = self._extract_simple_table_by_grid(image_bgr, ys, xs)
+            if text.strip():
+                return text
+
+        # 4. Fallback umum TSV dengan gerbang kualitas kepercayaan ketat.
+        return self._extract_by_tsv(image_bgr, apply_quality_gate=True)
 
     def extract_page_ocr(
         self,
@@ -1095,45 +1350,57 @@ class TesseractOCRExtractor:
         doc_id: str,
         page_number: int,
         pdf_path: Optional[Path] = None,
+        pdf_sha256: Optional[str] = None,
+        skip_xrefs: Optional[Set[int]] = None,
+        seen_image_hashes: Optional[Set[str]] = None,
+        warn_if_no_image: bool = False,
     ) -> str:
         """
-        Menjalankan OCR hanya jika (doc_id, page_number) termasuk target yang diizinkan.
+        Menjalankan OCR bila (doc_id, page_number) masuk cakupan OCR.
         Jika Tesseract tidak tersedia dan `use_cache=True`, otomatis memakai cache JSON
-        selama hash SHA-256 PDF masih cocok.
+        selama file cache ada dan hash SHA-256 PDF masih cocok.
         """
         self._last_ocr_source = None
         if not self.is_target_page(doc_id, page_number):
             return ""
 
-        pdf_sha256: Optional[str] = None
-        if pdf_path is not None and Path(pdf_path).exists():
-            pdf_sha256 = compute_file_sha256(Path(pdf_path))
+        resolved_sha256 = pdf_sha256
+        if resolved_sha256 is None and pdf_path is not None and Path(pdf_path).exists():
+            resolved_sha256 = compute_file_sha256(Path(pdf_path))
 
         available, _ = self.check_availability()
         if not available:
-            if self.use_cache and pdf_sha256:
-                cached_text = self.load_cached_ocr(doc_id, page_number, pdf_sha256)
-                if cached_text:
-                    self._last_ocr_source = "cache"
-                    return cached_text
+            if self.use_cache and resolved_sha256:
+                cache_path = self.get_cache_path(doc_id, page_number)
+                if cache_path is not None and cache_path.exists():
+                    cached_text = self.load_cached_ocr(doc_id, page_number, resolved_sha256)
+                    if cached_text:
+                        self._last_ocr_source = "cache"
+                        return cached_text
             return ""
 
-        image_bgr = self.extract_main_image_from_page(doc, page)
+        image_bgr = self.extract_main_image_from_page(
+            doc,
+            page,
+            skip_xrefs=skip_xrefs,
+            seen_image_hashes=seen_image_hashes,
+        )
         if image_bgr is None:
-            self._emit_warning(
-                f"Peringatan OCR: Tidak ditemukan gambar konten utama pada {doc_id} halaman {page_number}."
-            )
+            if warn_if_no_image:
+                self._emit_warning(
+                    f"Peringatan OCR: Tidak ditemukan gambar konten utama pada {doc_id} halaman {page_number}."
+                )
             return ""
 
         ocr_text = self.run_ocr_on_image(image_bgr)
         if ocr_text:
             self._last_ocr_source = "tesseract"
-            if self.write_cache and pdf_sha256 and pdf_path is not None:
+            if self.write_cache and resolved_sha256 and pdf_path is not None:
                 self.save_cached_ocr(
                     doc_id=doc_id,
                     page_number=page_number,
                     file_name=Path(pdf_path).name,
-                    pdf_sha256=pdf_sha256,
+                    pdf_sha256=resolved_sha256,
                     ocr_text=ocr_text,
                 )
         return ocr_text
@@ -1147,7 +1414,7 @@ def build_ocr_cache(
 ) -> List[Path]:
     """
     Membuat atau memperbarui file cache JSON hasil OCR otomatis dari Tesseract
-    untuk seluruh target halaman (default: DOC06 halaman 137 dan 145).
+    untuk seluruh dokumen resmi (atau daftar target_pages khusus bila diberikan).
     """
     extractor = TesseractOCRExtractor(
         languages=languages,
@@ -1160,8 +1427,14 @@ def build_ocr_cache(
     if not available:
         raise RuntimeError(reason or "Tesseract tidak tersedia untuk membangun cache OCR.")
 
+    doc_ids = (
+        sorted(OFFICIAL_DOCUMENTS_REGISTRY.keys())
+        if extractor.target_pages is None
+        else sorted(extractor.target_pages.keys())
+    )
+
     written_files: List[Path] = []
-    for doc_id, page_numbers in sorted(extractor.target_pages.items()):
+    for doc_id in doc_ids:
         meta = get_document_metadata(doc_id)
         if not meta:
             raise ValueError(f"Metadata untuk dokumen '{doc_id}' tidak ditemukan.")
@@ -1172,9 +1445,17 @@ def build_ocr_cache(
         pdf_sha256 = compute_file_sha256(file_path)
         doc = pymupdf.open(str(file_path))
         try:
+            page_filter = meta.get("page_filter")
+            start_page, end_page = page_filter if page_filter else (1, len(doc))
+            if extractor.target_pages is None:
+                page_numbers = list(range(start_page, end_page + 1))
+            else:
+                page_numbers = [p for p in extractor.target_pages.get(doc_id, ()) if 1 <= p <= len(doc)]
+
+            skip_xrefs = extractor.compute_recurring_xrefs(doc, start_page, end_page)
+            seen_image_hashes: Set[str] = set()
+
             for page_num in page_numbers:
-                if not (1 <= page_num <= len(doc)):
-                    continue
                 page = doc[page_num - 1]
                 text = extractor.extract_page_ocr(
                     doc=doc,
@@ -1182,6 +1463,10 @@ def build_ocr_cache(
                     doc_id=doc_id,
                     page_number=page_num,
                     pdf_path=file_path,
+                    pdf_sha256=pdf_sha256,
+                    skip_xrefs=skip_xrefs,
+                    seen_image_hashes=seen_image_hashes,
+                    warn_if_no_image=False,
                 )
                 if text:
                     cache_path = extractor.get_cache_path(doc_id, page_num)

@@ -1,8 +1,9 @@
 """
 Unit & integration tests untuk OCR selektif OpenCV + Tesseract (ind+eng).
-Memverifikasi pembatasan halaman (hanya DOC06 halaman 137 dan 145),
+Memverifikasi allowlist khusus DOC06 halaman 119, 137, dan 145,
+penyaringan kualitas (quality gate) untuk semua mode OCR, skip duplikat/stempel berulang,
 penanganan aman saat Tesseract atau paket bahasa tidak tersedia di laptop lain,
-parsing keluaran TSV, dan integrasi dengan PDFExtractor tanpa crash.
+cache SHA-256, dan integrasi dengan PDFExtractor tanpa crash.
 """
 
 import subprocess
@@ -22,19 +23,19 @@ from smartcare_logistics.knowledge_base.ocr_extractor import TesseractOCRExtract
 from smartcare_logistics.knowledge_base.pdf_extractor import PDFExtractor
 
 
-def test_ocr_target_pages_restricted_to_doc06_only():
-    """OCR hanya boleh aktif untuk DOC06 halaman 137 dan 145 (bukan 148)."""
-    assert OCR_TARGET_PAGES == {"DOC06": (137, 145)}
+def test_ocr_target_pages_restricted_to_doc06_allowlist():
+    """OCR hanya aktif untuk DOC06 halaman 119, 137, dan 145."""
+    assert OCR_TARGET_PAGES == {"DOC06": (119, 137, 145)}
     ocr = TesseractOCRExtractor()
 
-    for page_num in (137, 145):
+    for page_num in (119, 137, 145):
         assert ocr.is_target_page("DOC06", page_num) is True
 
-    for page_num in (108, 120, 136, 138, 144, 146, 147, 148, 149, 150):
+    for page_num in (108, 112, 115, 118, 120, 124, 136, 138, 144, 146, 147, 148, 149, 150):
         assert ocr.is_target_page("DOC06", page_num) is False
 
     for other_doc in ("DOC01", "DOC02", "DOC03", "DOC04", "DOC05", "DOC07", "DOC08", "DOC09", "DOC10"):
-        for page_num in (1, 137, 145, 148):
+        for page_num in (1, 43, 89, 119, 137, 145, 148):
             assert ocr.is_target_page(other_doc, page_num) is False
 
 
@@ -48,7 +49,6 @@ def test_missing_tesseract_warns_without_crashing():
             available, msg = ocr.check_availability()
         assert available is False
         assert "Tesseract" in msg
-        assert "DOC06" in msg
 
         # Pemanggilan OCR berikutnya tetap aman dan mengembalikan string kosong.
         result = ocr.run_ocr_on_image(dummy_img)
@@ -101,7 +101,7 @@ def test_pdf_extractor_fallback_when_tesseract_missing(tmp_path):
     assert len(pages) == 43  # halaman 108 s.d. 150
     by_page = {p["page_number"]: p for p in pages}
     assert all(p["ocr_applied"] is False for p in pages)
-    for target in (137, 145):
+    for target in (119, 137, 145):
         assert by_page[target]["raw_text"].strip() != ""
         assert by_page[target].get("ocr_warning")
     assert by_page[148].get("ocr_warning") is None
@@ -126,21 +126,22 @@ def test_parse_tsv_groups_rows_and_handles_quotes():
 
 
 def test_non_target_page_never_runs_ocr():
-    """Halaman di luar target DOC06 (137 dan 145), termasuk 148, tidak boleh memanggil OCR."""
+    """Halaman di luar allowlist DOC06 (119, 137, dan 145) tidak boleh memanggil OCR."""
     ocr = TesseractOCRExtractor()
     with patch.object(ocr, "check_availability") as mock_check:
-        for excluded_page in (136, 148):
+        for excluded_page in (112, 115, 124, 136, 148):
             res = ocr.extract_page_ocr(doc=MagicMock(), page=MagicMock(), doc_id="DOC06", page_number=excluded_page)
             assert res == ""
             mock_check.assert_not_called()
 
-        res_other_doc = ocr.extract_page_ocr(doc=MagicMock(), page=MagicMock(), doc_id="DOC01", page_number=137)
-        assert res_other_doc == ""
-        mock_check.assert_not_called()
+        for other_doc in ("DOC01", "DOC05", "DOC07"):
+            res_other_doc = ocr.extract_page_ocr(doc=MagicMock(), page=MagicMock(), doc_id=other_doc, page_number=137)
+            assert res_other_doc == ""
+            mock_check.assert_not_called()
 
 
-def test_doc06_selective_ocr_integration():
-    """Integrasi nyata: bila Tesseract ind+eng tersedia, hanya halaman 137 dan 145 yang di-OCR."""
+def test_doc06_allowlist_ocr_integration():
+    """Integrasi nyata: hanya DOC06 halaman 119, 137, dan 145 yang di-OCR."""
     doc06_path = DOCUMENTS_DIR / "DOC06_Modul_Pelatihan_Imunisasi.pdf"
     if not doc06_path.exists():
         pytest.skip("File DOC06 PDF tidak tersedia.")
@@ -153,17 +154,17 @@ def test_doc06_selective_ocr_integration():
     extractor = PDFExtractor(DOCUMENTS_DIR, enable_ocr=True, ocr_extractor=ocr)
     pages = extractor.extract_document("DOC06")
     ocr_pages = [p["page_number"] for p in pages if p["ocr_applied"]]
-    assert ocr_pages == [137, 145]
+    assert ocr_pages == [119, 137, 145]
 
     by_page = {p["page_number"]: p for p in pages}
-    for page_num in (137, 145):
+    for page_num in (119, 137, 145):
         assert len(by_page[page_num]["ocr_text"].strip()) > 0
         assert by_page[page_num]["metadata"].get("ocr_applied") is True
         assert by_page[page_num]["metadata"].get("ocr_languages") == "ind+eng"
         assert f"[Teks OCR Gambar/Tabel - DOC06 Halaman {page_num}]" in by_page[page_num]["raw_text"]
 
-    # Halaman non-target (termasuk 148) tidak boleh diberi flag OCR.
-    for page_num in (108, 136, 138, 144, 146, 147, 148, 149, 150):
+    # Halaman di luar allowlist (termasuk 112, 115, 124, dan 148) tidak boleh diberi flag OCR.
+    for page_num in (108, 112, 115, 116, 117, 118, 120, 124, 127, 136, 138, 140, 141, 144, 146, 147, 148, 149, 150):
         assert by_page[page_num]["ocr_applied"] is False
         assert "ocr_applied" not in by_page[page_num]["metadata"]
 
@@ -211,7 +212,7 @@ def test_doc06_table_structure_and_branch_separation_integration():
     if not doc06_path.exists():
         pytest.skip("File DOC06 PDF tidak tersedia.")
 
-    ocr = TesseractOCRExtractor()
+    ocr = TesseractOCRExtractor(target_pages={"DOC06": (137, 145)})
     available, reason = ocr.check_availability()
     if not available:
         pytest.skip(f"Tesseract ind+eng tidak tersedia di mesin ini: {reason}")
@@ -253,16 +254,15 @@ def test_doc06_table_structure_and_branch_separation_integration():
 
 
 def test_pdf_extractor_uses_valid_ocr_cache_without_tesseract():
-    """Laptop tanpa Tesseract tetap mendapat teks OCR DOC06 hal. 137 dan 145 dari cache repo."""
+    """Laptop tanpa Tesseract tetap mendapat teks OCR DOC06 hal. 119, 137, dan 145 dari cache repo."""
     doc06_path = DOCUMENTS_DIR / "DOC06_Modul_Pelatihan_Imunisasi.pdf"
     if not doc06_path.exists():
         pytest.skip("File DOC06 PDF tidak tersedia.")
 
     ocr = TesseractOCRExtractor()
-    c137 = ocr.get_cache_path("DOC06", 137)
-    c145 = ocr.get_cache_path("DOC06", 145)
-    if not (c137 and c137.exists() and c145 and c145.exists()):
-        pytest.skip("Cache OCR repo belum dibuat.")
+    expected_pages = [119, 137, 145]
+    if not all((cp := ocr.get_cache_path("DOC06", p)) and cp.exists() for p in expected_pages):
+        pytest.skip("Cache OCR repo belum lengkap.")
 
     extractor = PDFExtractor(DOCUMENTS_DIR, enable_ocr=True, ocr_extractor=ocr)
     with patch("smartcare_logistics.knowledge_base.ocr_extractor.shutil.which", return_value=None):
@@ -270,14 +270,18 @@ def test_pdf_extractor_uses_valid_ocr_cache_without_tesseract():
             pages = extractor.extract_document("DOC06")
 
     by_page = {p["page_number"]: p for p in pages}
-    assert [p["page_number"] for p in pages if p["ocr_applied"]] == [137, 145]
-    for page_num in (137, 145):
+    assert [p["page_number"] for p in pages if p["ocr_applied"]] == expected_pages
+    for page_num in expected_pages:
         assert by_page[page_num]["ocr_source"] == "cache"
         assert by_page[page_num]["metadata"].get("ocr_source") == "cache"
         assert f"[Teks OCR Gambar/Tabel - DOC06 Halaman {page_num}]" in by_page[page_num]["raw_text"]
     assert "PKM/Pustu: 1 Bulan + 1 Minggu" in by_page[137]["ocr_text"]
     assert "Cabang (Ya, <5 hari):" in by_page[145]["ocr_text"]
     assert "Cabang (Tidak," in by_page[145]["ocr_text"]
+    assert "Segi empat lebih terang dari lingkaran" in by_page[119]["ocr_text"]
+    assert by_page[112]["ocr_applied"] is False
+    assert by_page[115]["ocr_applied"] is False
+    assert by_page[124]["ocr_applied"] is False
     assert by_page[148]["ocr_applied"] is False
 
 
@@ -326,4 +330,102 @@ def test_ocr_cache_save_and_reload_roundtrip_and_language_check(tmp_path):
     ocr_other_lang = TesseractOCRExtractor(cache_dir=tmp_path, languages="eng")
     with pytest.warns(RuntimeWarning, match="Bahasa cache"):
         assert ocr_other_lang.load_cached_ocr("DOC06", 137, pdf_sha256="abc123") == ""
+
+
+def test_quality_gates_reject_garbage_and_accept_clean_outputs():
+    """Gerbang kualitas wajib menolak teks acak/stempel/grafik rusak di semua mode OCR."""
+    ocr = TesseractOCRExtractor()
+
+    # 1. Table mode: tolak header 'Kolom N' dominan, simbol acak, sel kosong, atau loop huruf.
+    bad_cols = ["Kolom 1", "Kolom 2", "Kolom 3", "Pe"]
+    good_rows = [(("Suhu 2°C", "Suhu 2°C", "Suhu 2°C", "Suhu 2°C"), ["BCG"])]
+    assert ocr._is_good_table_output(bad_cols, good_rows, "Ringkasan Header Kolom Tabel BCG Suhu 2°C " * 2) is False
+    assert (
+        ocr._is_good_table_output(
+            ["f", "|", "e", "i"],
+            good_rows,
+            "Ringkasan Header Kolom Tabel f | e i BCG Suhu 2°C",
+        )
+        is False
+    )
+    assert (
+        ocr._is_good_table_output(
+            ["Pusat", "Provinsi"],
+            [(("-", "-"), ["Baris"])],
+            "Ringkasan Masa Simpan Pusat Provinsi Tabel Baris - -",
+        )
+        is False
+    )
+    assert (
+        ocr._is_good_table_output(
+            ["Pusat", "Provinsi"],
+            [(("Suhu 2°C s.d. 8°C", "Suhu 2°C s.d. 8°C"), ["BCG", "DPT"])],
+            "Ringkasan Masa Simpan Pusat Provinsi Tabel aeaaaaaaaa BCG DPT Suhu 2°C s.d. 8°C",
+        )
+        is False
+    )
+    valid_table_text = (
+        "Ringkasan Masa Simpan:\n- Pusat: 6 Bulan\n- Provinsi: 3 Bulan\n\n"
+        "Tabel (Jenis Vaksin | Pusat | Provinsi):\n- BCG, DPT: semua level = Suhu 2°C s.d. 8°C"
+    )
+    assert (
+        ocr._is_good_table_output(
+            ["Pusat", "Provinsi"],
+            [(("Suhu 2°C s.d. 8°C", "Suhu 2°C s.d. 8°C"), ["BCG", "DPT"])],
+            valid_table_text,
+        )
+        is True
+    )
+
+    # 2. Flowchart mode: tolak bila cabang berpasangan < 2, terlalu pendek, atau berulang acak.
+    good_flow = (
+        "Cabang (Ya, <5 hari):\nSimpan vaksin di dalam cold box kapasitas dingin lima hari dengan termometer.\n\n"
+        "Cabang (Tidak, >=5 hari):\nTitipkan vaksin pada Puskesmas atau Rumah Sakit terdekat yang memiliki lemari es."
+    )
+    assert ocr._is_good_flowchart_output(good_flow, paired_headers_count=0) is False
+    assert ocr._is_good_flowchart_output("fe A EE EE aa Ld KA", paired_headers_count=2) is False
+    assert (
+        ocr._is_good_flowchart_output(
+            "ARA TEETER TEETER TERETE EEE anna Anna nana EEE TTL TTL TTL TTL",
+            paired_headers_count=2,
+        )
+        is False
+    )
+    assert ocr._is_good_flowchart_output(good_flow, paired_headers_count=2) is True
+
+    # 3. TSV fallback mode: tolak confidence rendah (mis. stempel legal 81.1 / foto 62.8).
+    clean_sample = "Segi empat lebih terang dari lingkaran gunakan vaksin bila belum kadaluarsa"
+    assert ocr._is_good_tsv_output((25, 81.1, 0.80, 0.90), clean_sample) is False
+    assert ocr._is_good_tsv_output((56, 62.8, 0.89, 0.85), clean_sample) is False
+    assert ocr._is_good_tsv_output((8, 95.0, 1.00, 1.00), "teks pendek") is False
+    assert ocr._is_good_tsv_output((56, 93.0, 0.98, 0.85), clean_sample) is True
+
+
+def test_extract_main_image_skips_duplicate_hash_and_recurring_xref():
+    """Gambar dengan xref berulang atau isi byte identik (mis. stempel legal) wajib dilewati."""
+    ocr = TesseractOCRExtractor()
+    img = np.full((300, 500, 3), 240, dtype=np.uint8)
+    import cv2
+
+    ok, encoded = cv2.imencode(".png", img)
+    assert ok is True
+    raw_bytes = encoded.tobytes()
+
+    fake_doc = MagicMock()
+    fake_doc.extract_image.return_value = {"image": raw_bytes}
+    fake_page_a = MagicMock()
+    fake_page_a.get_image_info.return_value = [{"xref": 101, "width": 500, "height": 300}]
+    fake_page_b = MagicMock()
+    fake_page_b.get_image_info.return_value = [{"xref": 202, "width": 500, "height": 300}]
+
+    # 1. Xref berulang dilewati.
+    assert ocr.extract_main_image_from_page(fake_doc, fake_page_a, skip_xrefs={101}) is None
+
+    # 2. Byte identik (walau xref berbeda) hanya diekstrak sekali.
+    seen_hashes: set = set()
+    first = ocr.extract_main_image_from_page(fake_doc, fake_page_a, seen_image_hashes=seen_hashes)
+    second = ocr.extract_main_image_from_page(fake_doc, fake_page_b, seen_image_hashes=seen_hashes)
+    assert first is not None
+    assert second is None
+    assert len(seen_hashes) == 1
 

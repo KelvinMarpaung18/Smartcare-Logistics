@@ -4,6 +4,7 @@ Mengatur parameter korpus, chunking, embedding, ChromaDB, dan retrieval.
 """
 
 from pathlib import Path
+from typing import Dict, Optional, Tuple
 
 # Path direktori utama proyek
 BASE_DIR = Path(__file__).resolve().parent.parent.parent.parent
@@ -59,10 +60,10 @@ EVIDENCE_SIMILARITY_THRESHOLD = 0.84
 DEFAULT_TOP_K = 5
 
 # Konfigurasi OCR selektif (OpenCV + Tesseract)
-# Dibatasi khusus untuk halaman bergambar/tabel pada DOC06 yang tidak terbaca penuh oleh PyMuPDF.
+# Dibatasi dengan allowlist khusus pada halaman informatif DOC06 yang tidak terbaca penuh oleh PyMuPDF.
 OCR_ENABLED = True
 OCR_LANGUAGES = "ind+eng"
 OCR_CACHE_DIR = KB_DIR / "ocr_cache"
-OCR_TARGET_PAGES = {
-    "DOC06": (137, 145),
+OCR_TARGET_PAGES: Optional[Dict[str, Tuple[int, ...]]] = {
+    "DOC06": (119, 137, 145),
 }

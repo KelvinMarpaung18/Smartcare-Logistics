@@ -4,19 +4,19 @@ Mengekstrak teks halaman per halaman secara terstruktur dengan pelacakan nomor h
 """
 
 from pathlib import Path
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Set
 import pymupdf
 
 from .config import OCR_ENABLED
 from .document_metadata import OFFICIAL_DOCUMENTS_REGISTRY, get_document_metadata
-from .ocr_extractor import TesseractOCRExtractor
+from .ocr_extractor import TesseractOCRExtractor, compute_file_sha256
 
 
 class PDFExtractor:
     """
     Ekstraktor teks dokumen PDF berbasis PyMuPDF.
     Mempertahankan nomor halaman fisik dokumen dan struktur teks per halaman.
-    Mendukung OCR selektif OpenCV + Tesseract (default: hanya DOC06 halaman 137 dan 145).
+    Mendukung OCR otomatis OpenCV + Tesseract dengan cache SHA-256 lintas seluruh dokumen.
     """
 
     def __init__(
@@ -55,6 +55,16 @@ class PDFExtractor:
         doc = pymupdf.open(str(file_path))
         try:
             total_pages = len(doc)
+            start_range, end_range = page_filter if page_filter is not None else (1, total_pages)
+            pdf_sha256: Optional[str] = None
+            skip_xrefs: Optional[Set[int]] = None
+            seen_image_hashes: Set[str] = set()
+            if self.enable_ocr:
+                pdf_sha256 = compute_file_sha256(file_path)
+                ocr_available, _ = self.ocr_extractor.check_availability()
+                if ocr_available:
+                    skip_xrefs = self.ocr_extractor.compute_recurring_xrefs(doc, start_range, end_range)
+
             for idx in range(total_pages):
                 page_num = idx + 1  # 1-based indexing
 
@@ -77,6 +87,10 @@ class PDFExtractor:
                         doc_id,
                         page_num,
                         pdf_path=file_path,
+                        pdf_sha256=pdf_sha256,
+                        skip_xrefs=skip_xrefs,
+                        seen_image_hashes=seen_image_hashes,
+                        warn_if_no_image=False,
                     )
                     if ocr_text:
                         ocr_applied = True
@@ -88,7 +102,8 @@ class PDFExtractor:
                         )
                     else:
                         ocr_source = None
-                        ocr_warning = self.ocr_extractor.last_warning
+                        if not self.ocr_extractor._is_available:
+                            ocr_warning = self.ocr_extractor.last_warning
                 else:
                     ocr_source = None
 

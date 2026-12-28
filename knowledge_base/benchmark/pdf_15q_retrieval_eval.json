@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-12-27T16:35:56.235780+00:00",
+  "generated_at_utc": "2026-12-28T02:11:03.385642+00:00",
   "mode": "hybrid",
   "top_k": 5,
   "corpus_chunk_count_chromadb": 760,
@@ -45,7 +45,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9903,
           "dense_similarity": 0.8744,
-          "bm25_score": 29.1941
+          "bm25_score": 29.1982
         },
         {
           "rank": 2,
@@ -55,7 +55,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9654,
           "dense_similarity": 0.8708,
-          "bm25_score": 23.3177
+          "bm25_score": 23.3197
         },
         {
           "rank": 3,
@@ -65,7 +65,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9443,
           "dense_similarity": 0.87,
-          "bm25_score": 17.9717
+          "bm25_score": 17.9741
         },
         {
           "rank": 4,
@@ -75,7 +75,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9418,
           "dense_similarity": 0.8686,
-          "bm25_score": 18.3369
+          "bm25_score": 18.3386
         },
         {
           "rank": 5,
@@ -85,7 +85,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9136,
           "dense_similarity": 0.8661,
-          "bm25_score": 17.7025
+          "bm25_score": 17.7046
         }
       ]
     },
@@ -114,7 +114,7 @@
           "ocr_applied": false,
           "rrf_score": 1.0,
           "dense_similarity": 0.9032,
-          "bm25_score": 35.3382
+          "bm25_score": 35.3429
         },
         {
           "rank": 2,
@@ -124,7 +124,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9839,
           "dense_similarity": 0.8959,
-          "bm25_score": 31.9196
+          "bm25_score": 31.9234
         },
         {
           "rank": 3,
@@ -134,7 +134,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9563,
           "dense_similarity": 0.8882,
-          "bm25_score": 20.0279
+          "bm25_score": 20.0305
         },
         {
           "rank": 4,
@@ -144,7 +144,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9416,
           "dense_similarity": 0.8687,
-          "bm25_score": 19.9246
+          "bm25_score": 19.9273
         },
         {
           "rank": 5,
@@ -154,7 +154,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9082,
           "dense_similarity": 0.8612,
-          "bm25_score": 18.2566
+          "bm25_score": 18.2594
         }
       ]
     },
@@ -183,7 +183,7 @@
           "ocr_applied": false,
           "rrf_score": 1.0,
           "dense_similarity": 0.8772,
-          "bm25_score": 30.2923
+          "bm25_score": 30.2958
         },
         {
           "rank": 2,
@@ -193,7 +193,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9716,
           "dense_similarity": 0.8558,
-          "bm25_score": 26.7202
+          "bm25_score": 26.7232
         },
         {
           "rank": 3,
@@ -203,7 +203,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9198,
           "dense_similarity": 0.8557,
-          "bm25_score": 22.4015
+          "bm25_score": 22.4047
         },
         {
           "rank": 4,
@@ -213,7 +213,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9134,
           "dense_similarity": 0.8551,
-          "bm25_score": 23.3919
+          "bm25_score": 23.3936
         },
         {
           "rank": 5,
@@ -223,7 +223,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9019,
           "dense_similarity": 0.8511,
-          "bm25_score": 28.5487
+          "bm25_score": 28.5524
         }
       ]
     },
@@ -252,7 +252,7 @@
           "ocr_applied": false,
           "rrf_score": 1.0,
           "dense_similarity": 0.8671,
-          "bm25_score": 33.2012
+          "bm25_score": 33.205
         },
         {
           "rank": 2,
@@ -262,7 +262,7 @@
           "ocr_applied": false,
           "rrf_score": 0.96,
           "dense_similarity": 0.8516,
-          "bm25_score": 14.5958
+          "bm25_score": 14.5975
         },
         {
           "rank": 3,
@@ -272,7 +272,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9398,
           "dense_similarity": 0.8434,
-          "bm25_score": 14.28
+          "bm25_score": 14.2816
         },
         {
           "rank": 4,
@@ -282,7 +282,7 @@
           "ocr_applied": false,
           "rrf_score": 0.862,
           "dense_similarity": 0.8372,
-          "bm25_score": 14.1199
+          "bm25_score": 14.1217
         },
         {
           "rank": 5,
@@ -292,7 +292,7 @@
           "ocr_applied": false,
           "rrf_score": 0.8507,
           "dense_similarity": 0.8354,
-          "bm25_score": 15.2417
+          "bm25_score": 15.2435
         }
       ]
     },
@@ -321,7 +321,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9622,
           "dense_similarity": 0.8634,
-          "bm25_score": 18.4301
+          "bm25_score": 18.4323
         },
         {
           "rank": 2,
@@ -331,7 +331,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9389,
           "dense_similarity": 0.8696,
-          "bm25_score": 15.3427
+          "bm25_score": 15.3449
         },
         {
           "rank": 3,
@@ -341,7 +341,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9083,
           "dense_similarity": 0.8484,
-          "bm25_score": 30.7976
+          "bm25_score": 30.8014
         },
         {
           "rank": 4,
@@ -351,7 +351,7 @@
           "ocr_applied": false,
           "rrf_score": 0.8949,
           "dense_similarity": 0.8484,
-          "bm25_score": 22.0276
+          "bm25_score": 22.0297
         },
         {
           "rank": 5,
@@ -361,7 +361,7 @@
           "ocr_applied": false,
           "rrf_score": 0.7842,
           "dense_similarity": 0.848,
-          "bm25_score": 14.4765
+          "bm25_score": 14.478
         }
       ]
     },
@@ -390,7 +390,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9903,
           "dense_similarity": 0.8995,
-          "bm25_score": 47.3052
+          "bm25_score": 47.3093
         },
         {
           "rank": 2,
@@ -400,7 +400,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9754,
           "dense_similarity": 0.908,
-          "bm25_score": 30.1989
+          "bm25_score": 30.2031
         },
         {
           "rank": 3,
@@ -410,7 +410,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9592,
           "dense_similarity": 0.8961,
-          "bm25_score": 35.9709
+          "bm25_score": 35.9741
         },
         {
           "rank": 4,
@@ -420,7 +420,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9566,
           "dense_similarity": 0.8928,
-          "bm25_score": 40.9064
+          "bm25_score": 40.9083
         },
         {
           "rank": 5,
@@ -430,7 +430,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9398,
           "dense_similarity": 0.8988,
-          "bm25_score": 26.7399
+          "bm25_score": 26.7435
         }
       ]
     },
@@ -459,7 +459,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9545,
           "dense_similarity": 0.8414,
-          "bm25_score": 38.1818
+          "bm25_score": 38.1882
         },
         {
           "rank": 2,
@@ -469,7 +469,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9398,
           "dense_similarity": 0.8499,
-          "bm25_score": 15.454
+          "bm25_score": 15.4563
         },
         {
           "rank": 3,
@@ -479,7 +479,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9389,
           "dense_similarity": 0.8518,
-          "bm25_score": 14.6886
+          "bm25_score": 14.6907
         },
         {
           "rank": 4,
@@ -489,7 +489,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9201,
           "dense_similarity": 0.851,
-          "bm25_score": 14.5142
+          "bm25_score": 14.5169
         },
         {
           "rank": 5,
@@ -499,7 +499,7 @@
           "ocr_applied": false,
           "rrf_score": 0.8948,
           "dense_similarity": 0.8375,
-          "bm25_score": 14.9031
+          "bm25_score": 14.9052
         }
       ]
     },
@@ -528,7 +528,7 @@
           "ocr_applied": true,
           "rrf_score": 1.0,
           "dense_similarity": 0.8885,
-          "bm25_score": 58.4516
+          "bm25_score": 58.375
         },
         {
           "rank": 2,
@@ -538,7 +538,7 @@
           "ocr_applied": true,
           "rrf_score": 0.9839,
           "dense_similarity": 0.8845,
-          "bm25_score": 46.4746
+          "bm25_score": 46.4104
         },
         {
           "rank": 3,
@@ -546,9 +546,9 @@
           "document_id": "DOC06",
           "page_number": 139,
           "ocr_applied": false,
-          "rrf_score": 0.9155,
+          "rrf_score": 0.9108,
           "dense_similarity": 0.8699,
-          "bm25_score": 15.5953
+          "bm25_score": 15.5428
         },
         {
           "rank": 4,
@@ -558,7 +558,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9104,
           "dense_similarity": 0.8623,
-          "bm25_score": 21.4908
+          "bm25_score": 21.494
         },
         {
           "rank": 5,
@@ -568,7 +568,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9028,
           "dense_similarity": 0.8602,
-          "bm25_score": 28.6418
+          "bm25_score": 28.646
         }
       ]
     },
@@ -597,7 +597,7 @@
           "ocr_applied": false,
           "rrf_score": 1.0,
           "dense_similarity": 0.898,
-          "bm25_score": 65.8513
+          "bm25_score": 65.8611
         },
         {
           "rank": 2,
@@ -607,7 +607,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9776,
           "dense_similarity": 0.8729,
-          "bm25_score": 30.063
+          "bm25_score": 30.0666
         },
         {
           "rank": 3,
@@ -617,7 +617,7 @@
           "ocr_applied": true,
           "rrf_score": 0.9654,
           "dense_similarity": 0.8688,
-          "bm25_score": 30.1178
+          "bm25_score": 30.122
         },
         {
           "rank": 4,
@@ -627,7 +627,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9443,
           "dense_similarity": 0.8686,
-          "bm25_score": 29.8676
+          "bm25_score": 29.8715
         },
         {
           "rank": 5,
@@ -637,7 +637,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9299,
           "dense_similarity": 0.8621,
-          "bm25_score": 26.9481
+          "bm25_score": 26.9519
         }
       ]
     },
@@ -666,7 +666,7 @@
           "ocr_applied": true,
           "rrf_score": 0.9935,
           "dense_similarity": 0.8473,
-          "bm25_score": 42.6135
+          "bm25_score": 42.6206
         },
         {
           "rank": 2,
@@ -676,7 +676,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9631,
           "dense_similarity": 0.837,
-          "bm25_score": 53.9651
+          "bm25_score": 53.9725
         },
         {
           "rank": 3,
@@ -686,7 +686,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9473,
           "dense_similarity": 0.8379,
-          "bm25_score": 28.1294
+          "bm25_score": 28.1344
         },
         {
           "rank": 4,
@@ -696,7 +696,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9418,
           "dense_similarity": 0.8286,
-          "bm25_score": 39.7022
+          "bm25_score": 39.7089
         },
         {
           "rank": 5,
@@ -706,7 +706,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9389,
           "dense_similarity": 0.8456,
-          "bm25_score": 19.1131
+          "bm25_score": 19.1156
         }
       ]
     },
@@ -735,7 +735,7 @@
           "ocr_applied": true,
           "rrf_score": 1.0,
           "dense_similarity": 0.8963,
-          "bm25_score": 47.5321
+          "bm25_score": 47.5399
         },
         {
           "rank": 2,
@@ -745,7 +745,7 @@
           "ocr_applied": true,
           "rrf_score": 0.9657,
           "dense_similarity": 0.8888,
-          "bm25_score": 23.776
+          "bm25_score": 23.7781
         },
         {
           "rank": 3,
@@ -755,7 +755,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9451,
           "dense_similarity": 0.8806,
-          "bm25_score": 21.6207
+          "bm25_score": 21.6227
         },
         {
           "rank": 4,
@@ -765,7 +765,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9307,
           "dense_similarity": 0.8795,
-          "bm25_score": 21.3024
+          "bm25_score": 21.3047
         },
         {
           "rank": 5,
@@ -775,7 +775,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9116,
           "dense_similarity": 0.8763,
-          "bm25_score": 20.8568
+          "bm25_score": 20.835
         }
       ]
     },
@@ -804,7 +804,7 @@
           "ocr_applied": false,
           "rrf_score": 1.0,
           "dense_similarity": 0.89,
-          "bm25_score": 47.7698
+          "bm25_score": 47.777
         },
         {
           "rank": 2,
@@ -814,7 +814,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9592,
           "dense_similarity": 0.8752,
-          "bm25_score": 39.3292
+          "bm25_score": 39.3348
         },
         {
           "rank": 3,
@@ -824,7 +824,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9398,
           "dense_similarity": 0.8674,
-          "bm25_score": 41.5809
+          "bm25_score": 41.5852
         },
         {
           "rank": 4,
@@ -834,7 +834,7 @@
           "ocr_applied": false,
           "rrf_score": 0.934,
           "dense_similarity": 0.8823,
-          "bm25_score": 30.2257
+          "bm25_score": 30.2297
         },
         {
           "rank": 5,
@@ -844,7 +844,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9328,
           "dense_similarity": 0.8731,
-          "bm25_score": 35.1361
+          "bm25_score": 35.141
         }
       ]
     },
@@ -873,7 +873,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9389,
           "dense_similarity": 0.8671,
-          "bm25_score": 14.2501
+          "bm25_score": 14.2515
         },
         {
           "rank": 2,
@@ -883,7 +883,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9058,
           "dense_similarity": 0.8456,
-          "bm25_score": 17.3576
+          "bm25_score": 17.3597
         },
         {
           "rank": 3,
@@ -893,7 +893,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9051,
           "dense_similarity": 0.8471,
-          "bm25_score": 16.3435
+          "bm25_score": 16.345
         },
         {
           "rank": 4,
@@ -903,7 +903,7 @@
           "ocr_applied": false,
           "rrf_score": 0.8926,
           "dense_similarity": 0.845,
-          "bm25_score": 16.6189
+          "bm25_score": 16.6213
         },
         {
           "rank": 5,
@@ -913,7 +913,7 @@
           "ocr_applied": false,
           "rrf_score": 0.8759,
           "dense_similarity": 0.8492,
-          "bm25_score": 13.1326
+          "bm25_score": 13.1346
         }
       ]
     },
@@ -942,7 +942,7 @@
           "ocr_applied": false,
           "rrf_score": 1.0,
           "dense_similarity": 0.8772,
-          "bm25_score": 39.2822
+          "bm25_score": 39.2859
         },
         {
           "rank": 2,
@@ -952,7 +952,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9473,
           "dense_similarity": 0.8593,
-          "bm25_score": 32.5209
+          "bm25_score": 32.5243
         },
         {
           "rank": 3,
@@ -962,7 +962,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9443,
           "dense_similarity": 0.8578,
-          "bm25_score": 34.5027
+          "bm25_score": 34.507
         },
         {
           "rank": 4,
@@ -972,7 +972,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9177,
           "dense_similarity": 0.8524,
-          "bm25_score": 37.7913
+          "bm25_score": 37.7956
         },
         {
           "rank": 5,
@@ -982,7 +982,7 @@
           "ocr_applied": false,
           "rrf_score": 0.9024,
           "dense_similarity": 0.8543,
-          "bm25_score": 30.3031
+          "bm25_score": 30.3061
         }
       ]
     },
@@ -1011,7 +1011,7 @@
           "ocr_applied": false,
           "rrf_score": 1.0,
           "dense_similarity": 0.8784,
-          "bm25_score": 21.1161
+          "bm25_score": 21.1191
         },
         {
           "rank": 2,
@@ -1019,9 +1019,9 @@
           "document_id": "DOC10",
           "page_number": 9,
           "ocr_applied": false,
-          "rrf_score": 0.8711,
+          "rrf_score": 0.8655,
           "dense_similarity": 0.8375,
-          "bm25_score": 14.7517
+          "bm25_score": 14.7536
         },
         {
           "rank": 3,
