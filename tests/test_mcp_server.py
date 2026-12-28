@@ -187,6 +187,17 @@ async def test_mcp_check_inventory_stock_success_and_failures(mcp_env):
         assert res_bad_fac.data["ok"] is False
         assert res_bad_fac.data["error_code"] == "FACILITY_NOT_FOUND"
 
+        # Sukses: pencarian parsial SKU 'VAC-DPT' menemukan 'VAC-DPT-HB'
+        res_partial_sku = await client.call_tool(
+            "check_inventory_stock",
+            {"facility": "FAC_S0_BALIGE", "item_query": "VAC-DPT"},
+        )
+        assert not res_partial_sku.is_error
+        assert res_partial_sku.data["ok"] is True
+        assert res_partial_sku.data["total_items"] == 1
+        assert res_partial_sku.data["items"][0]["item_id"] == "INV_VAC_DPT_01"
+        assert res_partial_sku.data["items"][0]["sku"] == "VAC-DPT-HB"
+
         # Gagal: item tidak tersedia di fasilitas yang diminta (stok Balige tidak bocor ke Porsea)
         res_bad_item = await client.call_tool(
             "check_inventory_stock",

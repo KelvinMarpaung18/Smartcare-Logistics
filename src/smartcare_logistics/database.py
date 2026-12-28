@@ -606,11 +606,14 @@ class OperationalDatabase:
 
         if item_query and item_query.strip():
             q = item_query.strip()
-            like_q = f"%{q}%"
+            escaped_q = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            like_q = f"%{escaped_q}%"
             clauses.append(
-                "(m.item_id = ? OR LOWER(m.sku) = LOWER(?) OR LOWER(m.item_name) LIKE LOWER(?))"
+                "(LOWER(m.item_id) = LOWER(?) "
+                "OR LOWER(m.sku) LIKE LOWER(?) ESCAPE '\\' "
+                "OR LOWER(m.item_name) LIKE LOWER(?) ESCAPE '\\')"
             )
-            params.extend([q, q, like_q])
+            params.extend([q, like_q, like_q])
 
         if facility_id_or_code and facility_id_or_code.strip():
             f_key = facility_id_or_code.strip()

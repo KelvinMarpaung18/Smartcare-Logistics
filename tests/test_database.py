@@ -272,6 +272,24 @@ def test_invalid_inputs_and_business_rule_rejections(seeded_db):
     inj = seeded_db.check_inventory_stock(item_query="' OR '1'='1")
     assert inj == []
 
+    # Pencarian parsial SKU 'VAC-DPT' (case-insensitive) wajib menemukan SKU VAC-DPT-HB
+    dpt_partial = seeded_db.check_inventory_stock(
+        item_query="VAC-DPT",
+        facility_id_or_code="FAC_S0_BALIGE",
+    )
+    assert len(dpt_partial) == 1
+    assert dpt_partial[0]["item_id"] == "INV_VAC_DPT_01"
+    assert dpt_partial[0]["sku"] == "VAC-DPT-HB"
+
+    dpt_lower = seeded_db.check_inventory_stock(
+        item_query="vac-dpt",
+        facility_id_or_code="FAC_S0_BALIGE",
+    )
+    assert [r["sku"] for r in dpt_lower] == ["VAC-DPT-HB"]
+
+    # Karakter wildcard SQL LIKE harus di-escape agar tidak mengembalikan seluruh inventaris
+    assert seeded_db.check_inventory_stock(item_query="%") == []
+
 
 def test_transaction_rollback_on_mid_operation_failure(seeded_db):
     """5. Memastikan ROLLBACK penuh bila transaksi gagal di tengah operasi multi-langkah."""
