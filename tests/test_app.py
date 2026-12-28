@@ -579,7 +579,7 @@ class _StreamingWebReplayAdapter:
 
 @pytest.mark.anyio
 async def test_web_ui_live_token_streaming_updates_incrementally_and_finalizes_verified_text(tmp_path):
-    """Web UI menahan token mentah hingga terverifikasi, lalu menampilkannya bertahap per 3 kata."""
+    """Web UI menampilkan token Gemini live saat menulis (setelah alat berhasil) & memfinalisasi teks terverifikasi."""
     adapter = _StreamingWebReplayAdapter([
         lambda _i, _c: [_fc_resp("search_policy_knowledge_base", {"query": "suhu cold room"})],
         lambda _i, _c: [
@@ -606,19 +606,18 @@ async def test_web_ui_live_token_streaming_updates_incrementally_and_finalizes_v
         frames.append(frame)
         assistant_contents.append(frame[1][-1]["content"])
 
-    # Indikator proses tetap tampil selama menunggu verifikasi
+    # Indikator proses awal tampil sebelum alat selesai
     assert any("Menalar" in c for c in assistant_contents)
     assert any("Mengeksekusi alat MCP" in c for c in assistant_contents)
 
-    # Sebelum panel Sumber Rujukan berstatus GROUNDED, teks jawaban belum boleh tampil sama sekali
+    # Preview inkremental tampil LANGSUNG dari generate_content_stream sebelum panel final GROUNDED selesai
     pre_verified = [c for frame, c in zip(frames, assistant_contents) if "GROUNDED" not in frame[3]]
-    assert all("Suhu cold room" not in c for c in pre_verified)
+    assert any(c == "Suhu cold room" for c in pre_verified)
+    assert any("Suhu cold room vaksin adalah 2°C s.d. 8°C" in c for c in pre_verified)
 
-    # Setelah terverifikasi, jawaban tampil bertahap per 3 kata sampai lengkap
-    verified_contents = [c for frame, c in zip(frames, assistant_contents) if "GROUNDED" in frame[3]]
-    assert len(verified_contents) >= 3
-    assert verified_contents[0] == "Suhu cold room"
-    assert len(verified_contents[1].split(" ")) > len(verified_contents[0].split(" "))
+    # Setelah selesai diverifikasi, jawaban difinalisasi langsung (tidak dipecah ulang per 3 kata)
+    verified_frames = [frame for frame in frames if "GROUNDED" in frame[3]]
+    assert len(verified_frames) == 1
 
     # Tag mentah [CIT:...] tidak boleh tampil di frame mana pun
     assert all("[CIT:" not in c for c in assistant_contents)
@@ -630,16 +629,12 @@ async def test_web_ui_live_token_streaming_updates_incrementally_and_finalizes_v
 
 
 @pytest.mark.anyio
-async def test_web_ui_unverified_forged_citation_never_flashes_during_stream(tmp_path):
-    """Jawaban streaming dengan sitasi palsu tidak boleh sempat tampil di gr.Chatbot."""
+async def test_web_ui_forged_citation_resets_stream_and_never_exposes_invalid_citation(tmp_path):
+    """Jika stream memancarkan sitasi palsu, draf di-reset agar DOC99 tidak pernah tampil dan diganti versi terverifikasi."""
     adapter = _StreamingWebReplayAdapter([
         lambda _i, _c: [_fc_resp("search_policy_knowledge_base", {"query": "suhu cold room"})],
         lambda _i, _c: [
-            _txt_resp("KLAIM_SITASI_PALSU_RAHASIA "),
-            _txt_resp("[CIT:DOC99_P999_C001|DOC99|999]."),
-        ],
-        lambda _i, _c: [
-            _txt_resp("KLAIM_SITASI_PALSU_KEDUA "),
+            _txt_resp("Draf awal "),
             _txt_resp("[CIT:DOC99_P999_C001|DOC99|999]."),
         ],
         lambda _i, _c: [
@@ -662,9 +657,79 @@ async def test_web_ui_unverified_forged_citation_never_flashes_during_stream(tmp
     ):
         assistant_contents.append(frame[1][-1]["content"])
 
-    assert all("KLAIM_SITASI_PALSU" not in c for c in assistant_contents)
     assert all("DOC99" not in c for c in assistant_contents)
+    assert all("[CIT:" not in c for c in assistant_contents)
+    assert any("Memverifikasi ulang sitasi" in c for c in assistant_contents)
     assert "(DOC06, Hal. 112)" in assistant_contents[-1]
+
+
+@pytest.mark.anyio
+async def test_web_ui_rejection_and_failed_tool_never_stream_raw_tokens(tmp_path):
+    """Penolakan OOD maupun error alat wajib menahan token mentah dan mengganti jawaban final dengan pesan aman."""
+
+    class _OODStubRetriever:
+        def search(self, query: str, mode: str = "hybrid", top_k: int = 5, where_filter=None):
+            return {
+                "query": query,
+                "mode": mode,
+                "status": "OUT_OF_DOMAIN",
+                "is_out_of_domain": True,
+                "rejected": True,
+                "has_sufficient_evidence": False,
+                "rejection_reason": "Pertanyaan di luar domain logistik medis.",
+                "top_similarity": 0.21,
+                "latency_ms": 1.0,
+                "results": [],
+            }
+
+    ood_adapter = _StreamingWebReplayAdapter([
+        lambda _i, _c: [_fc_resp("search_policy_knowledge_base", {"query": "tarif kapal samosir"})],
+        lambda _i, _c: [_txt_resp("TEKS_PENOLAKAN_MENTAH_OOD tidak boleh tampil.")],
+    ])
+    runtime_ood = SmartCareWebRuntime(
+        db_path=tmp_path / "ui_ood_no_stream.db",
+        retriever=_OODStubRetriever(),
+        llm_client=ood_adapter,
+        environ={"GEMINI_API_KEY": "dummy_key"},
+        stream_delay_seconds=0.0,
+    )
+    ood_frames = []
+    async for frame in stream_chat_turn(
+        runtime_ood,
+        "Berapa tarif sewa kapal wisata ke Pulau Samosir?",
+        [],
+        create_initial_session_state(),
+    ):
+        ood_frames.append(frame)
+
+    ood_contents = [f[1][-1]["content"] for f in ood_frames]
+    assert all("TEKS_PENOLAKAN_MENTAH_OOD" not in c for c in ood_contents)
+    assert ood_frames[-1][2]["turn_traces"][-1]["final_status"] == "ABSTAINED"
+
+    # Alat stok gagal (ITEM_NOT_FOUND) tidak boleh memancarkan token mentah sebelum terverifikasi
+    failed_ops_adapter = _StreamingWebReplayAdapter([
+        lambda _i, _c: [_fc_resp("check_inventory_stock", {"facility": "FAC_S0_BALIGE", "item_query": "OBAT_FIKTIF"})],
+        lambda _i, _c: [_txt_resp("TEKS_SPEKULATIF_STOK_GAGAL tidak boleh tampil.")],
+    ])
+    runtime_ops = SmartCareWebRuntime(
+        db_path=tmp_path / "ui_failed_ops_no_stream.db",
+        retriever=_StubRetriever(),
+        llm_client=failed_ops_adapter,
+        environ={"GEMINI_API_KEY": "dummy_key"},
+        stream_delay_seconds=0.0,
+    )
+    ops_frames = []
+    async for frame in stream_chat_turn(
+        runtime_ops,
+        "Cek stok OBAT_FIKTIF di Pasar Balige",
+        [],
+        create_initial_session_state(),
+    ):
+        ops_frames.append(frame)
+
+    ops_contents = [f[1][-1]["content"] for f in ops_frames]
+    assert all("TEKS_SPEKULATIF_STOK_GAGAL" not in c for c in ops_contents)
+    assert ops_frames[-1][2]["turn_traces"][-1]["final_status"] == "ABSTAINED"
 
 
 @pytest.mark.anyio

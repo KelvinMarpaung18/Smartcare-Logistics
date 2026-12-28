@@ -1266,7 +1266,9 @@ class SmartCareReActAgent:
         needs_kb = _requires_knowledge_base(cleaned_query)
         needs_ops = _requires_operational_or_algorithm(cleaned_query)
         rag_calls_count = 0
+        rag_succeeded_count = 0
         ops_calls_count = 0
+        ops_succeeded_count = 0
         failed_rag_statuses: List[str] = []
         missing_evidence_nudges = 0
 
@@ -1287,13 +1289,38 @@ class SmartCareReActAgent:
                     stream_tokens
                     and callable(getattr(llm_client, "generate_content_stream", None))
                 )
+                has_succeeded_tool = (rag_succeeded_count > 0) or (ops_succeeded_count > 0)
+                rag_satisfied = (not needs_kb) or (rag_succeeded_count > 0 and verifier.store.count() > 0)
+                ops_satisfied = (not needs_ops) or (ops_succeeded_count > 0)
+                no_unresolved_rag_failure = (
+                    last_rag_grounding is None
+                    or last_rag_grounding.status == STATUS_GROUNDED
+                    or (verifier.store.count() > 0 and not needs_kb)
+                )
                 allow_live_token_emit = (
-                    (not failed_rag_statuses)
-                    and (not (needs_kb and rag_calls_count == 0))
-                    and (not (needs_ops and ops_calls_count == 0))
+                    has_succeeded_tool
+                    and rag_satisfied
+                    and ops_satisfied
+                    and no_unresolved_rag_failure
                 )
                 if use_stream:
+                    token_stream_aborted = False
+
                     async def _on_token(delta: str, accumulated: str) -> None:
+                        nonlocal token_stream_aborted
+                        if token_stream_aborted:
+                            return
+                        claimed_now = _extract_claimed_citations(accumulated, verifier.store)
+                        if claimed_now:
+                            cit_now = verifier.validate_citations(claimed_now, session_id=session_id)
+                            if not cit_now.is_grounded:
+                                token_stream_aborted = True
+                                await _emit({
+                                    "type": "token_reset",
+                                    "iteration": iteration,
+                                    "reason": cit_now.rejection_reason or STATUS_INVALID_CITATION,
+                                })
+                                return
                         await _emit({
                             "type": "token",
                             "delta": delta,
@@ -1585,10 +1612,18 @@ class SmartCareReActAgent:
                     if fc_name in KNOWLEDGE_BASE_TOOLS:
                         rag_calls_count += 1
                         last_rag_grounding = g_res
-                        if g_res.status != STATUS_GROUNDED:
+                        if g_res.status == STATUS_GROUNDED:
+                            rag_succeeded_count += 1
+                        else:
                             failed_rag_statuses.append(g_res.status)
                     elif fc_name in OPERATIONAL_DB_TOOLS or fc_name in ALGORITHM_TOOLS:
                         ops_calls_count += 1
+                        if (
+                            not call_res.get("transport_error")
+                            and not call_res.get("is_error")
+                            and bool(call_res.get("ok"))
+                        ):
+                            ops_succeeded_count += 1
 
                     # Tentukan status observasi & apakah memicu self-correction pada langkah berikutnya
                     if call_res.get("transport_error"):

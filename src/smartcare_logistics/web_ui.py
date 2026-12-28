@@ -1401,7 +1401,7 @@ class SmartCareWebRuntime:
         llm_client: Optional[GeminiLLMProtocol] = None,
         base_config: Optional[AgentConfig] = None,
         environ: Optional[Dict[str, str]] = None,
-        stream_delay_seconds: float = 0.045,
+        stream_delay_seconds: float = 0.015,
         preload_kb: bool = False,
         trace_log_path: Optional[Path] = None,
     ) -> None:
@@ -1613,6 +1613,7 @@ async def stream_chat_turn(
 
     agent_task = asyncio.create_task(_run_agent())
     response: Optional[AgentResponse] = None
+    streamed_live_tokens = False
 
     try:
         while True:
@@ -1655,9 +1656,24 @@ async def stream_chat_turn(
                     f"Selesai {tname}: {obs_st} — {step.get('observation_summary', '')}"
                 )
             elif ev_type == "token":
-                # Tahan token mentah sampai seluruh validasi sitasi & penolakan selesai
-                # agar jawaban yang belum terverifikasi tidak pernah sempat tampil di layar.
-                continue
+                acc_text = str(ev.get("text") or "")
+                if acc_text.strip():
+                    streamed_live_tokens = True
+                    preview = _format_citations_for_web_display(
+                        sanitize_error_text(acc_text, config.gemini_api_key),
+                        hide_incomplete=True,
+                    )
+                    messages[-1] = {"role": "assistant", "content": preview}
+            elif ev_type == "token_reset":
+                streamed_live_tokens = False
+                live_events.append(
+                    f"Verifikasi sitasi menolak draf stream ({ev.get('reason') or 'INVALID_CITATION'}); "
+                    "meminta koreksi jawaban terverifikasi..."
+                )
+                messages[-1] = {
+                    "role": "assistant",
+                    "content": "🔍 *Memverifikasi ulang sitasi & bukti terverifikasi...*",
+                }
             elif ev_type == "guardrail_block":
                 live_events.append(
                     f"Guardrail Keamanan: {ev.get('reason') or 'Permintaan diblokir.'}"
@@ -1750,12 +1766,16 @@ async def stream_chat_turn(
         kb_warning=runtime.kb_startup_error,
     )
 
-    stream_chunks = _chunk_text_for_streaming(display_text, words_per_chunk=3)
-    for idx, chunk in enumerate(stream_chunks):
-        messages[-1] = {"role": "assistant", "content": chunk}
+    if streamed_live_tokens and response.status == "SUCCESS":
+        messages[-1] = {"role": "assistant", "content": display_text}
         yield ("", messages, state, sources_html, trace_html, mcp_html)
-        if runtime.stream_delay_seconds > 0 and idx < len(stream_chunks) - 1:
-            await asyncio.sleep(runtime.stream_delay_seconds)
+    else:
+        stream_chunks = _chunk_text_for_streaming(display_text, words_per_chunk=8)
+        for idx, chunk in enumerate(stream_chunks):
+            messages[-1] = {"role": "assistant", "content": chunk}
+            yield ("", messages, state, sources_html, trace_html, mcp_html)
+            if runtime.stream_delay_seconds > 0 and idx < len(stream_chunks) - 1:
+                await asyncio.sleep(runtime.stream_delay_seconds)
 
 
 async def approve_pending_order(

@@ -1388,6 +1388,41 @@ async def test_agent_token_streaming_suppresses_live_tokens_when_rag_failed(tmp_
 
 
 @pytest.mark.anyio
+async def test_agent_token_streaming_waits_for_succeeded_required_tools(tmp_path):
+    """Token streaming hanya aktif setelah seluruh alat wajib berhasil (menahan saat gagal atau baru separuh jalan)."""
+    adapter = _StreamingReplayGeminiAdapter([
+        # Iterasi 1: panggil cek stok dengan ID salah -> gagal (ops_succeeded_count tetap 0)
+        lambda _i, _c: [_resp_fc("check_inventory_stock", {"facility": "FAC_S0_BALIGE", "item_query": "TIDAK_ADA"})],
+        # Iterasi 2: jika LLM mencoba menjawab setelah error, token harus ditahan lalu self-correct
+        lambda _i, _c: [_resp_fc("check_inventory_stock", {"facility": "FAC_S0_BALIGE", "item_query": "VAC-DPT-HB"})],
+        # Iterasi 3: pertanyaan butuh KB juga -> belum boleh stream sebelum KB berhasil!
+        lambda _i, _c: [_resp_text("Sebagian teks prematur sebelum KB ")],
+        # Iterasi 4 (setelah nudge): panggil search_policy_knowledge_base
+        lambda _i, _c: [_resp_fc("search_policy_knowledge_base", {"query": "suhu cold room vaksin"})],
+        # Iterasi 5: kedua alat wajib berhasil -> streaming aktif
+        lambda _i, _c: [
+            _resp_text("Stok DPT di Balige 320 vial "),
+            _resp_text("dengan suhu cold room 2°C s.d. 8°C [CIT:DOC06_P112_C001|DOC06|112]."),
+        ],
+    ])
+    agent, bridge = _make_agent(tmp_path / "stream_mixed_gate.db", adapter)
+    events: List[Dict[str, Any]] = []
+
+    async with bridge:
+        res = await agent.run(
+            "Periksa stok vaksin DPT di Pasar Balige dan berapa pedoman suhu cold room vaksin?",
+            on_event=events.append,
+            stream_tokens=True,
+        )
+
+    token_texts = [ev["text"] for ev in events if ev.get("type") == "token"]
+    assert all("prematur" not in t for t in token_texts)
+    assert any("Stok DPT di Balige 320 vial" in t for t in token_texts)
+    assert res.status == "SUCCESS"
+    assert res.grounding_status == STATUS_GROUNDED
+
+
+@pytest.mark.anyio
 async def test_agent_token_streaming_timeout_handled_safely(tmp_path):
     """Stream yang hang melampaui timeout harus berhenti aman sebagai GEMINI_TIMEOUT tanpa bocor API key."""
 
