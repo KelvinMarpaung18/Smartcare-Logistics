@@ -389,6 +389,23 @@ async def test_mcp_create_distribution_order_integrity_and_validations(mcp_env):
             assert res_ws.data["ok"] is False
             assert res_ws.data["error_code"] == "INVALID_SHIPMENT_ID"
 
+        # 9. Gagal: item vaksin/cold-chain tanpa vehicle_id (baik dry_run=True maupun False)
+        for bad_vehicle in (None, "", "   "):
+            for dry_flag in (True, False):
+                res_no_veh = await client.call_tool(
+                    "create_distribution_order",
+                    {
+                        "origin_facility": "FAC_S0_BALIGE",
+                        "destination_facility": "FAC_S1_PORSEA",
+                        "vehicle_id": bad_vehicle,
+                        "dry_run": dry_flag,
+                        "items": [{"item_id": "INV_VAC_DPT_01", "quantity": 5}],
+                    },
+                )
+                assert res_no_veh.data["ok"] is False
+                assert res_no_veh.data["error_code"] == "COLD_CHAIN_VEHICLE_REQUIRED"
+        assert reopened_db.get_inventory_item("INV_VAC_DPT_01")["quantity_available"] == 300
+
 
 # ----------------------------------------------------------------------
 # C. PENGUJIAN INTEGRASI M1, M2, DAN M3 MELALUI MCP CLIENT

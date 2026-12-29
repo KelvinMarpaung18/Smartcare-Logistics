@@ -450,8 +450,18 @@ def create_mcp_server(
 
             total_weight_kg = round(total_weight_kg, 3)
 
-            # Validasi kendaraan (bila ditugaskan): status AVAILABLE, kapasitas muatan, & kompatibilitas suhu
+            # Validasi kendaraan: item cold-chain/vaksin wajib memakai armada berpendingin yang kompatibel
             resolved_vehicle: Optional[Dict[str, Any]] = None
+            if cold_chain_items and (vehicle_id is None or not vehicle_id.strip()):
+                return _error_payload(
+                    "COLD_CHAIN_VEHICLE_REQUIRED",
+                    (
+                        "Pesanan vaksin/item cold-chain wajib menetapkan armada berpendingin yang "
+                        "sesuai suhu dan kapasitas (tidak boleh kosong; tentukan `vehicle_id` yang kompatibel "
+                        "seperti 'VEH_A1' atau 'VEH_VB', atau pilih lewat `allocate_coldchain_fleet`)."
+                    ),
+                )
+
             if vehicle_id is not None and vehicle_id.strip():
                 resolved_vehicle = db.get_vehicle(vehicle_id)
                 if resolved_vehicle["status"] != "AVAILABLE":

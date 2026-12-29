@@ -433,8 +433,11 @@ def build_agent_system_instruction() -> str:
         "hanya meminta pemeriksaan stok, pengecekan status, atau rekomendasi rute/armada.\n"
         "3. Untuk membuat pesanan distribusi baru (bila memang diminta pengguna), periksa dulu "
         "`check_inventory_stock` untuk memastikan `item_id` persis dan kecukupan stok, serta "
-        "periksa rute (`optimize_delivery_route`) atau kesesuaian armada (`allocate_coldchain_fleet`) "
-        "sebelum mengeksekusi `create_distribution_order`.\n"
+        "periksa rute (`optimize_delivery_route`) dan kesesuaian armada (`allocate_coldchain_fleet`) "
+        "sebelum mengeksekusi `create_distribution_order`. Pesanan vaksin/item cold-chain WAJIB "
+        "mengisi parameter `vehicle_id` dengan armada berpendingin yang sesuai suhu dan kapasitas "
+        "(misalnya `VEH_A1` atau `VEH_VB` untuk 2°C s.d. 8°C; `VEH_VA` untuk -25°C s.d. -15°C) — "
+        "JANGAN membiarkan `vehicle_id` kosong.\n"
         "4. Jika pemanggilan tool mengembalikan error validasi atau business error, lakukan "
         "self-correction dengan memperbaiki parameter pada langkah berikutnya — JANGAN mengulang "
         "argumen yang sama persis. Jika tool mengalami timeout atau layanan model belum siap "
@@ -453,7 +456,12 @@ def build_agent_system_instruction() -> str:
         "yang terverifikasi pada sesi aktif — JANGAN menyebut judul dokumen korpus yang tidak dikutip "
         "dengan tag `[CIT:...]`.\n"
         "7. Pisahkan secara tegas fakta regulasi Knowledge Base dari data operasional / hasil "
-        "komputasi M1-M2 yang bersifat DATA SIMULASI proyek Kabupaten Toba.\n"
+        "komputasi M1-M2 yang bersifat DATA SIMULASI proyek Kabupaten Toba. Bila `check_inventory_stock` "
+        "pada fasilitas tertentu mengembalikan `ITEM_NOT_FOUND`, nyatakan dengan jelas bahwa stok pada "
+        "fasilitas tersebut tidak ditemukan/kosong; jika setelah itu Anda menampilkan stok dari pencarian "
+        "tanpa filter fasilitas atau dari depot (`Pasar Balige Medical Logistics Depot (S0)` / `FAC_S0_BALIGE`), "
+        "WAJIB sertakan label nama dan kode fasilitas aktual pada setiap item stok dan jangan menyebut "
+        "stok depot sebagai stok rumah sakit.\n"
         "8. Anda HANYA melayani domain logistik kesehatan, kefarmasian, dan distribusi medis "
         "SmartCare Logistics. Untuk pertanyaan yang tampak di luar domain (misalnya resep masakan, "
         "wisata, hiburan, politik, atau topik non-medis), WAJIB panggil `search_policy_knowledge_base` "
@@ -557,9 +565,16 @@ def _active_non_negated_text(query: str) -> str:
     return " ".join(kept)
 
 
+_OCR_FORM_BLOCK_RE = re.compile(
+    r"<<<OCR_FORM_DATA>>>.*?<<<END_OCR_FORM_DATA>>>",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
 def _requires_knowledge_base(query: str) -> bool:
-    """True bila query membutuhkan bukti regulasi, kebijakan, SOP, atau standar cold-chain M3."""
-    active_text = _active_non_negated_text(query)
+    """True bila pertanyaan pengguna (di luar blok lampiran data OCR) membutuhkan bukti regulasi/SOP M3."""
+    user_level_query = _OCR_FORM_BLOCK_RE.sub(" ", query or "")
+    active_text = _active_non_negated_text(user_level_query)
     if not active_text:
         return False
     return bool(_KB_POLICY_PATTERN.search(active_text))
@@ -1667,12 +1682,31 @@ class SmartCareReActAgent:
                     elif not call_res.get("ok"):
                         obs_status = "BUSINESS_ERROR"
                         failed_call_keys.add(call_key)
+                        err_code_str = str(call_res.get("error_code") or "")
                         tool_failure_counts[fc_name] = tool_failure_counts.get(fc_name, 0) + 1
-                        if tool_failure_counts[fc_name] >= 2:
-                            blocked_tools.add(fc_name)
-                        pending_correction_hint = (
-                            f"Koreksi pilihan/parameter setelah business error '{call_res.get('error_code')}'."
+                        retry_limit = (
+                            4
+                            if (fc_name == "check_inventory_stock" and err_code_str == "ITEM_NOT_FOUND")
+                            else 2
                         )
+                        if tool_failure_counts[fc_name] >= retry_limit:
+                            blocked_tools.add(fc_name)
+                        if fc_name == "check_inventory_stock" and err_code_str == "ITEM_NOT_FOUND":
+                            if tool_call_args.get("facility"):
+                                pending_correction_hint = (
+                                    "Stok pada fasilitas tersebut tidak ditemukan/kosong. Jika relevan, Anda "
+                                    "dapat memeriksa stok tanpa filter 'facility' (atau di 'FAC_S0_BALIGE'), dan "
+                                    "pada jawaban akhir nyatakan secara jelas bahwa stok di fasilitas awal tidak "
+                                    "tersedia serta beri label nama/kode fasilitas sebenarnya pada stok lain."
+                                )
+                            else:
+                                pending_correction_hint = (
+                                    "Item tidak ditemukan di inventaris; nyatakan dengan jelas bahwa stok tidak tersedia."
+                                )
+                        else:
+                            pending_correction_hint = (
+                                f"Koreksi pilihan/parameter setelah business error '{err_code_str}'."
+                            )
                         action_kind = "SELF_CORRECTION" if corr_note else "TOOL_ERROR"
                     elif (
                         fc_name == "create_distribution_order"
@@ -2013,7 +2047,8 @@ class SmartCareReActAgent:
                     "Tekan tombol **Setujui** untuk membuat pesanan atau **Batal** untuk membatalkan."
                 )
             if (
-                failed_rag_statuses
+                needs_kb
+                and failed_rag_statuses
                 and verifier.store.count() == 0
                 and simulation_labels_used
             ):

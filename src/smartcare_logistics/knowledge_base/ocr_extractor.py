@@ -22,13 +22,14 @@ import hashlib
 import io
 import json
 import logging
+import os
 import re
 import shutil
 import subprocess
 import tempfile
 import warnings
 from pathlib import Path
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple, Union
 
 import cv2
 import numpy as np
@@ -1343,6 +1344,131 @@ class TesseractOCRExtractor:
         # 4. Fallback umum TSV dengan gerbang kualitas kepercayaan ketat.
         return self._extract_by_tsv(image_bgr, apply_quality_gate=True)
 
+    # ================= FORMULIR PERMINTAAN OBAT / VAKSIN (TAHAP C) =================
+
+    def preprocess_form_image(self, image_bgr: np.ndarray) -> np.ndarray:
+        """
+        Praproses gambar formulir permintaan obat/vaksin menggunakan OpenCV:
+        grayscale, pembesaran cubic adaptif, peredaman derau ringan (Gaussian),
+        binarisasi Otsu, serta tepi putih (quiet border) agar Tesseract `ind+eng` akurat.
+        """
+        if image_bgr is None or image_bgr.size == 0:
+            raise ValueError("Gambar formulir kosong atau tidak valid.")
+
+        if image_bgr.ndim == 3:
+            gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
+        else:
+            gray = image_bgr.copy()
+
+        sc = self._compute_scale(image_bgr)
+        if sc < 1.5 and max(gray.shape[:2]) < 1400:
+            sc = 2.0
+        if sc != 1.0:
+            gray = cv2.resize(gray, None, fx=sc, fy=sc, interpolation=cv2.INTER_CUBIC)
+
+        blurred = cv2.GaussianBlur(gray, (3, 3), 0)
+        _, binary = cv2.threshold(blurred, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        # Pastikan latar belakang dominan terang (teks gelap di atas kertas putih)
+        if float(np.mean(binary)) < 127.0:
+            binary = cv2.bitwise_not(binary)
+
+        return cv2.copyMakeBorder(binary, 24, 24, 24, 24, cv2.BORDER_CONSTANT, value=255)
+
+    def _collect_form_tsv_stats(self, tsv_output: str) -> Tuple[Optional[float], int]:
+        """Menghitung rata-rata confidence dan jumlah kata bermakna dari TSV formulir."""
+        confs: List[float] = []
+        if not tsv_output:
+            return None, 0
+        reader = csv.DictReader(
+            io.StringIO(tsv_output),
+            delimiter="\t",
+            quoting=csv.QUOTE_NONE,
+        )
+        for row in reader:
+            raw_text = (row.get("text") or "").strip()
+            if not raw_text:
+                continue
+            try:
+                conf = float(row.get("conf", -1))
+            except (TypeError, ValueError):
+                continue
+            if conf >= 0 and re.search(r"[A-Za-z0-9]", raw_text):
+                confs.append(conf)
+        if not confs:
+            return None, 0
+        return round(sum(confs) / len(confs), 2), len(confs)
+
+    def extract_form_text(self, image_bgr: np.ndarray) -> Dict[str, Any]:
+        """
+        Membaca gambar formulir permintaan obat/vaksin melalui praproses OpenCV +
+        Tesseract (`ind+eng`). Tidak memakai filter ketat tabel/korpus agar seluruh
+        isi formulir (termasuk catatan mencurigakan) tampil apa adanya untuk diperiksa
+        pengguna sebagai data tidak tepercaya.
+        """
+        steps = [
+            "grayscale",
+            "adaptive_cubic_upscale",
+            "gaussian_denoise",
+            "otsu_binarization",
+            "quiet_border",
+        ]
+        if image_bgr is None or not isinstance(image_bgr, np.ndarray) or image_bgr.size == 0:
+            return {
+                "ok": False,
+                "text": "",
+                "avg_confidence": None,
+                "word_count": 0,
+                "languages": self.languages,
+                "ocr_engine": "opencv+tesseract",
+                "preprocessing_steps": steps,
+                "warning": "Gambar formulir tidak dapat dibaca atau kosong.",
+            }
+
+        available, reason = self.check_availability()
+        if not available or not self._resolved_cmd:
+            return {
+                "ok": False,
+                "text": "",
+                "avg_confidence": None,
+                "word_count": 0,
+                "languages": self.languages,
+                "ocr_engine": "opencv+tesseract",
+                "preprocessing_steps": steps,
+                "warning": reason or self._last_warning or "Tesseract tidak tersedia.",
+            }
+
+        processed = self.preprocess_form_image(image_bgr)
+        used_psm = 3
+        raw_text = self._run_tesseract(processed, psm=3)
+        if not raw_text.strip():
+            used_psm = 6
+            raw_text = self._run_tesseract(processed, psm=6)
+        if not raw_text.strip():
+            fallback_gray = self.preprocess_image(image_bgr)
+            used_psm = 4
+            raw_text = self._run_tesseract(fallback_gray, psm=4)
+            processed = fallback_gray
+
+        raw_tsv = self._run_tesseract(processed, psm=used_psm, extra_args=("tsv",))
+        avg_conf, word_count = self._collect_form_tsv_stats(raw_tsv)
+        cleaned_lines = [line.strip() for line in raw_text.splitlines() if line.strip()]
+        cleaned_text = "\n".join(cleaned_lines)
+
+        warn_msg = self._last_warning
+        if not cleaned_text and not warn_msg:
+            warn_msg = "Tidak ada teks terbaca dari gambar formulir. Pastikan gambar cukup tajam dan terang."
+
+        return {
+            "ok": bool(cleaned_text),
+            "text": cleaned_text,
+            "avg_confidence": avg_conf,
+            "word_count": word_count,
+            "languages": self.languages,
+            "ocr_engine": "opencv+tesseract",
+            "preprocessing_steps": steps,
+            "warning": warn_msg,
+        }
+
     def extract_page_ocr(
         self,
         doc: pymupdf.Document,
@@ -1404,6 +1530,82 @@ class TesseractOCRExtractor:
                     ocr_text=ocr_text,
                 )
         return ocr_text
+
+
+def resolve_tesseract_cmd(explicit_cmd: Optional[str] = None) -> Optional[str]:
+    """
+    Menemukan binary Tesseract CLI untuk OCR formulir unggahan:
+    memeriksa argumen eksplisit, `SMARTCARE_TESSERACT_CMD`, `PATH`, lalu lokasi
+    instalasi standar Tesseract di Windows jika belum masuk `PATH`.
+    """
+    candidates: List[Optional[str]] = [
+        explicit_cmd,
+        os.environ.get("SMARTCARE_TESSERACT_CMD"),
+        shutil.which("tesseract"),
+    ]
+    for item in candidates:
+        if item and str(item).strip():
+            cand = str(item).strip()
+            if shutil.which(cand) or Path(cand).is_file():
+                return cand
+
+    if os.name == "nt":
+        win_defaults = [
+            Path(r"C:\Program Files\Tesseract-OCR\tesseract.exe"),
+            Path(r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe"),
+        ]
+        local_app = os.environ.get("LOCALAPPDATA", "").strip()
+        if local_app:
+            win_defaults.append(Path(local_app) / "Programs" / "Tesseract-OCR" / "tesseract.exe")
+        for path in win_defaults:
+            if path.is_file():
+                return str(path)
+    return None
+
+
+def load_image_bgr_from_path(image_path: Union[str, Path]) -> Optional[np.ndarray]:
+    """Membaca berkas gambar dari disk ke array BGR OpenCV (aman untuk path spasi/Unicode)."""
+    path = Path(image_path)
+    if not path.is_file():
+        return None
+    try:
+        raw_bytes = path.read_bytes()
+    except OSError:
+        return None
+    if not raw_bytes:
+        return None
+    arr = np.frombuffer(raw_bytes, dtype=np.uint8)
+    decoded = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    return decoded
+
+
+def extract_form_ocr_from_file(
+    image_path: Union[str, Path],
+    *,
+    languages: str = OCR_LANGUAGES,
+    tesseract_cmd: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Menjalankan praproses OpenCV + OCR Tesseract (`ind+eng`) pada berkas gambar formulir."""
+    img_bgr = load_image_bgr_from_path(image_path)
+    if img_bgr is None:
+        return {
+            "ok": False,
+            "text": "",
+            "avg_confidence": None,
+            "word_count": 0,
+            "languages": languages,
+            "ocr_engine": "opencv+tesseract",
+            "preprocessing_steps": [],
+            "warning": f"Berkas gambar '{Path(image_path).name}' gagal dibaca atau format tidak didukung.",
+        }
+
+    resolved_cmd = resolve_tesseract_cmd(tesseract_cmd)
+    extractor = TesseractOCRExtractor(
+        languages=languages,
+        tesseract_cmd=resolved_cmd,
+        use_cache=False,
+    )
+    return extractor.extract_form_text(img_bgr)
 
 
 def build_ocr_cache(
