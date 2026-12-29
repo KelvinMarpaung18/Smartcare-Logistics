@@ -12,17 +12,17 @@ Memverifikasi secara deterministik (tanpa memerlukan panggilan API Gemini nyata)
 """
 
 import copy
-from pathlib import Path
 import sys
+
 import pytest
 from google.genai import types
 
 from smartcare_logistics.agent_config import (
-    AgentConfig,
     DEFAULT_GEMINI_MODEL,
     DEFAULT_GEMINI_TEMPERATURE,
     DEFAULT_GEMINI_TOP_P,
     DEFAULT_MAX_ITERATIONS,
+    AgentConfig,
     GeminiConfigurationError,
     create_gemini_client,
     mask_api_key,
@@ -36,7 +36,6 @@ from smartcare_logistics.mcp_client import (
 )
 from smartcare_logistics.mcp_server import create_mcp_server
 
-
 EXPECTED_SIX_TOOLS = {
     "check_inventory_stock",
     "get_shipment_status",
@@ -48,7 +47,9 @@ EXPECTED_SIX_TOOLS = {
 
 
 class _StubRetriever:
-    def search(self, query: str, mode: str = "hybrid", top_k: int = 5, where_filter=None):
+    def search(
+        self, query: str, mode: str = "hybrid", top_k: int = 5, where_filter=None
+    ):
         return {
             "query": query,
             "mode": mode,
@@ -83,7 +84,9 @@ def test_agent_config_missing_or_placeholder_api_key_raises_safely():
     with pytest.raises(GeminiConfigurationError):
         create_gemini_client(cfg_empty)
 
-    cfg_placeholder = AgentConfig.from_env(environ={"GEMINI_API_KEY": "your_gemini_api_key_here"})
+    cfg_placeholder = AgentConfig.from_env(
+        environ={"GEMINI_API_KEY": "your_gemini_api_key_here"}
+    )
     with pytest.raises(GeminiConfigurationError):
         cfg_placeholder.require_api_key()
 
@@ -131,7 +134,9 @@ def test_agent_config_invalid_numeric_env_raises():
 @pytest.mark.anyio
 async def test_mcp_bridge_in_memory_discovery_and_gemini_schema_conversion(tmp_path):
     """Menguji koneksi in-memory, discovery 6 tools, konversi FunctionDeclaration, dan pelestarian constraint."""
-    server = create_mcp_server(db_path=tmp_path / "bridge_test.db", retriever=_StubRetriever(), auto_seed=True)
+    server = create_mcp_server(
+        db_path=tmp_path / "bridge_test.db", retriever=_StubRetriever(), auto_seed=True
+    )
     bridge = MCPToolBridge(server=server)
 
     async with bridge:
@@ -160,20 +165,28 @@ async def test_mcp_bridge_in_memory_discovery_and_gemini_schema_conversion(tmp_p
 
         # Verifikasi required fields tetap utuh pada seluruh tool
         assert by_name["check_inventory_stock"].parameters_json_schema["required"] == []
-        assert by_name["get_shipment_status"].parameters_json_schema["required"] == ["shipment_id"]
-        assert set(by_name["create_distribution_order"].parameters_json_schema["required"]) == {
+        assert by_name["get_shipment_status"].parameters_json_schema["required"] == [
+            "shipment_id"
+        ]
+        assert set(
+            by_name["create_distribution_order"].parameters_json_schema["required"]
+        ) == {
             "origin_facility",
             "destination_facility",
             "items",
         }
-        assert set(by_name["optimize_delivery_route"].parameters_json_schema["required"]) == {
+        assert set(
+            by_name["optimize_delivery_route"].parameters_json_schema["required"]
+        ) == {
             "origin_node",
             "destination_node",
         }
-        assert by_name["allocate_coldchain_fleet"].parameters_json_schema["required"] == [
-            "destination_facilities"
-        ]
-        assert by_name["search_policy_knowledge_base"].parameters_json_schema["required"] == ["query"]
+        assert by_name["allocate_coldchain_fleet"].parameters_json_schema[
+            "required"
+        ] == ["destination_facilities"]
+        assert by_name["search_policy_knowledge_base"].parameters_json_schema[
+            "required"
+        ] == ["query"]
 
         # Verifikasi nested schema & batasan validasi pada create_distribution_order
         order_schema = by_name["create_distribution_order"].parameters_json_schema
@@ -190,7 +203,11 @@ async def test_mcp_bridge_in_memory_discovery_and_gemini_schema_conversion(tmp_p
         assert item_obj["properties"]["quantity"]["type"] == "integer"
         assert item_obj["properties"]["quantity"]["exclusiveMinimum"] == 0
         assert "anyOf" in item_obj["properties"]["estimated_unit_weight_kg"]
-        assert order_schema["properties"]["priority_level"]["enum"] == ["EMERGENCY", "URGENT", "NORMAL"]
+        assert order_schema["properties"]["priority_level"]["enum"] == [
+            "EMERGENCY",
+            "URGENT",
+            "NORMAL",
+        ]
 
         # Verifikasi batasan numeric pada search_policy_knowledge_base
         kb_schema = by_name["search_policy_knowledge_base"].parameters_json_schema
@@ -213,7 +230,10 @@ def test_normalize_json_schema_dereferences_defs_and_preserves_constraints():
                     "item_id": {"type": "string", "minLength": 1},
                     "quantity": {"type": "integer", "exclusiveMinimum": 0},
                     "estimated_unit_weight_kg": {
-                        "anyOf": [{"type": "number", "exclusiveMinimum": 0.0}, {"type": "null"}],
+                        "anyOf": [
+                            {"type": "number", "exclusiveMinimum": 0.0},
+                            {"type": "null"},
+                        ],
                         "default": None,
                     },
                 },
@@ -259,7 +279,9 @@ def test_normalize_json_schema_dereferences_defs_and_preserves_constraints():
 
     # Siklus $ref harus ditolak aman dengan MCPSchemaConversionError
     cyclic_schema = {
-        "$defs": {"Node": {"type": "object", "properties": {"next": {"$ref": "#/$defs/Node"}}}},
+        "$defs": {
+            "Node": {"type": "object", "properties": {"next": {"$ref": "#/$defs/Node"}}}
+        },
         "type": "object",
         "properties": {"root": {"$ref": "#/$defs/Node"}},
     }
@@ -275,7 +297,9 @@ def test_normalize_json_schema_dereferences_defs_and_preserves_constraints():
 @pytest.mark.anyio
 async def test_mcp_bridge_call_tool_and_server_validation_preserved(tmp_path):
     """Tool berhasil dieksekusi via MCP Client dan input tidak valid tetap ditolak server tanpa crash."""
-    server = create_mcp_server(db_path=tmp_path / "call_test.db", retriever=_StubRetriever(), auto_seed=True)
+    server = create_mcp_server(
+        db_path=tmp_path / "call_test.db", retriever=_StubRetriever(), auto_seed=True
+    )
     async with MCPToolBridge(server=server) as bridge:
         # 1. Pemanggilan berhasil (M1 route: S0 -> S6 Puskesmas Porsea = 20.7 km)
         route_res = await bridge.call_tool(
@@ -308,7 +332,9 @@ async def test_mcp_bridge_call_tool_and_server_validation_preserved(tmp_path):
             {
                 "origin_facility": "FAC_S0_BALIGE",
                 "destination_facility": "FAC_S1_PORSEA",
-                "items": [{"item_id": "INV_VAC_DPT_01", "quantity": 5, "rogue_field": 1}],
+                "items": [
+                    {"item_id": "INV_VAC_DPT_01", "quantity": 5, "rogue_field": 1}
+                ],
             },
         )
         assert err_extra["ok"] is False
@@ -329,7 +355,9 @@ async def test_mcp_bridge_call_tool_and_server_validation_preserved(tmp_path):
         assert err_qty["error_code"] == "MCP_TOOL_ERROR"
 
         # 4. Business-level error terstruktur (tidak crash)
-        nf_res = await bridge.call_tool("get_shipment_status", {"shipment_id": "SHP-TIDAK-ADA"})
+        nf_res = await bridge.call_tool(
+            "get_shipment_status", {"shipment_id": "SHP-TIDAK-ADA"}
+        )
         assert nf_res["ok"] is False
         assert nf_res["is_error"] is False
         assert nf_res["error_code"] == "SHIPMENT_NOT_FOUND"
@@ -345,14 +373,20 @@ async def test_mcp_bridge_connection_and_transport_errors_handled_safely(tmp_pat
         await bad_bridge.connect()
 
     # 2. call_tool saat bridge belum terhubung -> return struktur error aman
-    disconnected_res = await bad_bridge.call_tool("check_inventory_stock", {"facility": "FAC_S0_BALIGE"})
+    disconnected_res = await bad_bridge.call_tool(
+        "check_inventory_stock", {"facility": "FAC_S0_BALIGE"}
+    )
     assert disconnected_res["ok"] is False
     assert disconnected_res["is_error"] is True
     assert disconnected_res["transport_error"] is True
     assert disconnected_res["error_code"] == "MCP_NOT_CONNECTED"
 
     # 3. Kegagalan transport saat call_tool (simulasi transport/socket putus) -> MCP_TRANSPORT_ERROR aman
-    server = create_mcp_server(db_path=tmp_path / "transport_err.db", retriever=_StubRetriever(), auto_seed=True)
+    server = create_mcp_server(
+        db_path=tmp_path / "transport_err.db",
+        retriever=_StubRetriever(),
+        auto_seed=True,
+    )
     async with MCPToolBridge(server=server) as bridge:
 
         class _BrokenClient:

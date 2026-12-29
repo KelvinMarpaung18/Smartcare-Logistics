@@ -1,5 +1,5 @@
-import sys
 import os
+import sys
 
 # Tambahkan direktori src ke sys.path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
@@ -9,16 +9,18 @@ from smartcare_logistics.search import (
     GRAPH,
     HEURISTIC_S1,
     LOCATIONS,
+    a_star_search,
     compute_admissible_heuristic,
     uniform_cost_search,
-    a_star_search,
 )
 
 
 def test_main_scenario_s0_to_s1_rsud_porsea():
     """Memverifikasi skenario utama rumah sakit Toba: Pasar Balige (S0) -> RSUD Porsea (S1) = 19.00 km."""
     ucs_path, ucs_cost, ucs_explored = uniform_cost_search(GRAPH, "S0", "S1")
-    astar_path, astar_cost, astar_explored = a_star_search(GRAPH, "S0", "S1", HEURISTIC_S1)
+    astar_path, astar_cost, astar_explored = a_star_search(
+        GRAPH, "S0", "S1", HEURISTIC_S1
+    )
 
     assert ucs_path == ["S0", "S1"]
     assert round(ucs_cost, 2) == 19.00
@@ -30,13 +32,13 @@ def test_main_scenario_s0_to_s1_rsud_porsea():
 def test_all_seven_toba_destinations_ucs_vs_astar():
     """Memverifikasi UCS dan A* menemukan biaya optimal identik untuk seluruh 7 tujuan Kabupaten Toba."""
     expected_routes = {
-        "S1": (["S0", "S1"], 19.00),          # RSUD Porsea
-        "S2": (["S0", "S2"], 2.70),           # RSU HKBP Balige
-        "S3": (["S0", "S3"], 3.00),           # Puskesmas Tandang Buhit
-        "S4": (["S0", "S4"], 5.00),           # Puskesmas Soposurung
-        "S5": (["S0", "S5"], 7.70),           # Puskesmas Laguboti
-        "S6": (["S0", "S5", "S6"], 20.70),    # Puskesmas Porsea via Laguboti
-        "S7": (["S0", "S7"], 45.00),          # Puskesmas Parsoburan
+        "S1": (["S0", "S1"], 19.00),  # RSUD Porsea
+        "S2": (["S0", "S2"], 2.70),  # RSU HKBP Balige
+        "S3": (["S0", "S3"], 3.00),  # Puskesmas Tandang Buhit
+        "S4": (["S0", "S4"], 5.00),  # Puskesmas Soposurung
+        "S5": (["S0", "S5"], 7.70),  # Puskesmas Laguboti
+        "S6": (["S0", "S5", "S6"], 20.70),  # Puskesmas Porsea via Laguboti
+        "S7": (["S0", "S7"], 45.00),  # Puskesmas Parsoburan
     }
     assert len(GRAPH) == 8
     assert set(LOCATIONS.keys()) == {"S0", "S1", "S2", "S3", "S4", "S5", "S6", "S7"}
@@ -78,9 +80,11 @@ def test_edge_case_unreachable_node():
     disconnected_graph = {
         "Node_A": {"Node_B": 10.0},
         "Node_B": {"Node_A": 10.0},
-        "Isolated_Node": {}
+        "Isolated_Node": {},
     }
-    path, cost, explored = uniform_cost_search(disconnected_graph, "Node_A", "Isolated_Node")
+    path, cost, explored = uniform_cost_search(
+        disconnected_graph, "Node_A", "Isolated_Node"
+    )
     assert path is None
     assert cost == float("inf")
 

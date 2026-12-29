@@ -3,7 +3,7 @@ Registri metadata resmi untuk 10 korpus dokumen logistik kesehatan SmartCare Log
 Menjamin keterlacakan (traceability) dan integritas metadata setiap sumber dokumen.
 """
 
-from typing import Dict, Any, Optional
+from typing import Any, Dict, Optional
 
 OFFICIAL_DOCUMENTS_REGISTRY: Dict[str, Dict[str, Any]] = {
     "DOC01": {

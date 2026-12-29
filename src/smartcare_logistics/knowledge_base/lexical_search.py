@@ -4,11 +4,12 @@ Mengindeks korpus dokumen secara leksikal untuk menangkap kecocokan kata kunci e
 istilah regulasi, nomor pasal, dan nama fasilitas kesehatan.
 """
 
-from pathlib import Path
-from typing import List, Dict, Any, Optional
 import json
 import pickle
 import re
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
 from rank_bm25 import BM25Okapi
 
 from .config import LEXICAL_INDEX_DIR
@@ -72,7 +73,9 @@ class BM25SearchEngine:
         with open(self.chunks_file, "r", encoding="utf-8") as f:
             self.chunks = json.load(f)
 
-    def _matches_filter(self, metadata: Dict[str, Any], where_filter: Optional[Dict[str, Any]]) -> bool:
+    def _matches_filter(
+        self, metadata: Dict[str, Any], where_filter: Optional[Dict[str, Any]]
+    ) -> bool:
         """Memeriksa kecocokan metadata chunk terhadap where_filter sederhana."""
         if not where_filter:
             return True
@@ -117,12 +120,14 @@ class BM25SearchEngine:
             meta = chunk.get("metadata", {})
             if not self._matches_filter(meta, where_filter):
                 continue
-            results.append({
-                "chunk_id": chunk["chunk_id"],
-                "text": chunk["text"],
-                "metadata": meta,
-                "bm25_score": float(score),
-            })
+            results.append(
+                {
+                    "chunk_id": chunk["chunk_id"],
+                    "text": chunk["text"],
+                    "metadata": meta,
+                    "bm25_score": float(score),
+                }
+            )
             if len(results) >= top_k:
                 break
 

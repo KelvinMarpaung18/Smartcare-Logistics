@@ -13,12 +13,12 @@ Menghubungkan lapisan LLM Gemini 2.5 Flash ke FastMCP Server melalui protokol MC
 """
 
 import copy
-from dataclasses import dataclass
 import json
 import logging
 import os
-from pathlib import Path
 import sys
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 from urllib.parse import unquote
 
@@ -77,12 +77,18 @@ class MCPToolSpec:
 def _resolve_json_pointer(root: Dict[str, Any], ref: str) -> Dict[str, Any]:
     """Menelusuri local JSON Pointer seperti `#/$defs/OrderItemInput` atau `#/definitions/Item`."""
     if not isinstance(ref, str) or not ref.startswith("#/"):
-        raise MCPSchemaConversionError(f"Referensi schema eksternal/tidak didukung: '{ref}'.")
-    parts = [unquote(p).replace("~1", "/").replace("~0", "~") for p in ref[2:].split("/")]
+        raise MCPSchemaConversionError(
+            f"Referensi schema eksternal/tidak didukung: '{ref}'."
+        )
+    parts = [
+        unquote(p).replace("~1", "/").replace("~0", "~") for p in ref[2:].split("/")
+    ]
     node: Any = root
     for part in parts:
         if not isinstance(node, dict) or part not in node:
-            raise MCPSchemaConversionError(f"Referensi '$ref' tidak ditemukan di schema: '{ref}'.")
+            raise MCPSchemaConversionError(
+                f"Referensi '$ref' tidak ditemukan di schema: '{ref}'."
+            )
         node = node[part]
     if not isinstance(node, dict):
         raise MCPSchemaConversionError(f"Target '$ref' bukan object schema: '{ref}'.")
@@ -111,13 +117,18 @@ def _dereference_schema_node(
         if isinstance(node.get("$defs"), dict):
             merged_root["$defs"] = {**root.get("$defs", {}), **node["$defs"]}
         if isinstance(node.get("definitions"), dict):
-            merged_root["definitions"] = {**root.get("definitions", {}), **node["definitions"]}
+            merged_root["definitions"] = {
+                **root.get("definitions", {}),
+                **node["definitions"],
+            }
         local_root = merged_root
 
     if "$ref" in node:
         ref = str(node["$ref"])
         if ref in active_refs:
-            raise MCPSchemaConversionError(f"Siklus '$ref' terdeteksi pada JSON Schema: '{ref}'.")
+            raise MCPSchemaConversionError(
+                f"Siklus '$ref' terdeteksi pada JSON Schema: '{ref}'."
+            )
         target = copy.deepcopy(_resolve_json_pointer(local_root, ref))
         expanded = _dereference_schema_node(target, local_root, active_refs | {ref})
         # Pertahankan anotasi saudara di luar $ref (mis. description atau default)
@@ -138,7 +149,9 @@ def _dereference_schema_node(
     return cleaned
 
 
-def normalize_json_schema_for_gemini(raw_schema: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+def normalize_json_schema_for_gemini(
+    raw_schema: Optional[Dict[str, Any]],
+) -> Dict[str, Any]:
     """
     Menormalisasi JSON Schema dari MCP Tool menjadi JSON Schema yang siap dipakai oleh
     `google.genai.types.FunctionDeclaration(parameters_json_schema=...)` tanpa mengubah
@@ -152,7 +165,9 @@ def normalize_json_schema_for_gemini(raw_schema: Optional[Dict[str, Any]]) -> Di
     schema_copy = copy.deepcopy(raw_schema)
     normalized = _dereference_schema_node(schema_copy, schema_copy, set())
     if not isinstance(normalized, dict):
-        raise MCPSchemaConversionError("Hasil normalisasi JSON Schema bukan object dictionary.")
+        raise MCPSchemaConversionError(
+            "Hasil normalisasi JSON Schema bukan object dictionary."
+        )
 
     normalized.setdefault("type", "object")
     if "properties" not in normalized or not isinstance(normalized["properties"], dict):
@@ -184,7 +199,9 @@ class MCPToolBridge:
         call_timeout_seconds: float = DEFAULT_MCP_CALL_TIMEOUT_SECONDS,
     ) -> None:
         self._server = server
-        self._script_path = Path(script_path) if script_path is not None else DEFAULT_MCP_SERVER_SCRIPT
+        self._script_path = (
+            Path(script_path) if script_path is not None else DEFAULT_MCP_SERVER_SCRIPT
+        )
         self._python_cmd = python_cmd or sys.executable
         self._cwd = Path(cwd) if cwd is not None else REPO_ROOT
         self._extra_env = dict(env) if env is not None else None
@@ -218,7 +235,9 @@ class MCPToolBridge:
         src_dir = str(REPO_ROOT / "src")
         existing_pp = env.get("PYTHONPATH", "")
         if src_dir not in existing_pp.split(os.pathsep):
-            env["PYTHONPATH"] = f"{src_dir}{os.pathsep}{existing_pp}" if existing_pp else src_dir
+            env["PYTHONPATH"] = (
+                f"{src_dir}{os.pathsep}{existing_pp}" if existing_pp else src_dir
+            )
         if self._extra_env:
             env.update(self._extra_env)
 
@@ -234,7 +253,11 @@ class MCPToolBridge:
         if self.is_connected:
             return
         try:
-            transport: Any = self._server if self._server is not None else self._build_stdio_transport()
+            transport: Any = (
+                self._server
+                if self._server is not None
+                else self._build_stdio_transport()
+            )
             client = Client(
                 transport,
                 timeout=self.call_timeout_seconds,
@@ -248,7 +271,9 @@ class MCPToolBridge:
             await self.close()
             raise
         except Exception as exc:
-            logger.exception("Gagal menghubungkan MCPToolBridge (%s)", self.transport_mode)
+            logger.exception(
+                "Gagal menghubungkan MCPToolBridge (%s)", self.transport_mode
+            )
             await self.close()
             raise MCPConnectionError(
                 f"Gagal terhubung ke FastMCP Server melalui transport {self.transport_mode}: {exc}"
@@ -283,11 +308,15 @@ class MCPToolBridge:
             raw_tools = await self._client.list_tools()
         except Exception as exc:
             logger.exception("Gagal memanggil list_tools() pada MCP Server")
-            raise MCPConnectionError(f"Gagal melakukan discovery MCP tools: {exc}") from exc
+            raise MCPConnectionError(
+                f"Gagal melakukan discovery MCP tools: {exc}"
+            ) from exc
 
         discovered: Dict[str, MCPToolSpec] = {}
         for tool in raw_tools:
-            raw_schema = copy.deepcopy(tool.input_schema if isinstance(tool.input_schema, dict) else {})
+            raw_schema = copy.deepcopy(
+                tool.input_schema if isinstance(tool.input_schema, dict) else {}
+            )
             gemini_schema = normalize_json_schema_for_gemini(raw_schema)
             spec = MCPToolSpec(
                 name=str(tool.name),
@@ -309,7 +338,9 @@ class MCPToolBridge:
     def get_tool_spec(self, tool_name: str) -> MCPToolSpec:
         """Mengambil spesifikasi satu tool hasil discovery."""
         if tool_name not in self._tools_by_name:
-            raise MCPBridgeError(f"Tool '{tool_name}' tidak ditemukan dalam daftar discovery MCP.")
+            raise MCPBridgeError(
+                f"Tool '{tool_name}' tidak ditemukan dalam daftar discovery MCP."
+            )
         return self._tools_by_name[tool_name]
 
     def to_gemini_function_declarations(self) -> List[types.FunctionDeclaration]:
@@ -322,7 +353,9 @@ class MCPToolBridge:
 
     def to_gemini_tools(self) -> List[types.Tool]:
         """Membungkus seluruh `FunctionDeclaration` ke dalam `types.Tool` untuk `GenerateContentConfig`."""
-        return [types.Tool(function_declarations=self.to_gemini_function_declarations())]
+        return [
+            types.Tool(function_declarations=self.to_gemini_function_declarations())
+        ]
 
     @staticmethod
     def _extract_content_text(content_blocks: Any) -> str:
@@ -385,7 +418,9 @@ class MCPToolBridge:
                 "data": None,
             }
 
-        effective_timeout = float(timeout) if timeout is not None else self.call_timeout_seconds
+        effective_timeout = (
+            float(timeout) if timeout is not None else self.call_timeout_seconds
+        )
         try:
             result = await self._client.call_tool(
                 tool_name,
@@ -394,9 +429,15 @@ class MCPToolBridge:
                 raise_on_error=False,
             )
         except Exception as exc:
-            logger.exception("Kegagalan transport/eksekusi saat memanggil MCP tool '%s'", tool_name)
+            logger.exception(
+                "Kegagalan transport/eksekusi saat memanggil MCP tool '%s'", tool_name
+            )
             exc_text = str(exc)
-            is_timeout = isinstance(exc, TimeoutError) or "timed out" in exc_text.lower() or "timeout" in exc_text.lower()
+            is_timeout = (
+                isinstance(exc, TimeoutError)
+                or "timed out" in exc_text.lower()
+                or "timeout" in exc_text.lower()
+            )
             if is_timeout:
                 if tool_name == "search_policy_knowledge_base":
                     friendly_msg = (
@@ -406,9 +447,7 @@ class MCPToolBridge:
                         "masih dimuat. Siapkan model terlebih dahulu sesuai panduan di README."
                     )
                 else:
-                    friendly_msg = (
-                        f"Eksekusi alat '{tool_name}' melebihi batas waktu ({effective_timeout:.0f} detik)."
-                    )
+                    friendly_msg = f"Eksekusi alat '{tool_name}' melebihi batas waktu ({effective_timeout:.0f} detik)."
                 return {
                     "ok": False,
                     "tool_name": tool_name,
@@ -436,7 +475,8 @@ class MCPToolBridge:
                 "is_error": True,
                 "transport_error": False,
                 "error_code": "MCP_TOOL_ERROR",
-                "message": text_fallback or f"Tool '{tool_name}' mengembalikan error eksekusi.",
+                "message": text_fallback
+                or f"Tool '{tool_name}' mengembalikan error eksekusi.",
                 "data": None,
             }
 

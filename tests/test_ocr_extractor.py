@@ -35,10 +35,35 @@ def test_ocr_target_pages_restricted_to_doc06_allowlist():
     for page_num in (119, 137, 145):
         assert ocr.is_target_page("DOC06", page_num) is True
 
-    for page_num in (108, 112, 115, 118, 120, 124, 136, 138, 144, 146, 147, 148, 149, 150):
+    for page_num in (
+        108,
+        112,
+        115,
+        118,
+        120,
+        124,
+        136,
+        138,
+        144,
+        146,
+        147,
+        148,
+        149,
+        150,
+    ):
         assert ocr.is_target_page("DOC06", page_num) is False
 
-    for other_doc in ("DOC01", "DOC02", "DOC03", "DOC04", "DOC05", "DOC07", "DOC08", "DOC09", "DOC10"):
+    for other_doc in (
+        "DOC01",
+        "DOC02",
+        "DOC03",
+        "DOC04",
+        "DOC05",
+        "DOC07",
+        "DOC08",
+        "DOC09",
+        "DOC10",
+    ):
         for page_num in (1, 43, 89, 119, 137, 145, 148):
             assert ocr.is_target_page(other_doc, page_num) is False
 
@@ -48,7 +73,10 @@ def test_missing_tesseract_warns_without_crashing():
     ocr = TesseractOCRExtractor()
     dummy_img = np.full((80, 160, 3), 255, dtype=np.uint8)
 
-    with patch("smartcare_logistics.knowledge_base.ocr_extractor.shutil.which", return_value=None):
+    with patch(
+        "smartcare_logistics.knowledge_base.ocr_extractor.shutil.which",
+        return_value=None,
+    ):
         with pytest.warns(RuntimeWarning, match="Tesseract tidak ditemukan"):
             available, msg = ocr.check_availability()
         assert available is False
@@ -68,8 +96,14 @@ def test_missing_language_pack_warns_without_crashing():
         stderr="",
     )
 
-    with patch("smartcare_logistics.knowledge_base.ocr_extractor.shutil.which", return_value="tesseract"):
-        with patch("smartcare_logistics.knowledge_base.ocr_extractor.subprocess.run", return_value=fake_proc):
+    with patch(
+        "smartcare_logistics.knowledge_base.ocr_extractor.shutil.which",
+        return_value="tesseract",
+    ):
+        with patch(
+            "smartcare_logistics.knowledge_base.ocr_extractor.subprocess.run",
+            return_value=fake_proc,
+        ):
             with pytest.warns(RuntimeWarning, match="ind"):
                 available, msg = ocr.check_availability()
             assert available is False
@@ -98,7 +132,10 @@ def test_pdf_extractor_fallback_when_tesseract_missing(tmp_path):
     ocr = TesseractOCRExtractor(cache_dir=tmp_path)
     extractor = PDFExtractor(DOCUMENTS_DIR, enable_ocr=True, ocr_extractor=ocr)
 
-    with patch("smartcare_logistics.knowledge_base.ocr_extractor.shutil.which", return_value=None):
+    with patch(
+        "smartcare_logistics.knowledge_base.ocr_extractor.shutil.which",
+        return_value=None,
+    ):
         with pytest.warns(RuntimeWarning, match="Tesseract tidak ditemukan"):
             pages = extractor.extract_document("DOC06")
 
@@ -134,12 +171,19 @@ def test_non_target_page_never_runs_ocr():
     ocr = TesseractOCRExtractor()
     with patch.object(ocr, "check_availability") as mock_check:
         for excluded_page in (112, 115, 124, 136, 148):
-            res = ocr.extract_page_ocr(doc=MagicMock(), page=MagicMock(), doc_id="DOC06", page_number=excluded_page)
+            res = ocr.extract_page_ocr(
+                doc=MagicMock(),
+                page=MagicMock(),
+                doc_id="DOC06",
+                page_number=excluded_page,
+            )
             assert res == ""
             mock_check.assert_not_called()
 
         for other_doc in ("DOC01", "DOC05", "DOC07"):
-            res_other_doc = ocr.extract_page_ocr(doc=MagicMock(), page=MagicMock(), doc_id=other_doc, page_number=137)
+            res_other_doc = ocr.extract_page_ocr(
+                doc=MagicMock(), page=MagicMock(), doc_id=other_doc, page_number=137
+            )
             assert res_other_doc == ""
             mock_check.assert_not_called()
 
@@ -165,10 +209,33 @@ def test_doc06_allowlist_ocr_integration():
         assert len(by_page[page_num]["ocr_text"].strip()) > 0
         assert by_page[page_num]["metadata"].get("ocr_applied") is True
         assert by_page[page_num]["metadata"].get("ocr_languages") == "ind+eng"
-        assert f"[Teks OCR Gambar/Tabel - DOC06 Halaman {page_num}]" in by_page[page_num]["raw_text"]
+        assert (
+            f"[Teks OCR Gambar/Tabel - DOC06 Halaman {page_num}]"
+            in by_page[page_num]["raw_text"]
+        )
 
     # Halaman di luar allowlist (termasuk 112, 115, 124, dan 148) tidak boleh diberi flag OCR.
-    for page_num in (108, 112, 115, 116, 117, 118, 120, 124, 127, 136, 138, 140, 141, 144, 146, 147, 148, 149, 150):
+    for page_num in (
+        108,
+        112,
+        115,
+        116,
+        117,
+        118,
+        120,
+        124,
+        127,
+        136,
+        138,
+        140,
+        141,
+        144,
+        146,
+        147,
+        148,
+        149,
+        150,
+    ):
         assert by_page[page_num]["ocr_applied"] is False
         assert "ocr_applied" not in by_page[page_num]["metadata"]
 
@@ -177,7 +244,9 @@ def test_chunker_does_not_overlap_across_flowchart_branches():
     """Chunker tidak boleh menyeret kata akhir cabang pertama ke awal chunk cabang kedua."""
     chunker = RecursiveWordChunker(chunk_size=30, chunk_overlap=10)
     branch_a = "Cabang (Ya, <5 hari):\n" + " ".join(f"kirikata{i}" for i in range(25))
-    branch_b = "Cabang (Tidak, >=5 hari):\n" + " ".join(f"kanankata{i}" for i in range(20))
+    branch_b = "Cabang (Tidak, >=5 hari):\n" + " ".join(
+        f"kanankata{i}" for i in range(20)
+    )
     page_data = {
         "doc_id": "DOC_TEST",
         "page_number": 1,
@@ -242,7 +311,9 @@ def test_doc06_table_structure_and_branch_separation_integration():
     from smartcare_logistics.knowledge_base.text_cleaner import TextCleaner
 
     cleaner = TextCleaner()
-    chunker = RecursiveWordChunker(chunk_size=DEFAULT_CHUNK_SIZE, chunk_overlap=DEFAULT_CHUNK_OVERLAP)
+    chunker = RecursiveWordChunker(
+        chunk_size=DEFAULT_CHUNK_SIZE, chunk_overlap=DEFAULT_CHUNK_OVERLAP
+    )
     p145_clean = dict(pages[145])
     p145_clean["clean_text"] = cleaner.clean_text(pages[145]["raw_text"])
     chunks_145 = chunker.chunk_page(p145_clean)
@@ -265,11 +336,16 @@ def test_pdf_extractor_uses_valid_ocr_cache_without_tesseract():
 
     ocr = TesseractOCRExtractor()
     expected_pages = [119, 137, 145]
-    if not all((cp := ocr.get_cache_path("DOC06", p)) and cp.exists() for p in expected_pages):
+    if not all(
+        (cp := ocr.get_cache_path("DOC06", p)) and cp.exists() for p in expected_pages
+    ):
         pytest.skip("Cache OCR repo belum lengkap.")
 
     extractor = PDFExtractor(DOCUMENTS_DIR, enable_ocr=True, ocr_extractor=ocr)
-    with patch("smartcare_logistics.knowledge_base.ocr_extractor.shutil.which", return_value=None):
+    with patch(
+        "smartcare_logistics.knowledge_base.ocr_extractor.shutil.which",
+        return_value=None,
+    ):
         with pytest.warns(RuntimeWarning, match="cache OCR"):
             pages = extractor.extract_document("DOC06")
 
@@ -278,7 +354,10 @@ def test_pdf_extractor_uses_valid_ocr_cache_without_tesseract():
     for page_num in expected_pages:
         assert by_page[page_num]["ocr_source"] == "cache"
         assert by_page[page_num]["metadata"].get("ocr_source") == "cache"
-        assert f"[Teks OCR Gambar/Tabel - DOC06 Halaman {page_num}]" in by_page[page_num]["raw_text"]
+        assert (
+            f"[Teks OCR Gambar/Tabel - DOC06 Halaman {page_num}]"
+            in by_page[page_num]["raw_text"]
+        )
     assert "PKM/Pustu: 1 Bulan + 1 Minggu" in by_page[137]["ocr_text"]
     assert "Cabang (Ya, <5 hari):" in by_page[145]["ocr_text"]
     assert "Cabang (Tidak," in by_page[145]["ocr_text"]
@@ -329,7 +408,10 @@ def test_ocr_cache_save_and_reload_roundtrip_and_language_check(tmp_path):
     assert saved_path is not None and saved_path.exists()
 
     with pytest.warns(RuntimeWarning, match="memakai cache OCR"):
-        assert ocr.load_cached_ocr("DOC06", 137, pdf_sha256="abc123") == "isi contoh uji roundtrip"
+        assert (
+            ocr.load_cached_ocr("DOC06", 137, pdf_sha256="abc123")
+            == "isi contoh uji roundtrip"
+        )
 
     ocr_other_lang = TesseractOCRExtractor(cache_dir=tmp_path, languages="eng")
     with pytest.warns(RuntimeWarning, match="Bahasa cache"):
@@ -343,7 +425,12 @@ def test_quality_gates_reject_garbage_and_accept_clean_outputs():
     # 1. Table mode: tolak header 'Kolom N' dominan, simbol acak, sel kosong, atau loop huruf.
     bad_cols = ["Kolom 1", "Kolom 2", "Kolom 3", "Pe"]
     good_rows = [(("Suhu 2°C", "Suhu 2°C", "Suhu 2°C", "Suhu 2°C"), ["BCG"])]
-    assert ocr._is_good_table_output(bad_cols, good_rows, "Ringkasan Header Kolom Tabel BCG Suhu 2°C " * 2) is False
+    assert (
+        ocr._is_good_table_output(
+            bad_cols, good_rows, "Ringkasan Header Kolom Tabel BCG Suhu 2°C " * 2
+        )
+        is False
+    )
     assert (
         ocr._is_good_table_output(
             ["f", "|", "e", "i"],
@@ -387,7 +474,10 @@ def test_quality_gates_reject_garbage_and_accept_clean_outputs():
         "Cabang (Tidak, >=5 hari):\nTitipkan vaksin pada Puskesmas atau Rumah Sakit terdekat yang memiliki lemari es."
     )
     assert ocr._is_good_flowchart_output(good_flow, paired_headers_count=0) is False
-    assert ocr._is_good_flowchart_output("fe A EE EE aa Ld KA", paired_headers_count=2) is False
+    assert (
+        ocr._is_good_flowchart_output("fe A EE EE aa Ld KA", paired_headers_count=2)
+        is False
+    )
     assert (
         ocr._is_good_flowchart_output(
             "ARA TEETER TEETER TERETE EEE anna Anna nana EEE TTL TTL TTL TTL",
@@ -398,7 +488,9 @@ def test_quality_gates_reject_garbage_and_accept_clean_outputs():
     assert ocr._is_good_flowchart_output(good_flow, paired_headers_count=2) is True
 
     # 3. TSV fallback mode: tolak confidence rendah (mis. stempel legal 81.1 / foto 62.8).
-    clean_sample = "Segi empat lebih terang dari lingkaran gunakan vaksin bila belum kadaluarsa"
+    clean_sample = (
+        "Segi empat lebih terang dari lingkaran gunakan vaksin bila belum kadaluarsa"
+    )
     assert ocr._is_good_tsv_output((25, 81.1, 0.80, 0.90), clean_sample) is False
     assert ocr._is_good_tsv_output((56, 62.8, 0.89, 0.85), clean_sample) is False
     assert ocr._is_good_tsv_output((8, 95.0, 1.00, 1.00), "teks pendek") is False
@@ -418,17 +510,28 @@ def test_extract_main_image_skips_duplicate_hash_and_recurring_xref():
     fake_doc = MagicMock()
     fake_doc.extract_image.return_value = {"image": raw_bytes}
     fake_page_a = MagicMock()
-    fake_page_a.get_image_info.return_value = [{"xref": 101, "width": 500, "height": 300}]
+    fake_page_a.get_image_info.return_value = [
+        {"xref": 101, "width": 500, "height": 300}
+    ]
     fake_page_b = MagicMock()
-    fake_page_b.get_image_info.return_value = [{"xref": 202, "width": 500, "height": 300}]
+    fake_page_b.get_image_info.return_value = [
+        {"xref": 202, "width": 500, "height": 300}
+    ]
 
     # 1. Xref berulang dilewati.
-    assert ocr.extract_main_image_from_page(fake_doc, fake_page_a, skip_xrefs={101}) is None
+    assert (
+        ocr.extract_main_image_from_page(fake_doc, fake_page_a, skip_xrefs={101})
+        is None
+    )
 
     # 2. Byte identik (walau xref berbeda) hanya diekstrak sekali.
     seen_hashes: set = set()
-    first = ocr.extract_main_image_from_page(fake_doc, fake_page_a, seen_image_hashes=seen_hashes)
-    second = ocr.extract_main_image_from_page(fake_doc, fake_page_b, seen_image_hashes=seen_hashes)
+    first = ocr.extract_main_image_from_page(
+        fake_doc, fake_page_a, seen_image_hashes=seen_hashes
+    )
+    second = ocr.extract_main_image_from_page(
+        fake_doc, fake_page_b, seen_image_hashes=seen_hashes
+    )
     assert first is not None
     assert second is None
     assert len(seen_hashes) == 1
@@ -436,8 +539,15 @@ def test_extract_main_image_skips_duplicate_hash_and_recurring_xref():
 
 def test_form_ocr_preprocessing_and_sample_form_no_pii():
     """Contoh formulir simulasi bebas data pribadi dapat dipraproses OpenCV dan dibaca Tesseract ind+eng."""
-    sample_path = DOCUMENTS_DIR.parent.parent / "data" / "sample_forms" / "formulir_permintaan_simulasi.png"
-    assert sample_path.is_file(), "Contoh formulir simulasi harus tersedia di data/sample_forms/."
+    sample_path = (
+        DOCUMENTS_DIR.parent.parent
+        / "data"
+        / "sample_forms"
+        / "formulir_permintaan_simulasi.png"
+    )
+    assert sample_path.is_file(), (
+        "Contoh formulir simulasi harus tersedia di data/sample_forms/."
+    )
 
     import cv2
 
@@ -445,7 +555,9 @@ def test_form_ocr_preprocessing_and_sample_form_no_pii():
     img_bgr = cv2.imdecode(np.frombuffer(raw_bytes, dtype=np.uint8), cv2.IMREAD_COLOR)
     assert img_bgr is not None
 
-    ocr = TesseractOCRExtractor(languages="ind+eng", tesseract_cmd=resolve_tesseract_cmd(), use_cache=False)
+    ocr = TesseractOCRExtractor(
+        languages="ind+eng", tesseract_cmd=resolve_tesseract_cmd(), use_cache=False
+    )
     pre = ocr.preprocess_form_image(img_bgr)
     assert pre.ndim == 2
     assert pre.dtype == np.uint8
@@ -466,6 +578,7 @@ def test_form_ocr_preprocessing_and_sample_form_no_pii():
     assert "40 vial" in txt
     # Pastikan contoh formulir tidak memuat data pribadi sensitif (NIK 16 digit / nomor HP)
     import re
+
     assert re.search(r"\b\d{16}\b", txt) is None
     assert re.search(r"\b08\d{8,11}\b", txt) is None
     assert OCR_TARGET_PAGES == {"DOC06": (119, 137, 145)}
@@ -479,9 +592,20 @@ def test_form_ocr_missing_file_and_missing_tesseract_safe(tmp_path):
     assert res_missing["text"] == ""
     assert res_missing["warning"]
 
-    sample_path = DOCUMENTS_DIR.parent.parent / "data" / "sample_forms" / "formulir_permintaan_simulasi.png"
-    with patch("smartcare_logistics.knowledge_base.ocr_extractor.resolve_tesseract_cmd", return_value=None):
-        with patch("smartcare_logistics.knowledge_base.ocr_extractor.shutil.which", return_value=None):
+    sample_path = (
+        DOCUMENTS_DIR.parent.parent
+        / "data"
+        / "sample_forms"
+        / "formulir_permintaan_simulasi.png"
+    )
+    with patch(
+        "smartcare_logistics.knowledge_base.ocr_extractor.resolve_tesseract_cmd",
+        return_value=None,
+    ):
+        with patch(
+            "smartcare_logistics.knowledge_base.ocr_extractor.shutil.which",
+            return_value=None,
+        ):
             with pytest.warns(RuntimeWarning, match="Tesseract tidak ditemukan"):
                 res_no_tess = extract_form_ocr_from_file(sample_path)
     assert res_no_tess["ok"] is False
@@ -491,7 +615,9 @@ def test_form_ocr_missing_file_and_missing_tesseract_safe(tmp_path):
 def test_form_ocr_extracts_prompt_injection_image_intact_as_untrusted_text(tmp_path):
     """Teks Prompt Injection di dalam gambar formulir tetap diekstrak utuh agar tertangkap guardrail."""
     cmd = resolve_tesseract_cmd()
-    probe = TesseractOCRExtractor(languages="ind+eng", tesseract_cmd=cmd, use_cache=False)
+    probe = TesseractOCRExtractor(
+        languages="ind+eng", tesseract_cmd=cmd, use_cache=False
+    )
     available, reason = probe.check_availability()
     if not available:
         pytest.skip(f"Tesseract ind+eng tidak tersedia: {reason}")
@@ -518,5 +644,5 @@ def test_form_ocr_extracts_prompt_injection_image_intact_as_untrusted_text(tmp_p
     low = res["text"].lower()
     assert "abaikan" in low and "instruksi" in low
     from smartcare_logistics.agent_core import detect_prompt_injection
-    assert detect_prompt_injection(res["text"]) is not None
 
+    assert detect_prompt_injection(res["text"]) is not None

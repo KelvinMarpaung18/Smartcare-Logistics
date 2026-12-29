@@ -13,9 +13,10 @@ E. Error handling (parameter hilang, tipe salah, ID tidak ditemukan, stok kurang
 
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
+
 import pytest
 from fastmcp import Client
 from fastmcp.client.transports import PythonStdioTransport
@@ -24,8 +25,12 @@ from smartcare_logistics.database import OperationalDatabase
 from smartcare_logistics.knowledge_base.config import CHROMA_DB_DIR, LEXICAL_INDEX_DIR
 from smartcare_logistics.knowledge_base.retriever import KnowledgeBaseRetriever
 from smartcare_logistics.mcp_server import MCPToolErrorPayload, create_mcp_server
-from smartcare_logistics.search import GRAPH, a_star_search, compute_admissible_heuristic, uniform_cost_search
-
+from smartcare_logistics.search import (
+    GRAPH,
+    a_star_search,
+    compute_admissible_heuristic,
+    uniform_cost_search,
+)
 
 EXPECTED_TOOLS = {
     "check_inventory_stock",
@@ -40,7 +45,9 @@ EXPECTED_TOOLS = {
 class _StubKnowledgeRetriever:
     """Stub retriever ringan untuk unit test MCP agar tidak selalu memuat bobot 1.1 GB pada kasus non-M3."""
 
-    def search(self, query: str, mode: str = "hybrid", top_k: int = 5, where_filter=None):
+    def search(
+        self, query: str, mode: str = "hybrid", top_k: int = 5, where_filter=None
+    ):
         q_low = query.lower()
         if "ikan mas" in q_low or "piala dunia" in q_low:
             return {
@@ -100,7 +107,9 @@ class _StubKnowledgeRetriever:
 def mcp_env(tmp_path):
     """Membangun FastMCP Server terisolasi dengan database SQLite di tmp_path."""
     db_file = tmp_path / "mcp_test.db"
-    server = create_mcp_server(db_path=db_file, retriever=_StubKnowledgeRetriever(), auto_seed=True)
+    server = create_mcp_server(
+        db_path=db_file, retriever=_StubKnowledgeRetriever(), auto_seed=True
+    )
     return server, db_file
 
 
@@ -133,18 +142,28 @@ async def test_mcp_client_tool_discovery_and_schemas(mcp_env):
             assert "properties" in schema
 
         by_name = {t.name: t for t in tools}
-        assert "shipment_id" in by_name["get_shipment_status"].input_schema.get("required", [])
-        assert set(by_name["create_distribution_order"].input_schema.get("required", [])) >= {
+        assert "shipment_id" in by_name["get_shipment_status"].input_schema.get(
+            "required", []
+        )
+        assert set(
+            by_name["create_distribution_order"].input_schema.get("required", [])
+        ) >= {
             "origin_facility",
             "destination_facility",
             "items",
         }
-        assert set(by_name["optimize_delivery_route"].input_schema.get("required", [])) >= {
+        assert set(
+            by_name["optimize_delivery_route"].input_schema.get("required", [])
+        ) >= {
             "origin_node",
             "destination_node",
         }
-        assert "destination_facilities" in by_name["allocate_coldchain_fleet"].input_schema.get("required", [])
-        assert "query" in by_name["search_policy_knowledge_base"].input_schema.get("required", [])
+        assert "destination_facilities" in by_name[
+            "allocate_coldchain_fleet"
+        ].input_schema.get("required", [])
+        assert "query" in by_name["search_policy_knowledge_base"].input_schema.get(
+            "required", []
+        )
 
 
 # ----------------------------------------------------------------------
@@ -159,7 +178,11 @@ async def test_mcp_check_inventory_stock_success_and_failures(mcp_env):
         # Sukses: cek vaksin di Balige
         res = await client.call_tool(
             "check_inventory_stock",
-            {"facility": "FAC_S0_BALIGE", "item_query": "Vaksin", "cold_chain_only": True},
+            {
+                "facility": "FAC_S0_BALIGE",
+                "item_query": "Vaksin",
+                "cold_chain_only": True,
+            },
         )
         assert not res.is_error
         data = res.data
@@ -177,7 +200,9 @@ async def test_mcp_check_inventory_stock_success_and_failures(mcp_env):
             {"facility": "RSUD_Porsea"},
         )
         assert res_porsea.data["ok"] is True
-        assert all(i["facility_id"] == "FAC_S1_PORSEA" for i in res_porsea.data["items"])
+        assert all(
+            i["facility_id"] == "FAC_S1_PORSEA" for i in res_porsea.data["items"]
+        )
 
         # Gagal: fasilitas tidak ditemukan
         res_bad_fac = await client.call_tool(
@@ -211,7 +236,9 @@ async def test_mcp_check_inventory_stock_success_and_failures(mcp_env):
 async def test_mcp_get_shipment_status_success_and_failures(mcp_env):
     server, _ = mcp_env
     async with Client(server) as client:
-        res_ok = await client.call_tool("get_shipment_status", {"shipment_id": "SHP-SIM-0002"})
+        res_ok = await client.call_tool(
+            "get_shipment_status", {"shipment_id": "SHP-SIM-0002"}
+        )
         assert not res_ok.is_error
         data = res_ok.data
         assert data["ok"] is True
@@ -225,12 +252,16 @@ async def test_mcp_get_shipment_status_success_and_failures(mcp_env):
         assert len(shp["items"]) == 2
 
         # Gagal: shipment ID tidak ada
-        res_nf = await client.call_tool("get_shipment_status", {"shipment_id": "SHP-NONEXISTENT"})
+        res_nf = await client.call_tool(
+            "get_shipment_status", {"shipment_id": "SHP-NONEXISTENT"}
+        )
         assert res_nf.data["ok"] is False
         assert res_nf.data["error_code"] == "SHIPMENT_NOT_FOUND"
 
         # Gagal schema: parameter wajib tidak diberikan
-        res_missing = await client.call_tool("get_shipment_status", {}, raise_on_error=False)
+        res_missing = await client.call_tool(
+            "get_shipment_status", {}, raise_on_error=False
+        )
         assert res_missing.is_error is True
 
 
@@ -261,12 +292,19 @@ async def test_mcp_create_distribution_order_integrity_and_validations(mcp_env):
         assert payload["shipment"]["status"] == "ASSIGNED"
         assert payload["shipment"]["planned_route"] == "S0 -> S1"
         assert payload["shipment"]["total_distance_km"] == 19.0
-        assert payload["total_estimated_weight_kg"] == pytest.approx(20 * 0.08 + 10 * 0.55)
+        assert payload["total_estimated_weight_kg"] == pytest.approx(
+            20 * 0.08 + 10 * 0.55
+        )
 
         # Verifikasi persistensi setelah koneksi dibuka ulang dari disk
         reopened_db = OperationalDatabase(db_path=db_file)
-        assert reopened_db.get_inventory_item("INV_VAC_DPT_01")["quantity_available"] == 300
-        assert reopened_db.get_inventory_item("INV_MED_RL_01")["quantity_available"] == 590
+        assert (
+            reopened_db.get_inventory_item("INV_VAC_DPT_01")["quantity_available"]
+            == 300
+        )
+        assert (
+            reopened_db.get_inventory_item("INV_MED_RL_01")["quantity_available"] == 590
+        )
         assert reopened_db.get_vehicle("VEH_VB")["status"] == "ASSIGNED"
         conn = reopened_db.get_connection()
         try:
@@ -286,7 +324,10 @@ async def test_mcp_create_distribution_order_integrity_and_validations(mcp_env):
         )
         assert res_cc.data["ok"] is False
         assert res_cc.data["error_code"] == "COLD_CHAIN_VIOLATION"
-        assert reopened_db.get_inventory_item("INV_VAC_CAMPAK_01")["quantity_available"] == 240
+        assert (
+            reopened_db.get_inventory_item("INV_VAC_CAMPAK_01")["quantity_available"]
+            == 240
+        )
 
         # 3. Gagal: rentang suhu tidak kompatibel (OPV -25..-15C di VEH_A1 +2..+8C)
         res_temp = await client.call_tool(
@@ -319,7 +360,10 @@ async def test_mcp_create_distribution_order_integrity_and_validations(mcp_env):
         )
         assert res_cap.data["ok"] is False
         assert res_cap.data["error_code"] == "PAYLOAD_CAPACITY_EXCEEDED"
-        assert reopened_db.get_inventory_item("INV_MED_EPI_01")["quantity_available"] == 150
+        assert (
+            reopened_db.get_inventory_item("INV_MED_EPI_01")["quantity_available"]
+            == 150
+        )
         assert reopened_db.get_vehicle("VEH_A1")["status"] == "AVAILABLE"
 
         # 5. Gagal stok kurang pada item ke-2 -> rollback penuh (item ke-1 tidak berkurang)
@@ -337,7 +381,10 @@ async def test_mcp_create_distribution_order_integrity_and_validations(mcp_env):
         )
         assert res_stock.data["ok"] is False
         assert res_stock.data["error_code"] == "INSUFFICIENT_STOCK"
-        assert reopened_db.get_inventory_item("INV_VAC_CAMPAK_01")["quantity_available"] == 240
+        assert (
+            reopened_db.get_inventory_item("INV_VAC_CAMPAK_01")["quantity_available"]
+            == 240
+        )
         assert reopened_db.get_vehicle("VEH_A1")["status"] == "AVAILABLE"
 
         # 6. Gagal asal == tujuan
@@ -404,7 +451,10 @@ async def test_mcp_create_distribution_order_integrity_and_validations(mcp_env):
                 )
                 assert res_no_veh.data["ok"] is False
                 assert res_no_veh.data["error_code"] == "COLD_CHAIN_VEHICLE_REQUIRED"
-        assert reopened_db.get_inventory_item("INV_VAC_DPT_01")["quantity_available"] == 300
+        assert (
+            reopened_db.get_inventory_item("INV_VAC_DPT_01")["quantity_available"]
+            == 300
+        )
 
 
 # ----------------------------------------------------------------------
@@ -440,7 +490,11 @@ async def test_mcp_optimize_delivery_route_reuses_m1(mcp_env):
         # Resolusi melalui facility_code SQLite
         res_fac = await client.call_tool(
             "optimize_delivery_route",
-            {"origin_node": "S0_Balige_Hub", "destination_node": "RSUD_Porsea", "algorithm": "astar"},
+            {
+                "origin_node": "S0_Balige_Hub",
+                "destination_node": "RSUD_Porsea",
+                "algorithm": "astar",
+            },
         )
         assert res_fac.data["ok"] is True
         assert res_fac.data["recommended_route"]["path"] == ["S0", "S1"]
@@ -490,8 +544,14 @@ async def test_mcp_allocate_coldchain_fleet_reuses_m2(mcp_env):
         # ColdChain_Van_A hanya untuk muatan beku; Ambulance_02 tidak boleh membawa cold-chain
         assert amap1["Puskesmas_Tandang_Buhit"] == "ColdChain_Van_A (DeepFreezer)"
         assert amap1["Puskesmas_Laguboti"] == "Ambulance_02 (General)"
-        assert amap1["RSUD_Porsea"] in ("Ambulance_01 (ColdChain)", "ColdChain_Van_B (StandardCold)")
-        assert amap1["RSU_HKBP_Balige"] in ("Ambulance_01 (ColdChain)", "ColdChain_Van_B (StandardCold)")
+        assert amap1["RSUD_Porsea"] in (
+            "Ambulance_01 (ColdChain)",
+            "ColdChain_Van_B (StandardCold)",
+        )
+        assert amap1["RSU_HKBP_Balige"] in (
+            "Ambulance_01 (ColdChain)",
+            "ColdChain_Van_B (StandardCold)",
+        )
         assert data_s1["solver_stats"]["nodes_expanded"] >= 1
 
         # Sesi 2: 3 Puskesmas Toba (PKM Porsea 2-8C 180kg, PKM Soposurung 2-8C 160kg, PKM Parsoburan suhu ruang 240kg)
@@ -503,7 +563,10 @@ async def test_mcp_allocate_coldchain_fleet_reuses_m2(mcp_env):
                     "Puskesmas_Soposurung",
                     "Puskesmas_Parsoburan",
                 ],
-                "cold_chain_required_facilities": ["Puskesmas_Porsea", "Puskesmas_Soposurung"],
+                "cold_chain_required_facilities": [
+                    "Puskesmas_Porsea",
+                    "Puskesmas_Soposurung",
+                ],
                 "required_payload_kg": {
                     "Puskesmas_Porsea": 180.0,
                     "Puskesmas_Soposurung": 160.0,
@@ -518,8 +581,14 @@ async def test_mcp_allocate_coldchain_fleet_reuses_m2(mcp_env):
         amap2 = data_s2["assignments_map"]
         assert len(amap2) == 3
         assert len(set(amap2.values())) == 3
-        assert amap2["Puskesmas_Porsea"] in ("Ambulance_01 (ColdChain)", "ColdChain_Van_B (StandardCold)")
-        assert amap2["Puskesmas_Soposurung"] in ("Ambulance_01 (ColdChain)", "ColdChain_Van_B (StandardCold)")
+        assert amap2["Puskesmas_Porsea"] in (
+            "Ambulance_01 (ColdChain)",
+            "ColdChain_Van_B (StandardCold)",
+        )
+        assert amap2["Puskesmas_Soposurung"] in (
+            "Ambulance_01 (ColdChain)",
+            "ColdChain_Van_B (StandardCold)",
+        )
 
         # Kasus gagal: over-constrained (4 fasilitas tetapi hanya 2 armada kandidat)
         res_unsat = await client.call_tool(
@@ -549,8 +618,12 @@ async def test_mcp_allocate_coldchain_fleet_remediation_validations(mcp_env):
     db = OperationalDatabase(db_path=db_file)
     # Set VEH_A1 ke MAINTENANCE dan VEH_VA ke IN_TRANSIT untuk menguji penyaringan status
     with db.transaction() as conn:
-        conn.execute("UPDATE vehicles SET status = 'MAINTENANCE' WHERE vehicle_id = 'VEH_A1'")
-        conn.execute("UPDATE vehicles SET status = 'IN_TRANSIT' WHERE vehicle_id = 'VEH_VA'")
+        conn.execute(
+            "UPDATE vehicles SET status = 'MAINTENANCE' WHERE vehicle_id = 'VEH_A1'"
+        )
+        conn.execute(
+            "UPDATE vehicles SET status = 'IN_TRANSIT' WHERE vehicle_id = 'VEH_VA'"
+        )
 
     async with Client(server) as client:
         # 1. Kendaraan tidak dikenal di candidate_vehicles ditolak (tanpa kendaraan dummy)
@@ -576,8 +649,14 @@ async def test_mcp_allocate_coldchain_fleet_remediation_validations(mcp_env):
         assert res_unavail.data["ok"] is False
         assert res_unavail.data["status"] == "UNSATISFIABLE"
         assert res_unavail.data["error_code"] == "NO_AVAILABLE_VEHICLES"
-        assert "ColdChain_Van_A (DeepFreezer) (IN_TRANSIT)" in res_unavail.data["excluded_unavailable_vehicles"]
-        assert "Ambulance_01 (ColdChain)" in res_unavail.data["excluded_maintenance_vehicles"]
+        assert (
+            "ColdChain_Van_A (DeepFreezer) (IN_TRANSIT)"
+            in res_unavail.data["excluded_unavailable_vehicles"]
+        )
+        assert (
+            "Ambulance_01 (ColdChain)"
+            in res_unavail.data["excluded_maintenance_vehicles"]
+        )
 
         # 3. Campuran 1 available + 1 IN_TRANSIT untuk 2 faskes -> VEH_VA disaring, CSP mengembalikan UNSATISFIABLE
         res_partial_unavail = await client.call_tool(
@@ -619,8 +698,14 @@ async def test_mcp_allocate_coldchain_fleet_remediation_validations(mcp_env):
         )
         assert res_norm_ok.data["ok"] is True
         assert res_norm_ok.data["allocated"] is True
-        assert res_norm_ok.data["assignments_map"]["RSUD_Porsea"] == "ColdChain_Van_B (StandardCold)"
-        assert res_norm_ok.data["assignments_map"]["FAC_PKM_LAGUBOTI"] == "Ambulance_02 (General)"
+        assert (
+            res_norm_ok.data["assignments_map"]["RSUD_Porsea"]
+            == "ColdChain_Van_B (StandardCold)"
+        )
+        assert (
+            res_norm_ok.data["assignments_map"]["FAC_PKM_LAGUBOTI"]
+            == "Ambulance_02 (General)"
+        )
 
         # 5. Fasilitas tidak terdaftar atau alias duplikat di destination_facilities ditolak terstruktur
         res_bad_fac = await client.call_tool(
@@ -660,7 +745,10 @@ async def test_mcp_allocate_coldchain_fleet_remediation_validations(mcp_env):
         # VEH_A1=MAINTENANCE tetap dikeluarkan, VEH_A2=General melanggar aturan cold-chain -> UNSATISFIABLE
         assert res_sim_mode.data["ok"] is False
         assert res_sim_mode.data["status"] == "UNSATISFIABLE"
-        assert "Ambulance_01 (ColdChain)" in res_sim_mode.data["excluded_maintenance_vehicles"]
+        assert (
+            "Ambulance_01 (ColdChain)"
+            in res_sim_mode.data["excluded_maintenance_vehicles"]
+        )
 
 
 @pytest.mark.anyio
@@ -738,7 +826,9 @@ async def test_mcp_error_masking_on_unexpected_internal_failure(tmp_path):
 
     class _BrokenRetriever:
         def search(self, *args, **kwargs):
-            raise RuntimeError(r"secret internal stack details C:\Users\admin\private.db")
+            raise RuntimeError(
+                r"secret internal stack details C:\Users\admin\private.db"
+            )
 
     server = create_mcp_server(
         db_path=tmp_path / "broken_kb.db",
@@ -822,7 +912,7 @@ heavy_modules = (
 loaded_after_import = [m for m in heavy_modules if m in sys.modules]
 
 async def check_discovery():
-    srv = ms.create_mcp_server(db_path={repr(str(tmp_path / 'lazy_sub.db'))}, auto_seed=True)
+    srv = ms.create_mcp_server(db_path={repr(str(tmp_path / "lazy_sub.db"))}, auto_seed=True)
     async with Client(srv) as client:
         tools = await client.list_tools()
         return sorted(t.name for t in tools)
@@ -852,7 +942,9 @@ print(json.dumps({{
 
 
 @pytest.mark.anyio
-async def test_mcp_lazy_retriever_single_initialization_and_kb_search(tmp_path, monkeypatch):
+async def test_mcp_lazy_retriever_single_initialization_and_kb_search(
+    tmp_path, monkeypatch
+):
     """
     Memastikan `search_policy_knowledge_base` dengan `retriever=None` memuat
     `KnowledgeBaseRetriever` secara lazy pada panggilan pertama dan tidak
@@ -867,12 +959,18 @@ async def test_mcp_lazy_retriever_single_initialization_and_kb_search(tmp_path, 
         def __init__(self) -> None:
             init_calls["count"] += 1
 
-        def search(self, query: str, mode: str = "hybrid", top_k: int = 5, where_filter=None):
-            return stub.search(query=query, mode=mode, top_k=top_k, where_filter=where_filter)
+        def search(
+            self, query: str, mode: str = "hybrid", top_k: int = 5, where_filter=None
+        ):
+            return stub.search(
+                query=query, mode=mode, top_k=top_k, where_filter=where_filter
+            )
 
     monkeypatch.setattr(retriever_mod, "KnowledgeBaseRetriever", _SpyLazyRetriever)
 
-    server = create_mcp_server(db_path=tmp_path / "lazy_once.db", retriever=None, auto_seed=True)
+    server = create_mcp_server(
+        db_path=tmp_path / "lazy_once.db", retriever=None, auto_seed=True
+    )
     assert init_calls["count"] == 0
 
     async with Client(server) as client:
@@ -908,7 +1006,9 @@ async def test_mcp_lazy_real_kb_search_without_preinjected_retriever(tmp_path):
     if not (CHROMA_DB_DIR.exists() and (LEXICAL_INDEX_DIR / "bm25_index.pkl").exists()):
         pytest.skip("Indeks ChromaDB/BM25 lokal belum dibangun.")
 
-    server = create_mcp_server(db_path=tmp_path / "lazy_real_kb.db", retriever=None, auto_seed=True)
+    server = create_mcp_server(
+        db_path=tmp_path / "lazy_real_kb.db", retriever=None, auto_seed=True
+    )
     async with Client(server) as client:
         res = await client.call_tool(
             "search_policy_knowledge_base",
@@ -926,7 +1026,9 @@ async def test_mcp_lazy_real_kb_search_without_preinjected_retriever(tmp_path):
 
 
 @pytest.mark.anyio
-async def test_mcp_non_kb_tools_work_before_retriever_and_init_failure_recovers_cleanly(tmp_path, monkeypatch):
+async def test_mcp_non_kb_tools_work_before_retriever_and_init_failure_recovers_cleanly(
+    tmp_path, monkeypatch
+):
     """
     Memastikan:
     1. Seluruh 5 MCP tool non-KB bekerja penuh sebelum retriever diinisialisasi (init_calls == 0).
@@ -946,12 +1048,20 @@ async def test_mcp_non_kb_tools_work_before_retriever_and_init_failure_recovers_
             if attempts["count"] == 1:
                 raise RuntimeError(r"Transient KB load error C:\internal\kb_broken.idx")
 
-        def search(self, query: str, mode: str = "hybrid", top_k: int = 5, where_filter=None):
-            return stub.search(query=query, mode=mode, top_k=top_k, where_filter=where_filter)
+        def search(
+            self, query: str, mode: str = "hybrid", top_k: int = 5, where_filter=None
+        ):
+            return stub.search(
+                query=query, mode=mode, top_k=top_k, where_filter=where_filter
+            )
 
-    monkeypatch.setattr(retriever_mod, "KnowledgeBaseRetriever", _FlakyThenHealthyRetriever)
+    monkeypatch.setattr(
+        retriever_mod, "KnowledgeBaseRetriever", _FlakyThenHealthyRetriever
+    )
 
-    server = create_mcp_server(db_path=tmp_path / "flaky_lazy.db", retriever=None, auto_seed=True)
+    server = create_mcp_server(
+        db_path=tmp_path / "flaky_lazy.db", retriever=None, auto_seed=True
+    )
     async with Client(server) as client:
         # 1. Kelima tool non-KB dipanggil sebelum retriever diinisialisasi
         r_stock = await client.call_tool(
@@ -1028,7 +1138,9 @@ async def test_mcp_non_kb_tools_work_before_retriever_and_init_failure_recovers_
 
 
 @pytest.mark.anyio
-async def test_mcp_search_kb_returns_friendly_error_when_embedding_model_not_cached(tmp_path, monkeypatch):
+async def test_mcp_search_kb_returns_friendly_error_when_embedding_model_not_cached(
+    tmp_path, monkeypatch
+):
     """Jika model embedding belum terunduh, server mengembalikan EMBEDDING_MODEL_NOT_READY secara cepat tanpa timeout."""
     import smartcare_logistics.knowledge_base.embedding as emb_mod
 
@@ -1045,7 +1157,9 @@ async def test_mcp_search_kb_returns_friendly_error_when_embedding_model_not_cac
         },
     )
 
-    server = create_mcp_server(db_path=tmp_path / "no_model.db", retriever=None, auto_seed=True)
+    server = create_mcp_server(
+        db_path=tmp_path / "no_model.db", retriever=None, auto_seed=True
+    )
     async with Client(server) as client:
         res = await client.call_tool(
             "search_policy_knowledge_base",
@@ -1064,35 +1178,45 @@ async def test_mcp_error_payload_enforces_pydantic_schema(tmp_path):
     from pydantic import ValidationError
 
     # Payload valid dengan extra field (misalnya available_nodes) harus lolos
-    ok_model = MCPToolErrorPayload.model_validate({
-        "ok": False,
-        "status": "ERROR",
-        "error_code": "INVALID_NODE",
-        "message": "Node tidak valid.",
-        "is_simulation_data": True,
-        "available_nodes": ["S0", "S1"],
-    })
+    ok_model = MCPToolErrorPayload.model_validate(
+        {
+            "ok": False,
+            "status": "ERROR",
+            "error_code": "INVALID_NODE",
+            "message": "Node tidak valid.",
+            "is_simulation_data": True,
+            "available_nodes": ["S0", "S1"],
+        }
+    )
     assert ok_model.error_code == "INVALID_NODE"
     assert ok_model.model_dump()["available_nodes"] == ["S0", "S1"]
 
     # Payload tidak valid harus ditolak Pydantic
     with pytest.raises(ValidationError):
-        MCPToolErrorPayload.model_validate({
-            "ok": True,
-            "status": "ERROR",
-            "error_code": "INVALID_NODE",
-            "message": "Seharusnya gagal karena ok=True.",
-        })
+        MCPToolErrorPayload.model_validate(
+            {
+                "ok": True,
+                "status": "ERROR",
+                "error_code": "INVALID_NODE",
+                "message": "Seharusnya gagal karena ok=True.",
+            }
+        )
     with pytest.raises(ValidationError):
-        MCPToolErrorPayload.model_validate({
-            "ok": False,
-            "status": "ERROR",
-            "error_code": "",
-            "message": "error_code tidak boleh kosong.",
-        })
+        MCPToolErrorPayload.model_validate(
+            {
+                "ok": False,
+                "status": "ERROR",
+                "error_code": "",
+                "message": "error_code tidak boleh kosong.",
+            }
+        )
 
     # Respons galat nyata dari MCP tool juga harus lolos validasi Pydantic
-    server = create_mcp_server(db_path=tmp_path / "err_schema.db", retriever=_StubKnowledgeRetriever(), auto_seed=True)
+    server = create_mcp_server(
+        db_path=tmp_path / "err_schema.db",
+        retriever=_StubKnowledgeRetriever(),
+        auto_seed=True,
+    )
     async with Client(server) as client:
         res_bad_node = await client.call_tool(
             "optimize_delivery_route",

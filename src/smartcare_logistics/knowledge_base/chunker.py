@@ -5,7 +5,7 @@ dengan mempertahankan konteks regulasi kesehatan, overlap kata, dan metadata pen
 """
 
 import re
-from typing import List, Dict, Any, Optional, Callable
+from typing import Any, Callable, Dict, List, Optional
 
 
 class RecursiveWordChunker:
@@ -86,7 +86,10 @@ class RecursiveWordChunker:
                     best = start + 1
                     while lo <= hi:
                         mid = (lo + hi) // 2
-                        if self.token_counter(" ".join(words[start:mid])) <= self.max_tokens:
+                        if (
+                            self.token_counter(" ".join(words[start:mid]))
+                            <= self.max_tokens
+                        ):
                             best = mid
                             lo = mid + 1
                         else:
@@ -234,7 +237,9 @@ class RecursiveWordChunker:
 
         return chunks
 
-    def chunk_corpus(self, cleaned_corpus: Dict[str, List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
+    def chunk_corpus(
+        self, cleaned_corpus: Dict[str, List[Dict[str, Any]]]
+    ) -> List[Dict[str, Any]]:
         """
         Membuat chunk untuk seluruh korpus dokumen yang telah dibersihkan.
         """
@@ -248,8 +253,12 @@ class RecursiveWordChunker:
                 for chunk in page_chunks:
                     chunk["metadata"]["global_chunk_index"] = global_idx
                     # Konversi array atau list ke format string / serializable jika diperlukan oleh ChromaDB
-                    if "related_documents" in chunk["metadata"] and isinstance(chunk["metadata"]["related_documents"], list):
-                        chunk["metadata"]["related_documents_str"] = ", ".join(chunk["metadata"]["related_documents"])
+                    if "related_documents" in chunk["metadata"] and isinstance(
+                        chunk["metadata"]["related_documents"], list
+                    ):
+                        chunk["metadata"]["related_documents_str"] = ", ".join(
+                            chunk["metadata"]["related_documents"]
+                        )
                     all_chunks.append(chunk)
                     global_idx += 1
 

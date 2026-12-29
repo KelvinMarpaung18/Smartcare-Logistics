@@ -14,12 +14,12 @@ Menggunakan modul bawaan Python `sqlite3` dengan:
 - Seeding idempoten (aman dijalankan berulang tanpa duplikasi)
 """
 
+import sqlite3
+import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-import sqlite3
 from typing import Any, Dict, Iterator, List, Optional, Tuple
-import uuid
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 DEFAULT_DB_PATH = BASE_DIR / "data" / "smartcare_logistics.db"
@@ -36,7 +36,9 @@ VALID_ENTITY_ORIGINS = (ENTITY_ORIGIN_REAL_REFERENCE, ENTITY_ORIGIN_MODEL_HUB)
 DEFAULT_FACILITY_SOURCE_REFERENCE = "Data Simulasi Operasional T04"
 
 # Master seed fasilitas Kabupaten Toba (8 baris: 1 Depot Pasar Balige + 7 Faskes Tujuan T02/T05)
-_FACILITIES_SEED: Tuple[Tuple[str, str, str, str, Optional[str], str, str, int, str, str], ...] = (
+_FACILITIES_SEED: Tuple[
+    Tuple[str, str, str, str, Optional[str], str, str, int, str, str], ...
+] = (
     (
         "FAC_S0_BALIGE",
         "S0_Balige_Hub",
@@ -337,7 +339,10 @@ class OperationalDatabase:
                 SET source_reference = ?
                 WHERE facility_id = ? AND source_reference = ?
                 """,
-                [(fac[9], fac[0], DEFAULT_FACILITY_SOURCE_REFERENCE) for fac in _FACILITIES_SEED],
+                [
+                    (fac[9], fac[0], DEFAULT_FACILITY_SOURCE_REFERENCE)
+                    for fac in _FACILITIES_SEED
+                ],
             )
 
     def seed_simulation_data(self) -> Dict[str, int]:
@@ -348,26 +353,204 @@ class OperationalDatabase:
         facilities_seed = list(_FACILITIES_SEED)
 
         vehicles_seed = [
-            ("VEH_A1", "Ambulance_01 (ColdChain)", "COLD_CHAIN_AMBULANCE", 1, 2.0, 8.0, 450.0, "FAC_S0_BALIGE", "AVAILABLE"),
-            ("VEH_A2", "Ambulance_02 (General)", "GENERAL_AMBULANCE", 0, 15.0, 25.0, 500.0, "FAC_S0_BALIGE", "AVAILABLE"),
-            ("VEH_VA", "ColdChain_Van_A (DeepFreezer)", "DEEP_FREEZER_VAN", 1, -25.0, -15.0, 900.0, "FAC_S0_BALIGE", "AVAILABLE"),
-            ("VEH_VB", "ColdChain_Van_B (StandardCold)", "STANDARD_COLD_VAN", 1, 2.0, 8.0, 850.0, "FAC_S0_BALIGE", "AVAILABLE"),
+            (
+                "VEH_A1",
+                "Ambulance_01 (ColdChain)",
+                "COLD_CHAIN_AMBULANCE",
+                1,
+                2.0,
+                8.0,
+                450.0,
+                "FAC_S0_BALIGE",
+                "AVAILABLE",
+            ),
+            (
+                "VEH_A2",
+                "Ambulance_02 (General)",
+                "GENERAL_AMBULANCE",
+                0,
+                15.0,
+                25.0,
+                500.0,
+                "FAC_S0_BALIGE",
+                "AVAILABLE",
+            ),
+            (
+                "VEH_VA",
+                "ColdChain_Van_A (DeepFreezer)",
+                "DEEP_FREEZER_VAN",
+                1,
+                -25.0,
+                -15.0,
+                900.0,
+                "FAC_S0_BALIGE",
+                "AVAILABLE",
+            ),
+            (
+                "VEH_VB",
+                "ColdChain_Van_B (StandardCold)",
+                "STANDARD_COLD_VAN",
+                1,
+                2.0,
+                8.0,
+                850.0,
+                "FAC_S0_BALIGE",
+                "AVAILABLE",
+            ),
         ]
 
         inventory_seed = [
-            ("INV_VAC_DPT_01", "VAC-DPT-HB", "BATCH-SIM-2601", "Vaksin DPT-HB-Hib (Pentabio) [Simulasi]", "VACCINE", "FAC_S0_BALIGE", 320, 0, "vial", 85000.0, 1, 2.0, 8.0, "2027-06-30"),
-            ("INV_VAC_CAMPAK_01", "VAC-MR-01", "BATCH-SIM-2602", "Vaksin Campak-Rubella (MR) [Simulasi]", "VACCINE", "FAC_S0_BALIGE", 240, 0, "vial", 72000.0, 1, 2.0, 8.0, "2027-05-15"),
-            ("INV_VAC_OPV_01", "VAC-OPV-01", "BATCH-SIM-2603", "Vaksin Polio Oral (OPV Deep Freeze) [Simulasi]", "VACCINE", "FAC_S0_BALIGE", 180, 0, "vial", 45000.0, 1, -25.0, -15.0, "2027-08-20"),
-            ("INV_MED_RL_01", "MED-RL-500", "BATCH-SIM-MED01", "Cairan Infus Ringer Laktat 500ml [Simulasi]", "ESSENTIAL_MEDICINE", "FAC_S0_BALIGE", 600, 0, "botol", 18500.0, 0, 15.0, 30.0, "2028-03-01"),
-            ("INV_MED_EPI_01", "MED-EPI-01", "BATCH-SIM-MED02", "Epinefrin Injeksi 1 mg/ml (Kit Anafilaksis) [Simulasi]", "ESSENTIAL_MEDICINE", "FAC_S0_BALIGE", 150, 0, "ampul", 24000.0, 0, 15.0, 25.0, "2027-11-30"),
-            ("INV_BMHP_ADS_01", "BMHP-ADS-05", "BATCH-SIM-BMHP1", "Auto-Disable Syringe 0.5 ml [Simulasi]", "BMHP", "FAC_S0_BALIGE", 1200, 0, "pcs", 2500.0, 0, 10.0, 35.0, "2029-01-31"),
-            ("INV_VAC_DPT_PORSEA", "VAC-DPT-HB", "BATCH-SIM-2601P", "Vaksin DPT-HB-Hib (Pentabio) [Simulasi]", "VACCINE", "FAC_S1_PORSEA", 60, 0, "vial", 85000.0, 1, 2.0, 8.0, "2027-06-30"),
+            (
+                "INV_VAC_DPT_01",
+                "VAC-DPT-HB",
+                "BATCH-SIM-2601",
+                "Vaksin DPT-HB-Hib (Pentabio) [Simulasi]",
+                "VACCINE",
+                "FAC_S0_BALIGE",
+                320,
+                0,
+                "vial",
+                85000.0,
+                1,
+                2.0,
+                8.0,
+                "2027-06-30",
+            ),
+            (
+                "INV_VAC_CAMPAK_01",
+                "VAC-MR-01",
+                "BATCH-SIM-2602",
+                "Vaksin Campak-Rubella (MR) [Simulasi]",
+                "VACCINE",
+                "FAC_S0_BALIGE",
+                240,
+                0,
+                "vial",
+                72000.0,
+                1,
+                2.0,
+                8.0,
+                "2027-05-15",
+            ),
+            (
+                "INV_VAC_OPV_01",
+                "VAC-OPV-01",
+                "BATCH-SIM-2603",
+                "Vaksin Polio Oral (OPV Deep Freeze) [Simulasi]",
+                "VACCINE",
+                "FAC_S0_BALIGE",
+                180,
+                0,
+                "vial",
+                45000.0,
+                1,
+                -25.0,
+                -15.0,
+                "2027-08-20",
+            ),
+            (
+                "INV_MED_RL_01",
+                "MED-RL-500",
+                "BATCH-SIM-MED01",
+                "Cairan Infus Ringer Laktat 500ml [Simulasi]",
+                "ESSENTIAL_MEDICINE",
+                "FAC_S0_BALIGE",
+                600,
+                0,
+                "botol",
+                18500.0,
+                0,
+                15.0,
+                30.0,
+                "2028-03-01",
+            ),
+            (
+                "INV_MED_EPI_01",
+                "MED-EPI-01",
+                "BATCH-SIM-MED02",
+                "Epinefrin Injeksi 1 mg/ml (Kit Anafilaksis) [Simulasi]",
+                "ESSENTIAL_MEDICINE",
+                "FAC_S0_BALIGE",
+                150,
+                0,
+                "ampul",
+                24000.0,
+                0,
+                15.0,
+                25.0,
+                "2027-11-30",
+            ),
+            (
+                "INV_BMHP_ADS_01",
+                "BMHP-ADS-05",
+                "BATCH-SIM-BMHP1",
+                "Auto-Disable Syringe 0.5 ml [Simulasi]",
+                "BMHP",
+                "FAC_S0_BALIGE",
+                1200,
+                0,
+                "pcs",
+                2500.0,
+                0,
+                10.0,
+                35.0,
+                "2029-01-31",
+            ),
+            (
+                "INV_VAC_DPT_PORSEA",
+                "VAC-DPT-HB",
+                "BATCH-SIM-2601P",
+                "Vaksin DPT-HB-Hib (Pentabio) [Simulasi]",
+                "VACCINE",
+                "FAC_S1_PORSEA",
+                60,
+                0,
+                "vial",
+                85000.0,
+                1,
+                2.0,
+                8.0,
+                "2027-06-30",
+            ),
         ]
 
         shipments_seed = [
-            ("SHP-SIM-0001", "FAC_S0_BALIGE", "FAC_S1_PORSEA", "VEH_VB", "S0 -> S1", 19.00, "NORMAL", "DELIVERED", 4250000.0, "[DATA SIMULASI] Pengiriman rutin vaksin 2-8°C ke RSUD Porsea"),
-            ("SHP-SIM-0002", "FAC_S0_BALIGE", "FAC_HKBP_BALIGE", "VEH_A1", "S0 -> S2", 2.70, "EMERGENCY", "DELIVERED", 4378500.0, "[DATA SIMULASI] Pengiriman vaksin & infus ke RSU HKBP Balige"),
-            ("SHP-SIM-0003", "FAC_S0_BALIGE", "FAC_PKM_LAGUBOTI", None, "S0 -> S5", 7.70, "URGENT", "PENDING", 1850000.0, "[DATA SIMULASI] Menunggu alokasi armada suhu ruang ke Puskesmas Laguboti"),
+            (
+                "SHP-SIM-0001",
+                "FAC_S0_BALIGE",
+                "FAC_S1_PORSEA",
+                "VEH_VB",
+                "S0 -> S1",
+                19.00,
+                "NORMAL",
+                "DELIVERED",
+                4250000.0,
+                "[DATA SIMULASI] Pengiriman rutin vaksin 2-8°C ke RSUD Porsea",
+            ),
+            (
+                "SHP-SIM-0002",
+                "FAC_S0_BALIGE",
+                "FAC_HKBP_BALIGE",
+                "VEH_A1",
+                "S0 -> S2",
+                2.70,
+                "EMERGENCY",
+                "DELIVERED",
+                4378500.0,
+                "[DATA SIMULASI] Pengiriman vaksin & infus ke RSU HKBP Balige",
+            ),
+            (
+                "SHP-SIM-0003",
+                "FAC_S0_BALIGE",
+                "FAC_PKM_LAGUBOTI",
+                None,
+                "S0 -> S5",
+                7.70,
+                "URGENT",
+                "PENDING",
+                1850000.0,
+                "[DATA SIMULASI] Menunggu alokasi armada suhu ruang ke Puskesmas Laguboti",
+            ),
         ]
 
         shipment_items_seed = [
@@ -378,9 +561,33 @@ class OperationalDatabase:
         ]
 
         cold_logs_seed = [
-            ("SHP-SIM-0001", "VEH_VB", 4.6, "COLD_BOX_01", 0, "2026-12-08T08:30:00Z", "[DATA SIMULASI] Suhu stabil 2°C - 8°C tiba di RSUD Porsea"),
-            ("SHP-SIM-0002", "VEH_A1", 4.8, "COLD_BOX_MAIN", 0, "2026-12-10T07:15:00Z", "[DATA SIMULASI] Kompartemen vaksin 2°C - 8°C normal"),
-            ("SHP-SIM-0002", "VEH_A1", 9.4, "PORTABLE_VACCINE_COOLER", 1, "2026-12-10T08:05:00Z", "[DATA SIMULASI] Ekskursi suhu > 8°C terdeteksi di Balige; perlu inspeksi cool pack"),
+            (
+                "SHP-SIM-0001",
+                "VEH_VB",
+                4.6,
+                "COLD_BOX_01",
+                0,
+                "2026-12-08T08:30:00Z",
+                "[DATA SIMULASI] Suhu stabil 2°C - 8°C tiba di RSUD Porsea",
+            ),
+            (
+                "SHP-SIM-0002",
+                "VEH_A1",
+                4.8,
+                "COLD_BOX_MAIN",
+                0,
+                "2026-12-10T07:15:00Z",
+                "[DATA SIMULASI] Kompartemen vaksin 2°C - 8°C normal",
+            ),
+            (
+                "SHP-SIM-0002",
+                "VEH_A1",
+                9.4,
+                "PORTABLE_VACCINE_COOLER",
+                1,
+                "2026-12-10T08:05:00Z",
+                "[DATA SIMULASI] Ekskursi suhu > 8°C terdeteksi di Balige; perlu inspeksi cool pack",
+            ),
         ]
 
         with self.transaction() as conn:
@@ -467,7 +674,9 @@ class OperationalDatabase:
         conn = self.get_connection()
         try:
             return {
-                t: int(conn.execute(f"SELECT COUNT(*) AS cnt FROM {t}").fetchone()["cnt"])
+                t: int(
+                    conn.execute(f"SELECT COUNT(*) AS cnt FROM {t}").fetchone()["cnt"]
+                )
                 for t in tables
             }
         finally:
@@ -515,7 +724,9 @@ class OperationalDatabase:
                     (key,),
                 ).fetchone()
             if row is None:
-                raise RecordNotFoundError(f"Fasilitas '{facility_id_or_code}' tidak ditemukan.")
+                raise RecordNotFoundError(
+                    f"Fasilitas '{facility_id_or_code}' tidak ditemukan."
+                )
             return dict(row)
         finally:
             conn.close()
@@ -562,7 +773,9 @@ class OperationalDatabase:
                 (key, key),
             ).fetchone()
             if row is None:
-                raise RecordNotFoundError(f"Kendaraan '{vehicle_id_or_name}' tidak ditemukan.")
+                raise RecordNotFoundError(
+                    f"Kendaraan '{vehicle_id_or_name}' tidak ditemukan."
+                )
             return dict(row)
         finally:
             conn.close()
@@ -665,7 +878,9 @@ class OperationalDatabase:
                 (key,),
             ).fetchone()
             if row is None:
-                raise RecordNotFoundError(f"Item inventaris '{item_id}' tidak ditemukan.")
+                raise RecordNotFoundError(
+                    f"Item inventaris '{item_id}' tidak ditemukan."
+                )
             return dict(row)
         finally:
             conn.close()
@@ -697,7 +912,9 @@ class OperationalDatabase:
                 (key,),
             ).fetchone()
             if shipment_row is None:
-                raise RecordNotFoundError(f"Pengiriman '{shipment_id}' tidak ditemukan.")
+                raise RecordNotFoundError(
+                    f"Pengiriman '{shipment_id}' tidak ditemukan."
+                )
 
             items_rows = conn.execute(
                 """
@@ -731,7 +948,9 @@ class OperationalDatabase:
             result = dict(shipment_row)
             result["items"] = [dict(r) for r in items_rows]
             result["cold_chain_logs"] = [dict(r) for r in logs_rows]
-            result["has_temp_excursion"] = any(int(r["is_excursion"]) == 1 for r in logs_rows)
+            result["has_temp_excursion"] = any(
+                int(r["is_excursion"]) == 1 for r in logs_rows
+            )
             return result
         finally:
             conn.close()
@@ -808,7 +1027,9 @@ class OperationalDatabase:
                 raise ValidationError(f"Gagal menambahkan fasilitas: {exc}") from exc
         return self.get_facility(facility_id)
 
-    def update_inventory_stock(self, item_id: str, delta_quantity: int) -> Dict[str, Any]:
+    def update_inventory_stock(
+        self, item_id: str, delta_quantity: int
+    ) -> Dict[str, Any]:
         """
         Memperbarui stok inventaris secara atomik (positif untuk penambahan, negatif untuk pengurangan).
         Menolak jika item tidak ada atau stok menjadi negatif.
@@ -826,7 +1047,9 @@ class OperationalDatabase:
                 (key,),
             ).fetchone()
             if row is None:
-                raise RecordNotFoundError(f"Item inventaris '{item_id}' tidak ditemukan.")
+                raise RecordNotFoundError(
+                    f"Item inventaris '{item_id}' tidak ditemukan."
+                )
 
             new_qty = int(row["quantity_available"]) + delta_quantity
             if new_qty < 0:
@@ -868,7 +1091,9 @@ class OperationalDatabase:
         origin_key = (origin_facility_id or "").strip()
         dest_key = (destination_facility_id or "").strip()
         if not origin_key or not dest_key:
-            raise ValidationError("origin_facility_id dan destination_facility_id wajib diisi.")
+            raise ValidationError(
+                "origin_facility_id dan destination_facility_id wajib diisi."
+            )
         if not items or not isinstance(items, list):
             raise ValidationError("Daftar items pengiriman tidak boleh kosong.")
         if total_distance_km < 0:
@@ -880,7 +1105,9 @@ class OperationalDatabase:
 
         if shipment_id is not None:
             if not isinstance(shipment_id, str) or not shipment_id.strip():
-                raise ValidationError("shipment_id tidak boleh berupa string kosong atau hanya spasi.")
+                raise ValidationError(
+                    "shipment_id tidak boleh berupa string kosong atau hanya spasi."
+                )
             new_shipment_id = shipment_id.strip()
         else:
             new_shipment_id = f"SHP-{uuid.uuid4().hex[:8].upper()}"
@@ -893,14 +1120,18 @@ class OperationalDatabase:
                 (origin_key, origin_key),
             ).fetchone()
             if origin_row is None:
-                raise RecordNotFoundError(f"Fasilitas asal '{origin_facility_id}' tidak ditemukan.")
+                raise RecordNotFoundError(
+                    f"Fasilitas asal '{origin_facility_id}' tidak ditemukan."
+                )
 
             dest_row = conn.execute(
                 "SELECT facility_id FROM facilities WHERE facility_id = ? OR facility_code = ?",
                 (dest_key, dest_key),
             ).fetchone()
             if dest_row is None:
-                raise RecordNotFoundError(f"Fasilitas tujuan '{destination_facility_id}' tidak ditemukan.")
+                raise RecordNotFoundError(
+                    f"Fasilitas tujuan '{destination_facility_id}' tidak ditemukan."
+                )
 
             resolved_origin = origin_row["facility_id"]
             resolved_dest = dest_row["facility_id"]
@@ -914,15 +1145,25 @@ class OperationalDatabase:
             total_cost_idr = 0.0
 
             for entry in items:
-                if not isinstance(entry, dict) or "item_id" not in entry or "quantity" not in entry:
-                    raise ValidationError("Setiap entry item wajib memiliki 'item_id' dan 'quantity'.")
+                if (
+                    not isinstance(entry, dict)
+                    or "item_id" not in entry
+                    or "quantity" not in entry
+                ):
+                    raise ValidationError(
+                        "Setiap entry item wajib memiliki 'item_id' dan 'quantity'."
+                    )
 
                 item_id = str(entry["item_id"]).strip()
                 qty = entry["quantity"]
                 if not isinstance(qty, int) or isinstance(qty, bool) or qty <= 0:
-                    raise ValidationError(f"Quantity untuk '{item_id}' harus bilangan bulat > 0.")
+                    raise ValidationError(
+                        f"Quantity untuk '{item_id}' harus bilangan bulat > 0."
+                    )
                 if item_id in seen_item_ids:
-                    raise ValidationError(f"Duplikasi item_id '{item_id}' dalam satu order pengiriman.")
+                    raise ValidationError(
+                        f"Duplikasi item_id '{item_id}' dalam satu order pengiriman."
+                    )
                 seen_item_ids.add(item_id)
 
                 inv_row = conn.execute(
@@ -930,7 +1171,9 @@ class OperationalDatabase:
                     (item_id,),
                 ).fetchone()
                 if inv_row is None:
-                    raise RecordNotFoundError(f"Item inventaris '{item_id}' tidak ditemukan.")
+                    raise RecordNotFoundError(
+                        f"Item inventaris '{item_id}' tidak ditemukan."
+                    )
                 if inv_row["facility_id"] != resolved_origin:
                     raise ValidationError(
                         f"Item '{item_id}' berada di '{inv_row['facility_id']}', bukan di fasilitas asal '{resolved_origin}'."
@@ -959,7 +1202,9 @@ class OperationalDatabase:
                     (veh_key, veh_key),
                 ).fetchone()
                 if veh_row is None:
-                    raise RecordNotFoundError(f"Kendaraan '{vehicle_id}' tidak ditemukan.")
+                    raise RecordNotFoundError(
+                        f"Kendaraan '{vehicle_id}' tidak ditemukan."
+                    )
                 if veh_row["status"] != "AVAILABLE":
                     raise ValidationError(
                         f"Kendaraan '{veh_row['vehicle_id']}' tidak tersedia (status saat ini: {veh_row['status']})."
@@ -997,7 +1242,9 @@ class OperationalDatabase:
                     ),
                 )
             except sqlite3.IntegrityError as exc:
-                raise ValidationError(f"Gagal membuat shipment '{new_shipment_id}': {exc}") from exc
+                raise ValidationError(
+                    f"Gagal membuat shipment '{new_shipment_id}': {exc}"
+                ) from exc
 
             for item_id, qty, unit_price, subtotal in prepared_items:
                 conn.execute(
@@ -1025,7 +1272,9 @@ class OperationalDatabase:
 
         return self.get_shipment_status(new_shipment_id)
 
-    def update_shipment_status(self, shipment_id: str, new_status: str) -> Dict[str, Any]:
+    def update_shipment_status(
+        self, shipment_id: str, new_status: str
+    ) -> Dict[str, Any]:
         """
         Memperbarui status pengiriman dengan validasi transisi state serta
         sinkronisasi status kendaraan dan pengembalian stok bila dibatalkan.
@@ -1051,7 +1300,9 @@ class OperationalDatabase:
                 (key,),
             ).fetchone()
             if row is None:
-                raise RecordNotFoundError(f"Pengiriman '{shipment_id}' tidak ditemukan.")
+                raise RecordNotFoundError(
+                    f"Pengiriman '{shipment_id}' tidak ditemukan."
+                )
 
             current_status = row["status"]
             if target not in valid_transitions[current_status]:
@@ -1108,7 +1359,9 @@ class OperationalDatabase:
         terhadap batas aman item pada pengiriman terkait.
         """
         if not (-80.0 <= float(recorded_temp_c) <= 60.0):
-            raise ValidationError("recorded_temp_c di luar rentang sensor valid (-80.0 s/d 60.0 °C).")
+            raise ValidationError(
+                "recorded_temp_c di luar rentang sensor valid (-80.0 s/d 60.0 °C)."
+            )
         if not (sensor_location or "").strip():
             raise ValidationError("sensor_location tidak boleh kosong.")
 
@@ -1119,7 +1372,9 @@ class OperationalDatabase:
                 (shipment_id.strip(),),
             ).fetchone()
             if shp is None:
-                raise RecordNotFoundError(f"Pengiriman '{shipment_id}' tidak ditemukan.")
+                raise RecordNotFoundError(
+                    f"Pengiriman '{shipment_id}' tidak ditemukan."
+                )
 
             veh = conn.execute(
                 "SELECT vehicle_id FROM vehicles WHERE vehicle_id = ?",
@@ -1142,8 +1397,14 @@ class OperationalDatabase:
             ).fetchone()
 
             is_excursion = 0
-            if bounds and bounds["strict_min"] is not None and bounds["strict_max"] is not None:
-                if recorded_temp_c < float(bounds["strict_min"]) or recorded_temp_c > float(bounds["strict_max"]):
+            if (
+                bounds
+                and bounds["strict_min"] is not None
+                and bounds["strict_max"] is not None
+            ):
+                if recorded_temp_c < float(
+                    bounds["strict_min"]
+                ) or recorded_temp_c > float(bounds["strict_max"]):
                     is_excursion = 1
 
             cur = conn.execute(
@@ -1185,7 +1446,9 @@ class OperationalDatabase:
                 (key,),
             ).fetchone()
             if row is None:
-                raise RecordNotFoundError(f"Pengiriman '{shipment_id}' tidak ditemukan.")
+                raise RecordNotFoundError(
+                    f"Pengiriman '{shipment_id}' tidak ditemukan."
+                )
             if row["status"] in ("ASSIGNED", "IN_TRANSIT", "DELIVERED"):
                 raise ValidationError(
                     f"Pengiriman '{shipment_id}' berstatus '{row['status']}' tidak boleh dihapus langsung; batalkan terlebih dahulu bila masih berjalan."

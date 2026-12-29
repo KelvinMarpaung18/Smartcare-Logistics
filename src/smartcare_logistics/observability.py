@@ -15,15 +15,15 @@ Menyediakan:
 5. Agregasi statistik latensi `p50`, `p95`, rata-rata token, dan biaya untuk laporan Bab 4.6 & Lampiran D.
 """
 
-from dataclasses import dataclass
-from datetime import datetime, timezone
 import json
 import logging
 import math
 import os
-from pathlib import Path
 import re
 import time
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -43,7 +43,9 @@ def _sanitize_for_observability(value: Any, api_key: Optional[str] = None) -> An
     if isinstance(value, list):
         return [_sanitize_for_observability(item, api_key) for item in value]
     if isinstance(value, dict):
-        return {str(k): _sanitize_for_observability(v, api_key) for k, v in value.items()}
+        return {
+            str(k): _sanitize_for_observability(v, api_key) for k, v in value.items()
+        }
     return value
 
 
@@ -62,13 +64,19 @@ def extract_usage_metadata(response: Any) -> UsageMetrics:
     Mengekstrak metrik token secara aman dari `GenerateContentResponse` maupun dict mock.
     Mengembalikan angka 0 apabila metadata token tidak tersedia.
     """
-    meta = response.get("usage_metadata") if isinstance(response, dict) else getattr(response, "usage_metadata", None)
+    meta = (
+        response.get("usage_metadata")
+        if isinstance(response, dict)
+        else getattr(response, "usage_metadata", None)
+    )
     if meta is None:
         return UsageMetrics()
 
     def _int_field(*names: str) -> int:
         for name in names:
-            raw = meta.get(name) if isinstance(meta, dict) else getattr(meta, name, None)
+            raw = (
+                meta.get(name) if isinstance(meta, dict) else getattr(meta, name, None)
+            )
             if raw is not None:
                 try:
                     return max(0, int(raw))
@@ -184,7 +192,9 @@ class SessionTelemetryTracker:
         self.llm_calls: int = 0
         self.tool_calls: int = 0
 
-    def record_llm_call(self, wall_ms: float, usage: Optional[UsageMetrics] = None) -> None:
+    def record_llm_call(
+        self, wall_ms: float, usage: Optional[UsageMetrics] = None
+    ) -> None:
         """Mencatat satu panggilan LLM (berhasil maupun gagal) beserta pemakaian token."""
         self.llm_calls += 1
         self.llm_ms += max(0.0, float(wall_ms))
@@ -209,7 +219,11 @@ class SessionTelemetryTracker:
         safe_wall = max(0.0, float(wall_ms))
         self.mcp_total_call_ms += safe_wall
         if retrieval_ms is not None and retrieval_ms >= 0.0:
-            bounded_ret = min(safe_wall, float(retrieval_ms)) if safe_wall > 0.0 else float(retrieval_ms)
+            bounded_ret = (
+                min(safe_wall, float(retrieval_ms))
+                if safe_wall > 0.0
+                else float(retrieval_ms)
+            )
             self.retrieval_ms += bounded_ret
             self.mcp_tool_ms += max(0.0, safe_wall - bounded_ret)
         else:
@@ -280,15 +294,17 @@ class StructuredTraceLogger:
         safe_steps: List[Dict[str, Any]] = []
         for step in raw_steps:
             step_dict = step.to_dict() if hasattr(step, "to_dict") else dict(step)
-            safe_steps.append({
-                "step_index": step_dict.get("step_index"),
-                "action_type": step_dict.get("action_type"),
-                "tool_name": step_dict.get("tool_name"),
-                "observation_status": step_dict.get("observation_status"),
-                "grounding_status": step_dict.get("grounding_status"),
-                "latency_ms": step_dict.get("latency_ms"),
-                "citation_ids": list(step_dict.get("citation_ids") or []),
-            })
+            safe_steps.append(
+                {
+                    "step_index": step_dict.get("step_index"),
+                    "action_type": step_dict.get("action_type"),
+                    "tool_name": step_dict.get("tool_name"),
+                    "observation_status": step_dict.get("observation_status"),
+                    "grounding_status": step_dict.get("grounding_status"),
+                    "latency_ms": step_dict.get("latency_ms"),
+                    "citation_ids": list(step_dict.get("citation_ids") or []),
+                }
+            )
 
         record = {
             "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -302,7 +318,9 @@ class StructuredTraceLogger:
             "iterations_used": getattr(response, "iterations_used", 0),
             "user_query": getattr(trace, "user_query", "") if trace is not None else "",
             "source_types": list(getattr(response, "source_types", []) or []),
-            "verified_citation_count": len(getattr(response, "verified_citations", []) or []),
+            "verified_citation_count": len(
+                getattr(response, "verified_citations", []) or []
+            ),
             "telemetry": telemetry,
             "steps": safe_steps,
         }
@@ -316,7 +334,9 @@ class StructuredTraceLogger:
         api_key: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Mencatat satu sesi eksekusi agen ke memori, logger Python, dan file JSONL bila diset."""
-        record = self.build_session_record(response, model_name=model_name, api_key=api_key)
+        record = self.build_session_record(
+            response, model_name=model_name, api_key=api_key
+        )
         self.records.append(record)
         serialized = json.dumps(record, ensure_ascii=False)
         if self.emit_python_log:
@@ -328,7 +348,9 @@ class StructuredTraceLogger:
         return record
 
 
-def resolve_default_trace_log_path(environ: Optional[Mapping[str, str]] = None) -> Optional[Path]:
+def resolve_default_trace_log_path(
+    environ: Optional[Mapping[str, str]] = None,
+) -> Optional[Path]:
     """Mengambil path log observabilitas dari `SMARTCARE_TRACE_LOG_PATH` bila diset."""
     env = environ if environ is not None else os.environ
     raw = env.get("SMARTCARE_TRACE_LOG_PATH")
@@ -381,7 +403,9 @@ def _metric_stats(values: Sequence[float]) -> Dict[str, float]:
     }
 
 
-def compute_latency_cost_summary(records: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
+def compute_latency_cost_summary(
+    records: Sequence[Mapping[str, Any]],
+) -> Dict[str, Any]:
     """
     Menghitung ringkasan latensi per komponen (`p50`, `p95`, `mean`), pemakaian token,
     serta estimasi biaya per kueri dari kumpulan catatan observabilitas atau `AgentResponse`.
@@ -396,7 +420,11 @@ def compute_latency_cost_summary(records: Sequence[Mapping[str, Any]]) -> Dict[s
     costs: List[float] = []
 
     for rec in records:
-        tel = rec.get("telemetry") if isinstance(rec, Mapping) else getattr(rec, "telemetry", None)
+        tel = (
+            rec.get("telemetry")
+            if isinstance(rec, Mapping)
+            else getattr(rec, "telemetry", None)
+        )
         if not isinstance(tel, Mapping):
             continue
         retrieval_vals.append(float(tel.get("retrieval_ms") or 0.0))
@@ -431,6 +459,8 @@ def compute_latency_cost_summary(records: Sequence[Mapping[str, Any]]) -> Dict[s
         "cost_usd": {
             "priced_queries": len(costs),
             "total_cost_usd": round(sum(costs), 8) if costs else None,
-            "mean_cost_per_query_usd": round(sum(costs) / len(costs), 8) if costs else None,
+            "mean_cost_per_query_usd": round(sum(costs) / len(costs), 8)
+            if costs
+            else None,
         },
     }

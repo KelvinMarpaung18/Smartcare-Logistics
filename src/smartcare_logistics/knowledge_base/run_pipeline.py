@@ -4,8 +4,8 @@ Memproses seluruh 10 dokumen PDF, melakukan chunking optimal,
 menghasilkan vektor embedding E5, mengisi ChromaDB, dan membangun indeks BM25.
 """
 
+from .config import DEFAULT_CHUNK_OVERLAP, DEFAULT_CHUNK_SIZE
 from .pipeline import KnowledgeBasePipeline
-from .config import DEFAULT_CHUNK_SIZE, DEFAULT_CHUNK_OVERLAP
 
 
 def main():

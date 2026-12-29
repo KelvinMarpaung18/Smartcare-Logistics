@@ -14,25 +14,24 @@ Seluruh data operasional awal pada SQLite merupakan DATA SIMULASI untuk keperlua
 pengembangan dan pengujian T04, bukan data operasional fasilitas kesehatan yang sebenarnya.
 """
 
-from contextlib import redirect_stdout
 import io
 import logging
 import os
+from contextlib import redirect_stdout
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Dict, List, Literal, Optional
+
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from pydantic import BaseModel, ConfigDict, Field
 
-logger = logging.getLogger(__name__)
-
 from smartcare_logistics.database import (
     DEFAULT_DB_PATH,
+    SIMULATION_DATA_NOTICE,
     OperationalDatabase,
     RecordNotFoundError,
-    SIMULATION_DATA_NOTICE,
-    ValidationError as DBValidationError,
 )
+from smartcare_logistics.database import ValidationError as DBValidationError
 from smartcare_logistics.search import (
     C_MIN,
     GRAPH,
@@ -46,6 +45,8 @@ from smartcare_logistics.solver import (
     backtracking_search,
     create_medical_fleet_csp,
 )
+
+logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from smartcare_logistics.knowledge_base.retriever import KnowledgeBaseRetriever
@@ -71,8 +72,14 @@ class OrderItemInput(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    item_id: str = Field(..., min_length=1, description="ID unik item inventaris (misal 'INV_VAC_DPT_01').")
-    quantity: int = Field(..., gt=0, description="Jumlah unit yang dikirim (bilangan bulat > 0).")
+    item_id: str = Field(
+        ...,
+        min_length=1,
+        description="ID unik item inventaris (misal 'INV_VAC_DPT_01').",
+    )
+    quantity: int = Field(
+        ..., gt=0, description="Jumlah unit yang dikirim (bilangan bulat > 0)."
+    )
     estimated_unit_weight_kg: Optional[float] = Field(
         default=None,
         gt=0.0,
@@ -111,7 +118,9 @@ def _error_payload(
     return MCPToolErrorPayload.model_validate(payload).model_dump()
 
 
-def _estimate_item_unit_weight(inv_item: Dict[str, Any], override_kg: Optional[float]) -> float:
+def _estimate_item_unit_weight(
+    inv_item: Dict[str, Any], override_kg: Optional[float]
+) -> float:
     if override_kg is not None:
         return float(override_kg)
     unit_key = str(inv_item.get("unit", "")).strip().lower()
@@ -139,7 +148,9 @@ def create_mcp_server(
     else:
         db.init_schema()
 
-    retriever_holder: Dict[str, Optional["KnowledgeBaseRetriever"]] = {"instance": retriever}
+    retriever_holder: Dict[str, Optional["KnowledgeBaseRetriever"]] = {
+        "instance": retriever
+    }
 
     def _get_retriever() -> "KnowledgeBaseRetriever":
         if retriever_holder["instance"] is None:
@@ -147,13 +158,18 @@ def create_mcp_server(
             os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
             with redirect_stdout(io.StringIO()):
                 from smartcare_logistics.knowledge_base import embedding as kb_embedding
-                from smartcare_logistics.knowledge_base import retriever as kb_retriever_mod
+                from smartcare_logistics.knowledge_base import (
+                    retriever as kb_retriever_mod,
+                )
 
                 retriever_cls = kb_retriever_mod.KnowledgeBaseRetriever
-                is_default_retriever = getattr(retriever_cls, "__module__", "").startswith(
-                    "smartcare_logistics.knowledge_base"
-                )
-                if is_default_retriever and os.environ.get("SMARTCARE_ALLOW_HF_DOWNLOAD", "").strip() != "1":
+                is_default_retriever = getattr(
+                    retriever_cls, "__module__", ""
+                ).startswith("smartcare_logistics.knowledge_base")
+                if (
+                    is_default_retriever
+                    and os.environ.get("SMARTCARE_ALLOW_HF_DOWNLOAD", "").strip() != "1"
+                ):
                     avail = kb_embedding.check_embedding_model_availability()
                     if not avail["available"]:
                         raise kb_embedding.EmbeddingModelNotReadyError(avail["message"])
@@ -207,22 +223,33 @@ def create_mcp_server(
         ] = None,
         cold_chain_only: Annotated[
             bool,
-            Field(default=False, description="Jika True, hanya mengembalikan item yang membutuhkan rantai dingin."),
+            Field(
+                default=False,
+                description="Jika True, hanya mengembalikan item yang membutuhkan rantai dingin.",
+            ),
         ] = False,
     ) -> Dict[str, Any]:
         try:
             resolved_facility: Optional[Dict[str, Any]] = None
             if facility is not None:
                 if not facility.strip():
-                    return _error_payload("INVALID_FACILITY", "Parameter 'facility' tidak boleh string kosong.")
+                    return _error_payload(
+                        "INVALID_FACILITY",
+                        "Parameter 'facility' tidak boleh string kosong.",
+                    )
                 resolved_facility = db.get_facility(facility)
 
             if item_query is not None and not item_query.strip():
-                return _error_payload("INVALID_ITEM_QUERY", "Parameter 'item_query' tidak boleh string kosong.")
+                return _error_payload(
+                    "INVALID_ITEM_QUERY",
+                    "Parameter 'item_query' tidak boleh string kosong.",
+                )
 
             rows = db.check_inventory_stock(
                 item_query=item_query,
-                facility_id_or_code=resolved_facility["facility_id"] if resolved_facility else None,
+                facility_id_or_code=resolved_facility["facility_id"]
+                if resolved_facility
+                else None,
                 category=category,
                 cold_chain_only=cold_chain_only,
             )
@@ -270,7 +297,9 @@ def create_mcp_server(
                 "status": "OK",
                 "is_simulation_data": True,
                 "simulation_notice": SIMULATION_DATA_NOTICE,
-                "facility_filter": resolved_facility["facility_id"] if resolved_facility else None,
+                "facility_filter": resolved_facility["facility_id"]
+                if resolved_facility
+                else None,
                 "total_items": len(formatted_items),
                 "items": formatted_items,
             }
@@ -280,7 +309,9 @@ def create_mcp_server(
             return _error_payload("VALIDATION_ERROR", str(exc))
         except Exception as exc:
             logger.exception("Kesalahan internal pada check_inventory_stock")
-            raise ToolError("Terjadi kesalahan internal saat memeriksa stok inventaris.") from exc
+            raise ToolError(
+                "Terjadi kesalahan internal saat memeriksa stok inventaris."
+            ) from exc
 
     # ------------------------------------------------------------------
     # TOOL 2: get_shipment_status
@@ -295,11 +326,17 @@ def create_mcp_server(
     def get_shipment_status(
         shipment_id: Annotated[
             str,
-            Field(..., min_length=1, description="ID pengiriman (misal 'SHP-SIM-0001' atau 'SHP-SIM-0002')."),
+            Field(
+                ...,
+                min_length=1,
+                description="ID pengiriman (misal 'SHP-SIM-0001' atau 'SHP-SIM-0002').",
+            ),
         ],
     ) -> Dict[str, Any]:
         if not shipment_id.strip():
-            return _error_payload("INVALID_SHIPMENT_ID", "shipment_id tidak boleh kosong.")
+            return _error_payload(
+                "INVALID_SHIPMENT_ID", "shipment_id tidak boleh kosong."
+            )
         try:
             shp = db.get_shipment_status(shipment_id)
             return {
@@ -348,7 +385,9 @@ def create_mcp_server(
             return _error_payload("INVALID_SHIPMENT_ID", str(exc))
         except Exception as exc:
             logger.exception("Kesalahan internal pada get_shipment_status")
-            raise ToolError("Terjadi kesalahan internal saat mengambil status pengiriman.") from exc
+            raise ToolError(
+                "Terjadi kesalahan internal saat mengambil status pengiriman."
+            ) from exc
 
     # ------------------------------------------------------------------
     # TOOL 3: create_distribution_order
@@ -364,19 +403,34 @@ def create_mcp_server(
     def create_distribution_order(
         origin_facility: Annotated[
             str,
-            Field(..., min_length=1, description="facility_id, facility_code, atau node graf fasilitas asal (misal 'FAC_S0_BALIGE')."),
+            Field(
+                ...,
+                min_length=1,
+                description="facility_id, facility_code, atau node graf fasilitas asal (misal 'FAC_S0_BALIGE').",
+            ),
         ],
         destination_facility: Annotated[
             str,
-            Field(..., min_length=1, description="facility_id, facility_code, atau node graf fasilitas tujuan (misal 'FAC_S1_PORSEA')."),
+            Field(
+                ...,
+                min_length=1,
+                description="facility_id, facility_code, atau node graf fasilitas tujuan (misal 'FAC_S1_PORSEA').",
+            ),
         ],
         items: Annotated[
             List[OrderItemInput],
-            Field(..., min_length=1, description="Daftar item & jumlah yang dikirim (minimal 1 item)."),
+            Field(
+                ...,
+                min_length=1,
+                description="Daftar item & jumlah yang dikirim (minimal 1 item).",
+            ),
         ],
         vehicle_id: Annotated[
             Optional[str],
-            Field(default=None, description="Opsional: vehicle_id atau vehicle_name armada yang ditugaskan."),
+            Field(
+                default=None,
+                description="Opsional: vehicle_id atau vehicle_name armada yang ditugaskan.",
+            ),
         ] = None,
         priority_level: Annotated[
             Literal["EMERGENCY", "URGENT", "NORMAL"],
@@ -530,28 +584,39 @@ def create_mcp_server(
                     "simulation_notice": SIMULATION_DATA_NOTICE,
                     "total_estimated_weight_kg": total_weight_kg,
                     "vehicle_max_payload_kg": (
-                        float(resolved_vehicle["max_payload_kg"]) if resolved_vehicle else None
+                        float(resolved_vehicle["max_payload_kg"])
+                        if resolved_vehicle
+                        else None
                     ),
                     "proposed_order": {
                         "origin_facility": origin_fac["facility_id"],
                         "origin_name": origin_fac["name"],
                         "destination_facility": dest_fac["facility_id"],
                         "destination_name": dest_fac["name"],
-                        "vehicle_id": resolved_vehicle["vehicle_id"] if resolved_vehicle else None,
-                        "vehicle_name": resolved_vehicle["vehicle_name"] if resolved_vehicle else None,
+                        "vehicle_id": resolved_vehicle["vehicle_id"]
+                        if resolved_vehicle
+                        else None,
+                        "vehicle_name": resolved_vehicle["vehicle_name"]
+                        if resolved_vehicle
+                        else None,
                         "planned_route": planned_route,
                         "total_distance_km": total_distance_km,
                         "priority_level": priority_level,
                         "notes": notes,
                         "shipment_id": shipment_id,
-                        "items": [{"item_id": it.item_id, "quantity": it.quantity} for it in items],
+                        "items": [
+                            {"item_id": it.item_id, "quantity": it.quantity}
+                            for it in items
+                        ],
                     },
                 }
 
             created = db.create_shipment(
                 origin_facility_id=origin_fac["facility_id"],
                 destination_facility_id=dest_fac["facility_id"],
-                items=[{"item_id": it.item_id, "quantity": it.quantity} for it in items],
+                items=[
+                    {"item_id": it.item_id, "quantity": it.quantity} for it in items
+                ],
                 vehicle_id=resolved_vehicle["vehicle_id"] if resolved_vehicle else None,
                 planned_route=planned_route,
                 total_distance_km=total_distance_km,
@@ -566,7 +631,9 @@ def create_mcp_server(
                 "simulation_notice": SIMULATION_DATA_NOTICE,
                 "total_estimated_weight_kg": total_weight_kg,
                 "vehicle_max_payload_kg": (
-                    float(resolved_vehicle["max_payload_kg"]) if resolved_vehicle else None
+                    float(resolved_vehicle["max_payload_kg"])
+                    if resolved_vehicle
+                    else None
                 ),
                 "shipment": created,
             }
@@ -576,7 +643,9 @@ def create_mcp_server(
             return _error_payload("VALIDATION_ERROR", str(exc))
         except Exception as exc:
             logger.exception("Kesalahan internal pada create_distribution_order")
-            raise ToolError("Terjadi kesalahan internal saat membuat pesanan distribusi.") from exc
+            raise ToolError(
+                "Terjadi kesalahan internal saat membuat pesanan distribusi."
+            ) from exc
 
     # ------------------------------------------------------------------
     # TOOL 4: optimize_delivery_route (Milestone 1)
@@ -607,15 +676,26 @@ def create_mcp_server(
     def optimize_delivery_route(
         origin_node: Annotated[
             str,
-            Field(..., min_length=1, description="Node graf asal (S0–S7) atau facility_code terpetakan (misal 'S0')."),
+            Field(
+                ...,
+                min_length=1,
+                description="Node graf asal (S0–S7) atau facility_code terpetakan (misal 'S0').",
+            ),
         ],
         destination_node: Annotated[
             str,
-            Field(..., min_length=1, description="Node graf tujuan (S0–S7) atau facility_code terpetakan (misal 'S1')."),
+            Field(
+                ...,
+                min_length=1,
+                description="Node graf tujuan (S0–S7) atau facility_code terpetakan (misal 'S1').",
+            ),
         ],
         algorithm: Annotated[
             Literal["astar", "ucs", "both"],
-            Field(default="astar", description="Algoritma pencarian M1: 'astar', 'ucs', atau 'both'."),
+            Field(
+                default="astar",
+                description="Algoritma pencarian M1: 'astar', 'ucs', atau 'both'.",
+            ),
         ] = "astar",
     ) -> Dict[str, Any]:
         orig = _resolve_graph_node(origin_node)
@@ -651,7 +731,9 @@ def create_mcp_server(
 
             if algorithm in ("astar", "both"):
                 heuristic = compute_admissible_heuristic(GRAPH, dest)
-                astar_path, astar_cost, astar_exp = a_star_search(GRAPH, orig, dest, heuristic)
+                astar_path, astar_cost, astar_exp = a_star_search(
+                    GRAPH, orig, dest, heuristic
+                )
                 if astar_path is None:
                     return _error_payload(
                         "NO_ROUTE_FOUND",
@@ -680,13 +762,17 @@ def create_mcp_server(
             }
             if "ucs" in results and "astar" in results:
                 response["comparison"] = {
-                    "cost_identical": results["ucs"]["total_distance_km"] == results["astar"]["total_distance_km"],
-                    "nodes_saved_by_astar": results["ucs"]["nodes_explored"] - results["astar"]["nodes_explored"],
+                    "cost_identical": results["ucs"]["total_distance_km"]
+                    == results["astar"]["total_distance_km"],
+                    "nodes_saved_by_astar": results["ucs"]["nodes_explored"]
+                    - results["astar"]["nodes_explored"],
                 }
             return response
         except Exception as exc:
             logger.exception("Kesalahan internal pada optimize_delivery_route")
-            raise ToolError("Terjadi kesalahan internal saat mengoptimasi rute pengiriman.") from exc
+            raise ToolError(
+                "Terjadi kesalahan internal saat mengoptimasi rute pengiriman."
+            ) from exc
 
     # ------------------------------------------------------------------
     # TOOL 5: allocate_coldchain_fleet (Milestone 2)
@@ -703,31 +789,53 @@ def create_mcp_server(
     def allocate_coldchain_fleet(
         destination_facilities: Annotated[
             List[str],
-            Field(..., min_length=1, description="Daftar fasilitas kesehatan tujuan (tanpa duplikasi)."),
+            Field(
+                ...,
+                min_length=1,
+                description="Daftar fasilitas kesehatan tujuan (tanpa duplikasi).",
+            ),
         ],
         cold_chain_required_facilities: Annotated[
             Optional[List[str]],
-            Field(default=None, description="Daftar fasilitas tujuan yang wajib dilayani armada cold-chain."),
+            Field(
+                default=None,
+                description="Daftar fasilitas tujuan yang wajib dilayani armada cold-chain.",
+            ),
         ] = None,
         deep_freeze_required_facilities: Annotated[
             Optional[List[str]],
-            Field(default=None, description="Daftar fasilitas tujuan yang wajib dilayani armada deep-freezer (<= -15°C)."),
+            Field(
+                default=None,
+                description="Daftar fasilitas tujuan yang wajib dilayani armada deep-freezer (<= -15°C).",
+            ),
         ] = None,
         required_payload_kg: Annotated[
             Optional[Dict[str, float]],
-            Field(default=None, description="Pemetaan fasilitas -> estimasi bobot muatan (kg) yang harus ditampung armada."),
+            Field(
+                default=None,
+                description="Pemetaan fasilitas -> estimasi bobot muatan (kg) yang harus ditampung armada.",
+            ),
         ] = None,
         forbidden_assignments: Annotated[
             Optional[Dict[str, List[str]]],
-            Field(default=None, description="Batasan unary tambahan: pemetaan fasilitas -> daftar kendaraan terlarang."),
+            Field(
+                default=None,
+                description="Batasan unary tambahan: pemetaan fasilitas -> daftar kendaraan terlarang.",
+            ),
         ] = None,
         only_available_vehicles: Annotated[
             bool,
-            Field(default=True, description="Jika True, hanya mempertimbangkan armada berstatus AVAILABLE di SQLite."),
+            Field(
+                default=True,
+                description="Jika True, hanya mempertimbangkan armada berstatus AVAILABLE di SQLite.",
+            ),
         ] = True,
         candidate_vehicles: Annotated[
             Optional[List[str]],
-            Field(default=None, description="Opsional: daftar nama/ID armada kandidat spesifik untuk skenario uji."),
+            Field(
+                default=None,
+                description="Opsional: daftar nama/ID armada kandidat spesifik untuk skenario uji.",
+            ),
         ] = None,
     ) -> Dict[str, Any]:
         try:
@@ -808,7 +916,9 @@ def create_mcp_server(
                             "INVALID_VEHICLE",
                             "candidate_vehicles tidak boleh berisi string kosong.",
                         )
-                    veh = db_vehicle_by_name.get(cv_clean) or db_vehicle_by_id.get(cv_clean)
+                    veh = db_vehicle_by_name.get(cv_clean) or db_vehicle_by_id.get(
+                        cv_clean
+                    )
                     if veh is None:
                         return _error_payload(
                             "UNKNOWN_VEHICLE",
@@ -831,11 +941,13 @@ def create_mcp_server(
                     excluded_unavailable.append(f"{v['vehicle_name']} ({v['status']})")
                     continue
                 if v["status"] != "AVAILABLE":
-                    non_available_included.append({
-                        "vehicle_id": v["vehicle_id"],
-                        "vehicle_name": v["vehicle_name"],
-                        "status": v["status"],
-                    })
+                    non_available_included.append(
+                        {
+                            "vehicle_id": v["vehicle_id"],
+                            "vehicle_name": v["vehicle_name"],
+                            "status": v["status"],
+                        }
+                    )
                 vehicle_records.append(v)
 
             if not vehicle_records:
@@ -869,7 +981,9 @@ def create_mcp_server(
                         "INVALID_PAYLOAD_REQUIREMENT",
                         f"required_payload_kg untuk '{raw_fac}' harus > 0.",
                     )
-                norm_label = _normalize_constraint_facility(raw_fac, "required_payload_kg")
+                norm_label = _normalize_constraint_facility(
+                    raw_fac, "required_payload_kg"
+                )
                 if norm_label in payload_req_map:
                     return _error_payload(
                         "DUPLICATE_CONSTRAINT_FACILITY",
@@ -879,8 +993,12 @@ def create_mcp_server(
 
             explicit_forbidden: Dict[str, List[str]] = {}
             for raw_fac, bad_vehicles in (forbidden_assignments or {}).items():
-                norm_label = _normalize_constraint_facility(raw_fac, "forbidden_assignments")
-                norm_bad_vehicles: List[str] = explicit_forbidden.setdefault(norm_label, [])
+                norm_label = _normalize_constraint_facility(
+                    raw_fac, "forbidden_assignments"
+                )
+                norm_bad_vehicles: List[str] = explicit_forbidden.setdefault(
+                    norm_label, []
+                )
                 for bv in bad_vehicles:
                     bv_clean = (bv or "").strip()
                     if not bv_clean:
@@ -888,7 +1006,9 @@ def create_mcp_server(
                             "INVALID_VEHICLE",
                             f"forbidden_assignments untuk '{raw_fac}' tidak boleh berisi nama kendaraan kosong.",
                         )
-                    veh = db_vehicle_by_name.get(bv_clean) or db_vehicle_by_id.get(bv_clean)
+                    veh = db_vehicle_by_name.get(bv_clean) or db_vehicle_by_id.get(
+                        bv_clean
+                    )
                     if veh is None:
                         return _error_payload(
                             "UNKNOWN_VEHICLE",
@@ -910,7 +1030,11 @@ def create_mcp_server(
                     for v in vehicle_records:
                         v_min = float(v["min_temp_c"])
                         v_max = float(v["max_temp_c"])
-                        if int(v["supports_cold_chain"]) != 1 or v_min > -15.0 or v_max < -25.0:
+                        if (
+                            int(v["supports_cold_chain"]) != 1
+                            or v_min > -15.0
+                            or v_max < -25.0
+                        ):
                             restricted.append(v["vehicle_name"])
                 else:
                     # ColdChain_Van_A (-25 s.d. -15°C) khusus hanya untuk muatan beku
@@ -922,7 +1046,11 @@ def create_mcp_server(
                     for v in vehicle_records:
                         v_min = float(v["min_temp_c"])
                         v_max = float(v["max_temp_c"])
-                        if int(v["supports_cold_chain"]) != 1 or v_min > 8.0 or v_max < 2.0:
+                        if (
+                            int(v["supports_cold_chain"]) != 1
+                            or v_min > 8.0
+                            or v_max < 2.0
+                        ):
                             restricted.append(v["vehicle_name"])
 
                 if hosp in payload_req_map:
@@ -975,20 +1103,29 @@ def create_mcp_server(
 
             assignments_detail = []
             for hosp, v_name in solution.items():
-                v_meta = next((v for v in vehicle_records if v["vehicle_name"] == v_name), {})
+                v_meta = next(
+                    (v for v in vehicle_records if v["vehicle_name"] == v_name), {}
+                )
                 fac_meta = label_to_facility[hosp]
-                assignments_detail.append({
-                    "facility": hosp,
-                    "facility_id": fac_meta["facility_id"],
-                    "facility_code": fac_meta["facility_code"],
-                    "vehicle_id": v_meta.get("vehicle_id", v_name),
-                    "vehicle_name": v_name,
-                    "vehicle_type": v_meta.get("vehicle_type"),
-                    "vehicle_status": v_meta.get("status"),
-                    "supports_cold_chain": bool(v_meta.get("supports_cold_chain", 0)),
-                    "temp_range_c": [v_meta.get("min_temp_c"), v_meta.get("max_temp_c")],
-                    "max_payload_kg": v_meta.get("max_payload_kg"),
-                })
+                assignments_detail.append(
+                    {
+                        "facility": hosp,
+                        "facility_id": fac_meta["facility_id"],
+                        "facility_code": fac_meta["facility_code"],
+                        "vehicle_id": v_meta.get("vehicle_id", v_name),
+                        "vehicle_name": v_name,
+                        "vehicle_type": v_meta.get("vehicle_type"),
+                        "vehicle_status": v_meta.get("status"),
+                        "supports_cold_chain": bool(
+                            v_meta.get("supports_cold_chain", 0)
+                        ),
+                        "temp_range_c": [
+                            v_meta.get("min_temp_c"),
+                            v_meta.get("max_temp_c"),
+                        ],
+                        "max_payload_kg": v_meta.get("max_payload_kg"),
+                    }
+                )
 
             response_payload: Dict[str, Any] = {
                 "ok": True,
@@ -1006,19 +1143,25 @@ def create_mcp_server(
                 "solver_stats": stats,
             }
             if non_available_included:
-                response_payload["non_available_vehicles_included"] = non_available_included
+                response_payload["non_available_vehicles_included"] = (
+                    non_available_included
+                )
                 response_payload["availability_warning"] = (
                     "Mode simulasi (only_available_vehicles=False): sebagian armada berstatus non-AVAILABLE "
                     "ikut dipertimbangkan sambil tetap menegakkan seluruh batasan keselamatan cold-chain dan CSP."
                 )
             return response_payload
         except RecordNotFoundError as exc:
-            return _error_payload("INVALID_FACILITY_REFERENCE", str(exc), status="NOT_FOUND")
+            return _error_payload(
+                "INVALID_FACILITY_REFERENCE", str(exc), status="NOT_FOUND"
+            )
         except DBValidationError as exc:
             return _error_payload("INVALID_CONSTRAINT_INPUT", str(exc))
         except Exception as exc:
             logger.exception("Kesalahan internal pada allocate_coldchain_fleet")
-            raise ToolError("Terjadi kesalahan internal saat menjalankan alokasi armada CSP.") from exc
+            raise ToolError(
+                "Terjadi kesalahan internal saat menjalankan alokasi armada CSP."
+            ) from exc
 
     # ------------------------------------------------------------------
     # TOOL 6: search_policy_knowledge_base (Milestone 3)
@@ -1034,19 +1177,34 @@ def create_mcp_server(
     def search_policy_knowledge_base(
         query: Annotated[
             str,
-            Field(..., min_length=1, description="Pertanyaan kebijakan, regulasi, atau SOP cold-chain."),
+            Field(
+                ...,
+                min_length=1,
+                description="Pertanyaan kebijakan, regulasi, atau SOP cold-chain.",
+            ),
         ],
         mode: Annotated[
             Literal["hybrid", "dense", "bm25"],
-            Field(default="hybrid", description="Mode retrieval M3: 'hybrid', 'dense', atau 'bm25'."),
+            Field(
+                default="hybrid",
+                description="Mode retrieval M3: 'hybrid', 'dense', atau 'bm25'.",
+            ),
         ] = "hybrid",
         top_k: Annotated[
             int,
-            Field(default=5, ge=1, le=10, description="Jumlah maksimal potongan dokumen (1–10)."),
+            Field(
+                default=5,
+                ge=1,
+                le=10,
+                description="Jumlah maksimal potongan dokumen (1–10).",
+            ),
         ] = 5,
         document_id: Annotated[
             Optional[str],
-            Field(default=None, description="Opsional: filter ke dokumen tertentu (misal 'DOC01'..'DOC10')."),
+            Field(
+                default=None,
+                description="Opsional: filter ke dokumen tertentu (misal 'DOC01'..'DOC10').",
+            ),
         ] = None,
     ) -> Dict[str, Any]:
         if not query.strip():
@@ -1054,7 +1212,11 @@ def create_mcp_server(
                 "EMPTY_QUERY",
                 "Query tidak boleh kosong.",
                 status="OUT_OF_DOMAIN",
-                extra={"rejected": True, "has_sufficient_evidence": False, "citations": []},
+                extra={
+                    "rejected": True,
+                    "has_sufficient_evidence": False,
+                    "citations": [],
+                },
             )
 
         where_filter: Optional[Dict[str, Any]] = None
@@ -1070,7 +1232,9 @@ def create_mcp_server(
                 where_filter=where_filter,
             )
 
-            status = res.get("status", "OUT_OF_DOMAIN" if res.get("is_out_of_domain") else "OK")
+            status = res.get(
+                "status", "OUT_OF_DOMAIN" if res.get("is_out_of_domain") else "OK"
+            )
             rejected = bool(res.get("rejected", status != "OK"))
 
             if rejected or not res.get("results"):
@@ -1078,10 +1242,14 @@ def create_mcp_server(
                     "ok": False,
                     "status": status,
                     "rejected": True,
-                    "is_out_of_domain": bool(res.get("is_out_of_domain", status == "OUT_OF_DOMAIN")),
+                    "is_out_of_domain": bool(
+                        res.get("is_out_of_domain", status == "OUT_OF_DOMAIN")
+                    ),
                     "has_sufficient_evidence": False,
                     "error_code": status,
-                    "message": res.get("rejection_reason") or res.get("warning") or "Bukti tidak ditemukan.",
+                    "message": res.get("rejection_reason")
+                    or res.get("warning")
+                    or "Bukti tidak ditemukan.",
                     "top_similarity": float(res.get("top_similarity", 0.0)),
                     "latency_ms": float(res.get("latency_ms", 0.0)),
                     "source_module": "smartcare_logistics.knowledge_base.retriever (Milestone 3)",
@@ -1097,18 +1265,31 @@ def create_mcp_server(
                     score = item.get("similarity")
                 if score is None:
                     score = item.get("bm25_score")
-                citations.append({
-                    "rank": idx,
-                    "document_id": meta.get("document_id", "UNKNOWN"),
-                    "document_name": meta.get("file_name", meta.get("source", "UNKNOWN")),
-                    "document_title": meta.get("title", ""),
-                    "page_number": meta.get("page_start", meta.get("page_number")),
-                    "chunk_id": item.get("chunk_id"),
-                    "retrieval_score": round(float(score), 4) if score is not None else None,
-                    "dense_similarity": round(float(item.get("dense_similarity", item.get("similarity", 0.0))), 4),
-                    "bm25_score": round(float(item.get("bm25_score", 0.0)), 4),
-                    "excerpt": item.get("text", ""),
-                })
+                citations.append(
+                    {
+                        "rank": idx,
+                        "document_id": meta.get("document_id", "UNKNOWN"),
+                        "document_name": meta.get(
+                            "file_name", meta.get("source", "UNKNOWN")
+                        ),
+                        "document_title": meta.get("title", ""),
+                        "page_number": meta.get("page_start", meta.get("page_number")),
+                        "chunk_id": item.get("chunk_id"),
+                        "retrieval_score": round(float(score), 4)
+                        if score is not None
+                        else None,
+                        "dense_similarity": round(
+                            float(
+                                item.get(
+                                    "dense_similarity", item.get("similarity", 0.0)
+                                )
+                            ),
+                            4,
+                        ),
+                        "bm25_score": round(float(item.get("bm25_score", 0.0)), 4),
+                        "excerpt": item.get("text", ""),
+                    }
+                )
 
             return {
                 "ok": True,
@@ -1136,10 +1317,14 @@ def create_mcp_server(
                     },
                 )
             logger.exception("Kesalahan internal pada search_policy_knowledge_base")
-            raise ToolError("Terjadi kesalahan internal saat mencari Knowledge Base.") from exc
+            raise ToolError(
+                "Terjadi kesalahan internal saat mencari Knowledge Base."
+            ) from exc
         except Exception as exc:
             logger.exception("Kesalahan internal pada search_policy_knowledge_base")
-            raise ToolError("Terjadi kesalahan internal saat mencari Knowledge Base.") from exc
+            raise ToolError(
+                "Terjadi kesalahan internal saat mencari Knowledge Base."
+            ) from exc
 
     return mcp
 

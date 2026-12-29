@@ -8,8 +8,8 @@ mendukung override melalui `SMARTCARE_GEMINI_MODEL` maupun `--model`), pembacaan
 tanpa pernah menuliskan atau mencetak API key ke log maupun repr.
 """
 
-from dataclasses import dataclass, field
 import os
+from dataclasses import dataclass, field
 from typing import Any, Dict, Mapping, Optional
 
 from google import genai
@@ -23,13 +23,15 @@ DEFAULT_GEMINI_TIMEOUT_SECONDS = 60.0
 DEFAULT_GEMINI_TEMPERATURE = 0.1
 DEFAULT_GEMINI_TOP_P = 0.9
 
-_PLACEHOLDER_KEYS = frozenset({
-    "your_gemini_api_key_here",
-    "changeme",
-    "replace_me",
-    "none",
-    "null",
-})
+_PLACEHOLDER_KEYS = frozenset(
+    {
+        "your_gemini_api_key_here",
+        "changeme",
+        "replace_me",
+        "none",
+        "null",
+    }
+)
 
 
 class GeminiConfigurationError(ValueError):
@@ -67,7 +69,9 @@ class AgentConfig:
         if not self.model_name or not self.model_name.strip():
             raise GeminiConfigurationError("model_name tidak boleh kosong.")
         if self.max_iterations < 1 or self.max_iterations > 25:
-            raise GeminiConfigurationError("max_iterations harus berada pada rentang 1 s/d 25.")
+            raise GeminiConfigurationError(
+                "max_iterations harus berada pada rentang 1 s/d 25."
+            )
         if self.mcp_startup_timeout_seconds <= 0:
             raise GeminiConfigurationError("mcp_startup_timeout_seconds harus > 0.")
         if self.mcp_call_timeout_seconds <= 0:
@@ -75,9 +79,13 @@ class AgentConfig:
         if self.gemini_timeout_seconds <= 0:
             raise GeminiConfigurationError("gemini_timeout_seconds harus > 0.")
         if not (0.0 <= self.temperature <= 2.0):
-            raise GeminiConfigurationError("temperature harus berada pada rentang 0.0 s/d 2.0.")
+            raise GeminiConfigurationError(
+                "temperature harus berada pada rentang 0.0 s/d 2.0."
+            )
         if not (0.0 < self.top_p <= 1.0):
-            raise GeminiConfigurationError("top_p harus berada pada rentang (0.0, 1.0].")
+            raise GeminiConfigurationError(
+                "top_p harus berada pada rentang (0.0, 1.0]."
+            )
 
     def __repr__(self) -> str:
         return (
@@ -104,11 +112,15 @@ class AgentConfig:
         """
         env = environ if environ is not None else os.environ
         raw_key = env.get("GEMINI_API_KEY")
-        cleaned_key = raw_key.strip() if isinstance(raw_key, str) and raw_key.strip() else None
+        cleaned_key = (
+            raw_key.strip() if isinstance(raw_key, str) and raw_key.strip() else None
+        )
 
         model_name = (env.get("SMARTCARE_GEMINI_MODEL") or DEFAULT_GEMINI_MODEL).strip()
         try:
-            max_iter = int(env.get("SMARTCARE_AGENT_MAX_ITERATIONS") or DEFAULT_MAX_ITERATIONS)
+            max_iter = int(
+                env.get("SMARTCARE_AGENT_MAX_ITERATIONS") or DEFAULT_MAX_ITERATIONS
+            )
             mcp_startup_to = float(
                 env.get("SMARTCARE_MCP_STARTUP_TIMEOUT_SECONDS")
                 or DEFAULT_MCP_STARTUP_TIMEOUT_SECONDS
@@ -117,7 +129,9 @@ class AgentConfig:
                 env.get("SMARTCARE_MCP_CALL_TIMEOUT_SECONDS")
                 or DEFAULT_MCP_CALL_TIMEOUT_SECONDS
             )
-            gemini_to = float(env.get("GEMINI_TIMEOUT_SECONDS") or DEFAULT_GEMINI_TIMEOUT_SECONDS)
+            gemini_to = float(
+                env.get("GEMINI_TIMEOUT_SECONDS") or DEFAULT_GEMINI_TIMEOUT_SECONDS
+            )
             raw_temp = env.get("SMARTCARE_GEMINI_TEMPERATURE")
             temperature = (
                 float(raw_temp)

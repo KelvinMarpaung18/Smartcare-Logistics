@@ -86,7 +86,9 @@ class TesseractOCRExtractor:
         self.timeout_seconds = timeout_seconds
         self.psm = psm
         self.dpi = dpi
-        self.cache_dir: Optional[Path] = Path(cache_dir) if cache_dir is not None else None
+        self.cache_dir: Optional[Path] = (
+            Path(cache_dir) if cache_dir is not None else None
+        )
         self.use_cache = use_cache
         self.write_cache = write_cache
         self.min_tsv_words = 15
@@ -193,7 +195,9 @@ class TesseractOCRExtractor:
             "ocr_languages": self.languages,
             "ocr_text": ocr_text,
         }
-        cache_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        cache_path.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
         return cache_path
 
     def is_target_page(self, doc_id: str, page_number: int) -> bool:
@@ -266,7 +270,9 @@ class TesseractOCRExtractor:
                 continue
             installed_langs.add(token)
 
-        missing_langs = [lang for lang in self._required_languages() if lang not in installed_langs]
+        missing_langs = [
+            lang for lang in self._required_languages() if lang not in installed_langs
+        ]
         if missing_langs:
             msg = (
                 f"Peringatan OCR: Paket bahasa Tesseract {', '.join(missing_langs)} tidak tersedia "
@@ -290,7 +296,9 @@ class TesseractOCRExtractor:
             return min(self.scale, 2.0)
         return self.scale
 
-    def preprocess_image(self, image_bgr: np.ndarray, scale: Optional[float] = None) -> np.ndarray:
+    def preprocess_image(
+        self, image_bgr: np.ndarray, scale: Optional[float] = None
+    ) -> np.ndarray:
         """
         Pra-pemrosesan gambar umum dengan OpenCV untuk memperjelas teks:
         grayscale, pembesaran cubic adaptif, dan penambahan tepi putih (quiet border).
@@ -313,7 +321,9 @@ class TesseractOCRExtractor:
         gray = cv2.copyMakeBorder(gray, 20, 20, 20, 20, cv2.BORDER_CONSTANT, value=255)
         return gray
 
-    def _run_tesseract(self, image_gray: np.ndarray, psm: int, extra_args: Tuple[str, ...] = ()) -> str:
+    def _run_tesseract(
+        self, image_gray: np.ndarray, psm: int, extra_args: Tuple[str, ...] = ()
+    ) -> str:
         """Menjalankan Tesseract CLI pada array gambar grayscale yang sudah diproses."""
         if not self._resolved_cmd or image_gray.size == 0:
             return ""
@@ -323,7 +333,9 @@ class TesseractOCRExtractor:
             with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp_file:
                 tmp_path = Path(tmp_file.name)
             if not cv2.imwrite(str(tmp_path), image_gray):
-                self._emit_warning("Peringatan OCR: OpenCV gagal menyimpan gambar sementara untuk Tesseract.")
+                self._emit_warning(
+                    "Peringatan OCR: OpenCV gagal menyimpan gambar sementara untuk Tesseract."
+                )
                 return ""
 
             proc = subprocess.run(
@@ -353,7 +365,9 @@ class TesseractOCRExtractor:
                 return ""
             return proc.stdout
         except (OSError, subprocess.SubprocessError) as exc:
-            self._emit_warning(f"Peringatan OCR: Eksekusi Tesseract gagal ({exc}). OCR dilewati.")
+            self._emit_warning(
+                f"Peringatan OCR: Eksekusi Tesseract gagal ({exc}). OCR dilewati."
+            )
             return ""
         finally:
             if tmp_path is not None:
@@ -370,13 +384,17 @@ class TesseractOCRExtractor:
         """Membaca potongan gambar kecil (sel tabel / label / baris) dengan OpenCV + Tesseract."""
         if image is None or image.size == 0:
             return ""
-        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image.copy()
+        gray = (
+            cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image.copy()
+        )
         sc = self.scale if scale is None else scale
         if sc != 1.0:
             gray = cv2.resize(gray, None, fx=sc, fy=sc, interpolation=cv2.INTER_CUBIC)
         if binarize:
             _, gray = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-        gray = cv2.copyMakeBorder(gray, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=255)
+        gray = cv2.copyMakeBorder(
+            gray, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=255
+        )
         raw = self._run_tesseract(gray, psm=psm)
         if psm in (7, 13):
             return " ".join(raw.split())
@@ -395,7 +413,11 @@ class TesseractOCRExtractor:
         Untuk tiap baris dicoba --psm 7 terlebih dahulu, lalu otomatis fallback ke
         --psm 13 bila --psm 7 mengembalikan teks kosong agar tidak ada baris terlewat.
         """
-        gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY) if image_bgr.ndim == 3 else image_bgr
+        gray = (
+            cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
+            if image_bgr.ndim == 3
+            else image_bgr
+        )
         height = gray.shape[0]
         proj = (gray < dark_thresh).sum(axis=1)
 
@@ -433,7 +455,11 @@ class TesseractOCRExtractor:
         Mencari xref gambar yang berulang di >= min_occurrences halaman aktif pada satu dokumen
         (umumnya logo header/footer atau watermark) agar dilewati saat OCR.
         """
-        threshold = self.recurring_xref_threshold if min_occurrences is None else min_occurrences
+        threshold = (
+            self.recurring_xref_threshold
+            if min_occurrences is None
+            else min_occurrences
+        )
         xref_pages: Dict[int, int] = {}
         for pno in range(max(1, start_page), min(len(doc), end_page) + 1):
             seen_on_page: Set[int] = set()
@@ -468,7 +494,9 @@ class TesseractOCRExtractor:
         if not candidates:
             return None
 
-        main_info = max(candidates, key=lambda i: i.get("width", 0) * i.get("height", 0))
+        main_info = max(
+            candidates, key=lambda i: i.get("width", 0) * i.get("height", 0)
+        )
         xref = main_info.get("xref")
 
         if xref:
@@ -492,18 +520,26 @@ class TesseractOCRExtractor:
                         if alpha is not None and alpha.shape[:2] == decoded.shape[:2]:
                             a = alpha.astype(np.float32)[..., None] / 255.0
                             white = np.full_like(decoded, 255, dtype=np.float32)
-                            decoded = np.clip(decoded.astype(np.float32) * a + white * (1.0 - a), 0, 255).astype(
-                                np.uint8
-                            )
+                            decoded = np.clip(
+                                decoded.astype(np.float32) * a + white * (1.0 - a),
+                                0,
+                                255,
+                            ).astype(np.uint8)
                     return decoded
             except Exception as exc:
-                logger.debug("Gagal extract_image native (xref=%s), fallback ke render clip: %s", xref, exc)
+                logger.debug(
+                    "Gagal extract_image native (xref=%s), fallback ke render clip: %s",
+                    xref,
+                    exc,
+                )
 
         clip = pymupdf.Rect(main_info["bbox"]) & page.rect
         if clip.is_empty:
             return None
         pix = page.get_pixmap(dpi=self.dpi, clip=clip, alpha=False)
-        arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
+        arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(
+            pix.height, pix.width, pix.n
+        )
         if pix.n == 4:
             return cv2.cvtColor(arr, cv2.COLOR_RGBA2BGR)
         if pix.n == 3:
@@ -513,7 +549,9 @@ class TesseractOCRExtractor:
     # ================= 1. DETEKSI & OCR TABEL BERKISI =================
 
     @staticmethod
-    def _find_line_positions(mask: np.ndarray, axis: int, min_gap: int = 10, min_len_ratio: float = 0.15) -> List[int]:
+    def _find_line_positions(
+        mask: np.ndarray, axis: int, min_gap: int = 10, min_len_ratio: float = 0.15
+    ) -> List[int]:
         proj = (mask > 0).sum(axis=1 if axis == 0 else 0)
         thresh = (mask.shape[1] if axis == 0 else mask.shape[0]) * min_len_ratio
         idxs = np.where(proj >= thresh)[0]
@@ -541,7 +579,9 @@ class TesseractOCRExtractor:
                 groups.append([val])
         return [int(np.mean(g)) for g in groups]
 
-    def _detect_table_grid(self, image_bgr: np.ndarray) -> Optional[Tuple[List[int], List[int]]]:
+    def _detect_table_grid(
+        self, image_bgr: np.ndarray
+    ) -> Optional[Tuple[List[int], List[int]]]:
         """
         Mendeteksi kisi baris dan kolom tabel menggunakan gabungan tepi Canny dan
         gradien batas warna LAB (menangani garis tipis maupun sel berwarna pastel).
@@ -596,7 +636,9 @@ class TesseractOCRExtractor:
         col_coverage = dark.mean(axis=0).max()
         return float(col_coverage) >= 0.85
 
-    def _extract_table_by_grid(self, image_bgr: np.ndarray, ys: List[int], xs: List[int]) -> str:
+    def _extract_table_by_grid(
+        self, image_bgr: np.ndarray, ys: List[int], xs: List[int]
+    ) -> str:
         """
         Mengekstrak tabel berkisi sel-demi-sel:
         - Membaca tiap baris/kolom header (termasuk sel gabungan / merged cells) dengan Otsu.
@@ -650,11 +692,19 @@ class TesseractOCRExtractor:
             start_c = 1
             while start_c < n_cols:
                 end_c = start_c + 1
-                while end_c < n_cols and not self._has_vertical_border(gray, xs[end_c], ys[r], ys[r + 1]):
+                while end_c < n_cols and not self._has_vertical_border(
+                    gray, xs[end_c], ys[r], ys[r + 1]
+                ):
                     end_c += 1
                 if end_c - start_c > 1:
-                    span_crop = image_bgr[ys[r] + 2 : ys[r + 1] - 2, xs[start_c] + 2 : xs[end_c] - 2]
-                    span_txt = self._ocr_crop(span_crop, psm=6, scale=4.0, binarize=False).replace("\n", " ").strip()
+                    span_crop = image_bgr[
+                        ys[r] + 2 : ys[r + 1] - 2, xs[start_c] + 2 : xs[end_c] - 2
+                    ]
+                    span_txt = (
+                        self._ocr_crop(span_crop, psm=6, scale=4.0, binarize=False)
+                        .replace("\n", " ")
+                        .strip()
+                    )
                     if span_txt:
                         merged_group_labels[(r, start_c)] = span_txt
                         for c_idx in range(start_c, end_c):
@@ -663,32 +713,46 @@ class TesseractOCRExtractor:
 
         for c in range(1, n_cols):
             x1, x2 = xs[c] + 2, xs[c + 1] - 2
-            top_txt = self._ocr_crop(
-                image_bgr[ys[0] + 2 : ys[1] - 2, x1:x2],
-                psm=6,
-                scale=4.0,
-                binarize=True,
-            ).replace("\n", " ").strip()
+            top_txt = (
+                self._ocr_crop(
+                    image_bgr[ys[0] + 2 : ys[1] - 2, x1:x2],
+                    psm=6,
+                    scale=4.0,
+                    binarize=True,
+                )
+                .replace("\n", " ")
+                .strip()
+            )
 
             # Jika kolom paling kanan tidak memiliki sub-header bawah (merged vertikal), baca penuh.
             sub_txt = ""
             if header_end_idx >= 3:
-                bottom_txt = self._ocr_crop(
-                    image_bgr[ys[header_end_idx - 1] + 2 : ys[header_end_idx] - 2, x1:x2],
-                    psm=6,
-                    scale=4.0,
-                    binarize=True,
-                ).replace("\n", " ").strip()
+                bottom_txt = (
+                    self._ocr_crop(
+                        image_bgr[
+                            ys[header_end_idx - 1] + 2 : ys[header_end_idx] - 2, x1:x2
+                        ],
+                        psm=6,
+                        scale=4.0,
+                        binarize=True,
+                    )
+                    .replace("\n", " ")
+                    .strip()
+                )
                 if bottom_txt and self._is_meaningful_token(bottom_txt):
                     sub_txt = bottom_txt
                 else:
                     # Kemungkinan header kolom ini membentang vertikal dari baris 0 sampai header_end_idx.
-                    top_txt = self._ocr_crop(
-                        image_bgr[ys[0] + 2 : ys[header_end_idx] - 2, x1:x2],
-                        psm=6,
-                        scale=4.0,
-                        binarize=True,
-                    ).replace("\n", " ").strip()
+                    top_txt = (
+                        self._ocr_crop(
+                            image_bgr[ys[0] + 2 : ys[header_end_idx] - 2, x1:x2],
+                            psm=6,
+                            scale=4.0,
+                            binarize=True,
+                        )
+                        .replace("\n", " ")
+                        .strip()
+                    )
 
             # Bersihkan spasi berlebih sekitar tanda miring "/" dari sel multi-baris.
             top_txt = re.sub(r"\s*/\s*", "/", top_txt)
@@ -717,7 +781,9 @@ class TesseractOCRExtractor:
                 if float(np.linalg.norm(col - center)) < 10.0:
                     cells: List[Tuple[int, int]] = cl["cells"]  # type: ignore[assignment]
                     cells.append(rc)
-                    cl["center"] = np.mean([cell_colors[item] for item in cells], axis=0)
+                    cl["center"] = np.mean(
+                        [cell_colors[item] for item in cells], axis=0
+                    )
                     break
             else:
                 clusters.append({"center": col, "cells": [rc]})
@@ -768,7 +834,9 @@ class TesseractOCRExtractor:
         output_blocks: List[str] = []
 
         header_lines: List[str] = []
-        group_title = " / ".join(unique_group_labels) if unique_group_labels else "Header Kolom"
+        group_title = (
+            " / ".join(unique_group_labels) if unique_group_labels else "Header Kolom"
+        )
         header_lines.append(f"Ringkasan {group_title}:")
         for top_h, sub_h in zip(col_top_headers, col_sub_headers):
             if sub_h:
@@ -783,9 +851,13 @@ class TesseractOCRExtractor:
         row_group_index: Dict[Tuple[str, ...], int] = {}
         for by1, by2 in row_bands:
             crop_row = gray[max(0, by1 - 4) : min(h, by2 + 5), xs[0] + 2 : xs[1] - 2]
-            row_label = self._ocr_crop(crop_row, psm=7, scale=4.0, binarize=False, pad=16)
+            row_label = self._ocr_crop(
+                crop_row, psm=7, scale=4.0, binarize=False, pad=16
+            )
             if not row_label:
-                row_label = self._ocr_crop(crop_row, psm=13, scale=4.0, binarize=False, pad=16)
+                row_label = self._ocr_crop(
+                    crop_row, psm=13, scale=4.0, binarize=False, pad=16
+                )
             if not row_label or not self._is_meaningful_token(row_label):
                 continue
 
@@ -811,17 +883,23 @@ class TesseractOCRExtractor:
                 row_group_index[sig] = len(grouped_rows)
                 grouped_rows.append((sig, [row_label]))
 
-        row_lines: List[str] = [f"Tabel ({col0_header or 'Baris'} | {' | '.join(col_display_headers)}):"]
+        row_lines: List[str] = [
+            f"Tabel ({col0_header or 'Baris'} | {' | '.join(col_display_headers)}):"
+        ]
         for sig, labels in grouped_rows:
             unique_vals = list(dict.fromkeys(sig))
             if len(unique_vals) == 1:
-                detail = f"semua level ({', '.join(col_display_headers)}) = {unique_vals[0]}"
+                detail = (
+                    f"semua level ({', '.join(col_display_headers)}) = {unique_vals[0]}"
+                )
             else:
                 # Kelompokkan kolom berurutan/bernilai sama agar ringkas namun tetap eksplisit.
                 by_val: Dict[str, List[str]] = {}
                 for hdr, val in zip(col_display_headers, sig):
                     by_val.setdefault(val, []).append(hdr)
-                detail = "; ".join(f"{', '.join(hdrs)} = {val}" for val, hdrs in by_val.items())
+                detail = "; ".join(
+                    f"{', '.join(hdrs)} = {val}" for val, hdrs in by_val.items()
+                )
             row_lines.append(f"- {', '.join(labels)}: {detail}")
 
         output_blocks.append("\n".join(row_lines))
@@ -830,7 +908,9 @@ class TesseractOCRExtractor:
             return ""
         return final_text
 
-    def _detect_simple_two_col_grid(self, image_bgr: np.ndarray) -> Optional[Tuple[List[int], List[int]]]:
+    def _detect_simple_two_col_grid(
+        self, image_bgr: np.ndarray
+    ) -> Optional[Tuple[List[int], List[int]]]:
         """Mendeteksi kisi tabel 2 kolom sederhana bergaris tegas (termasuk header berlatar gelap)."""
         gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
         h, w = gray.shape
@@ -838,17 +918,23 @@ class TesseractOCRExtractor:
         vk = cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(25, h // 15)))
         edges = cv2.Canny(gray, 25, 80)
         ys = self._merge_positions(
-            self._find_line_positions(cv2.morphologyEx(edges, cv2.MORPH_OPEN, hk), axis=0, min_len_ratio=0.30)
+            self._find_line_positions(
+                cv2.morphologyEx(edges, cv2.MORPH_OPEN, hk), axis=0, min_len_ratio=0.30
+            )
         )
         xs = self._merge_positions(
-            self._find_line_positions(cv2.morphologyEx(edges, cv2.MORPH_OPEN, vk), axis=1, min_len_ratio=0.30)
+            self._find_line_positions(
+                cv2.morphologyEx(edges, cv2.MORPH_OPEN, vk), axis=1, min_len_ratio=0.30
+            )
         )
         if len(xs) == 3 and len(ys) >= 4:
             if (xs[-1] - xs[0]) >= 0.7 * w and (ys[-1] - ys[0]) >= 0.7 * h:
                 return ys, xs
         return None
 
-    def _extract_simple_table_by_grid(self, image_bgr: np.ndarray, ys: List[int], xs: List[int]) -> str:
+    def _extract_simple_table_by_grid(
+        self, image_bgr: np.ndarray, ys: List[int], xs: List[int]
+    ) -> str:
         """Membaca tabel 2 kolom sederhana sel demi sel (membalik warna sel gelap bila perlu)."""
         rows: List[List[str]] = []
         total_cells = 0
@@ -867,9 +953,17 @@ class TesseractOCRExtractor:
                 if is_inverted:
                     cg = 255 - cg
                 psm = 6 if r == 0 else 7
-                txt = self._ocr_crop(cg, psm=psm, scale=3.0, binarize=is_inverted).replace("\n", " ").strip()
+                txt = (
+                    self._ocr_crop(cg, psm=psm, scale=3.0, binarize=is_inverted)
+                    .replace("\n", " ")
+                    .strip()
+                )
                 if not txt and psm == 7:
-                    txt = self._ocr_crop(cg, psm=13, scale=3.0, binarize=False).replace("\n", " ").strip()
+                    txt = (
+                        self._ocr_crop(cg, psm=13, scale=3.0, binarize=False)
+                        .replace("\n", " ")
+                        .strip()
+                    )
                 row_cells.append(txt)
                 total_cells += 1
                 if txt and self._is_meaningful_token(txt):
@@ -886,7 +980,11 @@ class TesseractOCRExtractor:
         text = "\n".join(" | ".join(cell for cell in row) for row in rows)
         raw_content = " ".join(cell for row in rows for cell in row if cell.strip())
         total_words, clean_ratio, _ = self._compute_text_quality(raw_content)
-        if total_words < 10 or clean_ratio < 0.85 or self._has_repeated_char_junk(raw_content):
+        if (
+            total_words < 10
+            or clean_ratio < 0.85
+            or self._has_repeated_char_junk(raw_content)
+        ):
             return ""
         return text
 
@@ -915,7 +1013,9 @@ class TesseractOCRExtractor:
             )
             if pw >= 60 and ph >= 25 and area >= 2000 and area < 0.8 * w * h:
                 mask = (labels == i).astype(np.uint8) * 255
-                cnts, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                cnts, _ = cv2.findContours(
+                    mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
+                )
                 cv2.drawContours(mask, cnts, -1, 255, thickness=-1)
                 mask = cv2.erode(mask, np.ones((5, 5), np.uint8), iterations=1)
                 panels.append({"x": x, "y": y, "w": pw, "h": ph, "mask": mask})
@@ -924,9 +1024,13 @@ class TesseractOCRExtractor:
         return panels
 
     @staticmethod
-    def _has_side_by_side_branches(panels: List[Dict[str, object]], image_width: int) -> bool:
+    def _has_side_by_side_branches(
+        panels: List[Dict[str, object]], image_width: int
+    ) -> bool:
         """Memastikan ada minimal 2 panel berdampingan secara horizontal (pola cabang)."""
-        tall_panels = [p for p in panels if int(p["h"]) >= 120 and int(p["w"]) < 0.65 * image_width]  # type: ignore[arg-type]
+        tall_panels = [
+            p for p in panels if int(p["h"]) >= 120 and int(p["w"]) < 0.65 * image_width
+        ]  # type: ignore[arg-type]
         for i in range(len(tall_panels)):
             for j in range(i + 1, len(tall_panels)):
                 a, b = tall_panels[i], tall_panels[j]
@@ -940,9 +1044,16 @@ class TesseractOCRExtractor:
                     return True
         return False
 
-    def _ocr_panel_text(self, image_bgr: np.ndarray, panel: Dict[str, object], is_small: bool) -> str:
+    def _ocr_panel_text(
+        self, image_bgr: np.ndarray, panel: Dict[str, object], is_small: bool
+    ) -> str:
         """Membaca teks di dalam satu panel bagan yang terisolasi."""
-        x, y, pw, ph = int(panel["x"]), int(panel["y"]), int(panel["w"]), int(panel["h"])  # type: ignore[arg-type]
+        x, y, pw, ph = (
+            int(panel["x"]),
+            int(panel["y"]),
+            int(panel["w"]),
+            int(panel["h"]),
+        )  # type: ignore[arg-type]
         mask: np.ndarray = panel["mask"]  # type: ignore[assignment]
         sub_bgr = image_bgr[y : y + ph, x : x + pw]
         sub_mask = mask[y : y + ph, x : x + pw]
@@ -969,7 +1080,9 @@ class TesseractOCRExtractor:
         # Panel multi-baris: potong tiap baris dengan proyeksi horizontal + fallback --psm 13.
         lines = self._ocr_lines_by_projection(crop_bgr, dark_thresh=180, scale=3.0)
         if not lines:
-            fallback = self._ocr_crop(crop_bgr, psm=6, scale=3.0, binarize=False, pad=20)
+            fallback = self._ocr_crop(
+                crop_bgr, psm=6, scale=3.0, binarize=False, pad=20
+            )
             lines = [ln for ln in fallback.splitlines() if ln.strip()]
         return "\n".join(lines)
 
@@ -985,7 +1098,9 @@ class TesseractOCRExtractor:
         band = image_bgr[y_min:y_max, :]
         hsv = cv2.cvtColor(band, cv2.COLOR_BGR2HSV)
         green_mask = cv2.inRange(hsv, (35, 50, 40), (85, 255, 255))
-        cnts, _ = cv2.findContours(green_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        cnts, _ = cv2.findContours(
+            green_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
+        )
         found: List[Tuple[int, str]] = []
         for cnt in cnts:
             x, y, cw, ch = cv2.boundingRect(cnt)
@@ -993,10 +1108,14 @@ class TesseractOCRExtractor:
                 sub = cv2.cvtColor(band[y : y + ch, x : x + cw], cv2.COLOR_BGR2GRAY)
                 inv = 255 - sub
                 p5, p95 = np.percentile(inv, (5, 95))
-                inv_norm = np.clip((inv.astype(np.float32) - p5) * (255.0 / max(1.0, p95 - p5)), 0, 255).astype(
-                    np.uint8
+                inv_norm = np.clip(
+                    (inv.astype(np.float32) - p5) * (255.0 / max(1.0, p95 - p5)), 0, 255
+                ).astype(np.uint8)
+                txt = (
+                    self._ocr_crop(inv_norm, psm=6, scale=3.0, binarize=True, pad=16)
+                    .replace("\n", " ")
+                    .strip()
                 )
-                txt = self._ocr_crop(inv_norm, psm=6, scale=3.0, binarize=True, pad=16).replace("\n", " ").strip()
                 if txt and self._is_meaningful_token(txt):
                     found.append((x, txt))
         found.sort(key=lambda item: item[0])
@@ -1014,7 +1133,9 @@ class TesseractOCRExtractor:
         utuh (dipisahkan '\\n\\n') agar tidak mudah terpotong antar chunk.
         """
         w = image_bgr.shape[1]
-        body_panels = [p for p in panels if int(p["h"]) >= 120 and int(p["w"]) < 0.65 * w]  # type: ignore[arg-type]
+        body_panels = [
+            p for p in panels if int(p["h"]) >= 120 and int(p["w"]) < 0.65 * w
+        ]  # type: ignore[arg-type]
         body_panels.sort(key=lambda p: int(p["x"]))  # type: ignore[arg-type]
         body_ids = {id(p) for p in body_panels}
 
@@ -1032,7 +1153,7 @@ class TesseractOCRExtractor:
             for cand in panels:
                 if id(cand) in body_ids or id(cand) in paired_header_ids:
                     continue
-                cy1, cy2 = int(cand["y"]), int(cand["y"]) + int(cand["h"])  # type: ignore[arg-type]
+                cy2 = int(cand["y"]) + int(cand["h"])  # type: ignore[arg-type]
                 ch = int(cand["h"])  # type: ignore[arg-type]
                 cx1, cx2 = int(cand["x"]), int(cand["x"]) + int(cand["w"])  # type: ignore[arg-type]
                 if ch > 60 or cy2 > by1 + 10:
@@ -1050,12 +1171,16 @@ class TesseractOCRExtractor:
         top_panels = [
             p
             for p in panels
-            if id(p) not in body_ids and id(p) not in paired_header_ids and int(p["y"]) < min_body_y  # type: ignore[arg-type]
+            if id(p) not in body_ids
+            and id(p) not in paired_header_ids
+            and int(p["y"]) < min_body_y  # type: ignore[arg-type]
         ]
         bottom_panels = [
             p
             for p in panels
-            if id(p) not in body_ids and id(p) not in paired_header_ids and int(p["y"]) >= max_body_y2 - 20  # type: ignore[arg-type]
+            if id(p) not in body_ids
+            and id(p) not in paired_header_ids
+            and int(p["y"]) >= max_body_y2 - 20  # type: ignore[arg-type]
         ]
 
         sections: List[str] = []
@@ -1072,7 +1197,11 @@ class TesseractOCRExtractor:
 
         # Setiap cabang menjadi SATU blok paragraf utuh (hanya '\n' di dalam cabang).
         for idx, (hdr_panel, body_panel) in enumerate(branch_pairs, start=1):
-            hdr_txt = self._ocr_panel_text(image_bgr, hdr_panel, is_small=True) if hdr_panel is not None else f"Cabang {idx}"
+            hdr_txt = (
+                self._ocr_panel_text(image_bgr, hdr_panel, is_small=True)
+                if hdr_panel is not None
+                else f"Cabang {idx}"
+            )
             body_txt = self._ocr_panel_text(image_bgr, body_panel, is_small=False)
             if body_txt:
                 sections.append(f"Cabang ({hdr_txt}):\n{body_txt}")
@@ -1081,9 +1210,13 @@ class TesseractOCRExtractor:
         footer_lines: List[str] = []
         if bottom_panels:
             min_bot_y = min(int(p["y"]) for p in bottom_panels)  # type: ignore[arg-type]
-            transitions = self._extract_transition_labels(image_bgr, max_body_y2 - 5, min_bot_y + 5)
+            transitions = self._extract_transition_labels(
+                image_bgr, max_body_y2 - 5, min_bot_y + 5
+            )
             if transitions:
-                footer_lines.append("Transisi: " + " | ".join(lbl for _, lbl in transitions))
+                footer_lines.append(
+                    "Transisi: " + " | ".join(lbl for _, lbl in transitions)
+                )
         for bp in bottom_panels:
             txt = self._ocr_panel_text(image_bgr, bp, is_small=False)
             if txt:
@@ -1115,10 +1248,14 @@ class TesseractOCRExtractor:
             stripped = re.sub(r"^[^A-Za-z0-9]+|[^A-Za-z0-9]+$", "", tok)
             if stripped:
                 norm_tokens.append(stripped.lower())
-            if stripped and (re.search(r"[A-Za-z]{2,}", stripped) or re.search(r"\d", stripped)):
+            if stripped and (
+                re.search(r"[A-Za-z]{2,}", stripped) or re.search(r"\d", stripped)
+            ):
                 clean += 1
         clean_ratio = clean / len(tokens)
-        unique_ratio = (len(set(norm_tokens)) / len(norm_tokens)) if norm_tokens else 0.0
+        unique_ratio = (
+            (len(set(norm_tokens)) / len(norm_tokens)) if norm_tokens else 0.0
+        )
         return len(tokens), clean_ratio, unique_ratio
 
     def _is_good_table_output(
@@ -1130,11 +1267,15 @@ class TesseractOCRExtractor:
         """Menyaring hasil mode tabel berkisi yang berasal dari foto/grafik bukan tabel."""
         if len(col_top_headers) < 2 or not grouped_rows:
             return False
-        fallback_headers = sum(1 for h in col_top_headers if re.fullmatch(r"Kolom\s+\d+", h.strip()))
+        fallback_headers = sum(
+            1 for h in col_top_headers if re.fullmatch(r"Kolom\s+\d+", h.strip())
+        )
         if (fallback_headers / len(col_top_headers)) > 0.25:
             return False
         meaningful_headers = sum(
-            1 for h in col_top_headers if (re.search(r"[A-Za-z]{3,}", h) or re.search(r"\d", h))
+            1
+            for h in col_top_headers
+            if (re.search(r"[A-Za-z]{3,}", h) or re.search(r"\d", h))
         )
         if (meaningful_headers / len(col_top_headers)) < 0.70:
             return False
@@ -1157,7 +1298,11 @@ class TesseractOCRExtractor:
         if paired_headers_count < 2 or not text.strip():
             return False
         total_words, clean_ratio, unique_ratio = self._compute_text_quality(text)
-        if total_words < 20 or clean_ratio < 0.72 or unique_ratio < self.min_unique_word_ratio:
+        if (
+            total_words < 20
+            or clean_ratio < 0.72
+            or unique_ratio < self.min_unique_word_ratio
+        ):
             return False
         if self._has_repeated_char_junk(text):
             return False
@@ -1167,7 +1312,9 @@ class TesseractOCRExtractor:
                 return False
         return True
 
-    def _compute_tsv_stats(self, tsv_output: str, min_conf: float = 40.0) -> Tuple[int, float, float, float]:
+    def _compute_tsv_stats(
+        self, tsv_output: str, min_conf: float = 40.0
+    ) -> Tuple[int, float, float, float]:
         """Menghitung statistik kualitas keluaran TSV Tesseract."""
         words: List[Tuple[str, float]] = []
         reader = csv.DictReader(
@@ -1190,12 +1337,16 @@ class TesseractOCRExtractor:
         avg_conf = sum(c for _, c in words) / len(words)
         clean_count = sum(1 for t, _ in words if re.match(r"^[A-Za-z]{2,}|.*\d.*$", t))
         clean_ratio = clean_count / len(words)
-        norm = [re.sub(r"^[^A-Za-z0-9]+|[^A-Za-z0-9]+$", "", t).lower() for t, _ in words]
+        norm = [
+            re.sub(r"^[^A-Za-z0-9]+|[^A-Za-z0-9]+$", "", t).lower() for t, _ in words
+        ]
         norm = [t for t in norm if t]
         unique_ratio = (len(set(norm)) / len(norm)) if norm else 0.0
         return len(words), avg_conf, clean_ratio, unique_ratio
 
-    def _is_good_tsv_output(self, stats: Tuple[int, float, float, float], text: str) -> bool:
+    def _is_good_tsv_output(
+        self, stats: Tuple[int, float, float, float], text: str
+    ) -> bool:
         word_count, avg_conf, clean_ratio, unique_ratio = stats
         if word_count < self.min_tsv_words:
             return False
@@ -1271,7 +1422,9 @@ class TesseractOCRExtractor:
                 if abs(word["y_center"] - line["y_avg"]) <= row_tolerance:
                     line_words: List[Dict[str, float]] = line["words"]  # type: ignore[assignment]
                     line_words.append(word)
-                    line["y_avg"] = sum(w["y_center"] for w in line_words) / len(line_words)
+                    line["y_avg"] = sum(w["y_center"] for w in line_words) / len(
+                        line_words
+                    )
                     placed = True
                     break
             if not placed:
@@ -1279,7 +1432,7 @@ class TesseractOCRExtractor:
 
         rendered_lines: List[str] = []
         col_gap_threshold = max(12.0, med_h * 2.2)
-        for line in sorted(lines, key=lambda l: l["y_avg"]):  # type: ignore[arg-type,return-value]
+        for line in sorted(lines, key=lambda line_item: line_item["y_avg"]):  # type: ignore[arg-type,return-value]
             line_words = sorted(line["words"], key=lambda w: w["left"])  # type: ignore[arg-type]
             parts = [str(line_words[0]["text"])]
             for prev_w, cur_w in zip(line_words, line_words[1:]):
@@ -1290,7 +1443,9 @@ class TesseractOCRExtractor:
 
         return "\n".join(rendered_lines)
 
-    def _extract_by_tsv(self, image_bgr: np.ndarray, apply_quality_gate: bool = True) -> str:
+    def _extract_by_tsv(
+        self, image_bgr: np.ndarray, apply_quality_gate: bool = True
+    ) -> str:
         processed = self.preprocess_image(image_bgr)
         raw_tsv = self._run_tesseract(processed, psm=self.psm, extra_args=("tsv",))
         if not raw_tsv:
@@ -1320,8 +1475,12 @@ class TesseractOCRExtractor:
 
         # 1. Coba deteksi bagan alur berpanel cabang yang memiliki label cabang berpasangan.
         panels = self._detect_white_panels(image_bgr)
-        if len(panels) >= 4 and self._has_side_by_side_branches(panels, image_bgr.shape[1]):
-            text, paired_headers = self._extract_flowchart_by_panels(image_bgr, panels, return_meta=True)
+        if len(panels) >= 4 and self._has_side_by_side_branches(
+            panels, image_bgr.shape[1]
+        ):
+            text, paired_headers = self._extract_flowchart_by_panels(
+                image_bgr, panels, return_meta=True
+            )
             if self._is_good_flowchart_output(text, paired_headers):
                 return text
 
@@ -1372,7 +1531,9 @@ class TesseractOCRExtractor:
         if float(np.mean(binary)) < 127.0:
             binary = cv2.bitwise_not(binary)
 
-        return cv2.copyMakeBorder(binary, 24, 24, 24, 24, cv2.BORDER_CONSTANT, value=255)
+        return cv2.copyMakeBorder(
+            binary, 24, 24, 24, 24, cv2.BORDER_CONSTANT, value=255
+        )
 
     def _collect_form_tsv_stats(self, tsv_output: str) -> Tuple[Optional[float], int]:
         """Menghitung rata-rata confidence dan jumlah kata bermakna dari TSV formulir."""
@@ -1412,7 +1573,11 @@ class TesseractOCRExtractor:
             "otsu_binarization",
             "quiet_border",
         ]
-        if image_bgr is None or not isinstance(image_bgr, np.ndarray) or image_bgr.size == 0:
+        if (
+            image_bgr is None
+            or not isinstance(image_bgr, np.ndarray)
+            or image_bgr.size == 0
+        ):
             return {
                 "ok": False,
                 "text": "",
@@ -1499,7 +1664,9 @@ class TesseractOCRExtractor:
             if self.use_cache and resolved_sha256:
                 cache_path = self.get_cache_path(doc_id, page_number)
                 if cache_path is not None and cache_path.exists():
-                    cached_text = self.load_cached_ocr(doc_id, page_number, resolved_sha256)
+                    cached_text = self.load_cached_ocr(
+                        doc_id, page_number, resolved_sha256
+                    )
                     if cached_text:
                         self._last_ocr_source = "cache"
                         return cached_text
@@ -1556,7 +1723,9 @@ def resolve_tesseract_cmd(explicit_cmd: Optional[str] = None) -> Optional[str]:
         ]
         local_app = os.environ.get("LOCALAPPDATA", "").strip()
         if local_app:
-            win_defaults.append(Path(local_app) / "Programs" / "Tesseract-OCR" / "tesseract.exe")
+            win_defaults.append(
+                Path(local_app) / "Programs" / "Tesseract-OCR" / "tesseract.exe"
+            )
         for path in win_defaults:
             if path.is_file():
                 return str(path)
@@ -1627,7 +1796,9 @@ def build_ocr_cache(
     )
     available, reason = extractor.check_availability()
     if not available:
-        raise RuntimeError(reason or "Tesseract tidak tersedia untuk membangun cache OCR.")
+        raise RuntimeError(
+            reason or "Tesseract tidak tersedia untuk membangun cache OCR."
+        )
 
     doc_ids = (
         sorted(OFFICIAL_DOCUMENTS_REGISTRY.keys())
@@ -1652,7 +1823,11 @@ def build_ocr_cache(
             if extractor.target_pages is None:
                 page_numbers = list(range(start_page, end_page + 1))
             else:
-                page_numbers = [p for p in extractor.target_pages.get(doc_id, ()) if 1 <= p <= len(doc)]
+                page_numbers = [
+                    p
+                    for p in extractor.target_pages.get(doc_id, ())
+                    if 1 <= p <= len(doc)
+                ]
 
             skip_xrefs = extractor.compute_recurring_xrefs(doc, start_page, end_page)
             seen_image_hashes: Set[str] = set()
@@ -1674,7 +1849,9 @@ def build_ocr_cache(
                     cache_path = extractor.get_cache_path(doc_id, page_num)
                     if cache_path is not None and cache_path.exists():
                         written_files.append(cache_path)
-                        print(f"[OCR Cache] Tersimpan: {cache_path} (sha256={pdf_sha256[:12]}...)")
+                        print(
+                            f"[OCR Cache] Tersimpan: {cache_path} (sha256={pdf_sha256[:12]}...)"
+                        )
         finally:
             doc.close()
 

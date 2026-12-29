@@ -1,5 +1,6 @@
-import sys
 import os
+import sys
+
 import pytest
 
 # Tambahkan direktori src ke sys.path
@@ -8,10 +9,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from smartcare_logistics.solver import (
     CSP,
     ac3,
-    revise,
     backtracking_search,
     create_medical_fleet_csp,
-    not_equal_constraint
+    not_equal_constraint,
+    revise,
 )
 
 
@@ -23,7 +24,11 @@ def test_csp_creation_and_neighbors():
     csp = create_medical_fleet_csp(hospitals, vehicles)
 
     assert len(csp.variables) == 3
-    assert csp.domains["RSUD_Porsea"] == ["Ambulance_01", "ColdChain_Van_A", "ColdChain_Van_B"]
+    assert csp.domains["RSUD_Porsea"] == [
+        "Ambulance_01",
+        "ColdChain_Van_A",
+        "ColdChain_Van_B",
+    ]
     assert len(csp.neighbors["RSUD_Porsea"]) == 2
     assert "RSU_HKBP_Balige" in csp.neighbors["RSUD_Porsea"]
 
@@ -42,7 +47,12 @@ def test_ac3_arc_consistency():
 
 def test_backtracking_search_mrv_lcv_fc():
     """Memverifikasi Backtracking Search berhasil menemukan alokasi armada yang lengkap dan konsisten."""
-    hospitals = ["RSUD_Porsea", "RSU_HKBP_Balige", "Puskesmas_Tandang_Buhit", "Puskesmas_Laguboti"]
+    hospitals = [
+        "RSUD_Porsea",
+        "RSU_HKBP_Balige",
+        "Puskesmas_Tandang_Buhit",
+        "Puskesmas_Laguboti",
+    ]
     vehicles = ["Ambulance_01", "Ambulance_02", "ColdChain_Van_A", "ColdChain_Van_B"]
 
     csp = create_medical_fleet_csp(hospitals, vehicles)
@@ -59,7 +69,10 @@ def test_backtracking_search_mrv_lcv_fc():
 def test_unary_constraints_and_edge_case_unsolvable():
     """Memverifikasi CSP mampu mendeteksi skenario overconstrained/tidak ada solusi (misal armada lebih sedikit dari RS)."""
     hospitals = ["RSUD_Porsea", "RSU_HKBP_Balige", "Puskesmas_Laguboti"]
-    vehicles = ["Ambulance_01", "ColdChain_Van_A"]  # Hanya 2 kendaraan untuk 3 fasilitas
+    vehicles = [
+        "Ambulance_01",
+        "ColdChain_Van_A",
+    ]  # Hanya 2 kendaraan untuk 3 fasilitas
 
     csp = create_medical_fleet_csp(hospitals, vehicles)
     solution, stats = backtracking_search(csp, use_mrv=True, use_lcv=True, use_fc=True)
@@ -92,13 +105,12 @@ def test_sensitivity_analysis_scale():
 # PENGUJIAN TAMBAHAN QA & CSP VALIDATION (TUGAS 2)
 # ==============================================================================
 
+
 def test_unary_restriction_valid():
     """Memverifikasi bahwa unary restriction yang valid hanya memangkas armada terlarang pada faskes yang bersangkutan."""
     hospitals = ["RSUD_Porsea", "Puskesmas_Laguboti"]
     vehicles = ["Ambulance_01", "Ambulance_02", "ColdChain_Van_A"]
-    unary_restrictions = {
-        "RSUD_Porsea": ["Ambulance_02"]
-    }
+    unary_restrictions = {"RSUD_Porsea": ["Ambulance_02"]}
 
     csp = create_medical_fleet_csp(hospitals, vehicles, unary_restrictions)
 
@@ -140,10 +152,7 @@ def test_ac3_prunes_inconsistent_domain_values():
     # Misal variabel A hanya bisa bernilai V1 (singleton), variabel B bisa V1 atau V2.
     # Dengan constraint A != B, nilai V1 pada B tidak memiliki support pada A, sehingga harus dipangkas.
     variables = ["RS_A", "RS_B"]
-    domains = {
-        "RS_A": ["V1"],
-        "RS_B": ["V1", "V2"]
-    }
+    domains = {"RS_A": ["V1"], "RS_B": ["V1", "V2"]}
     csp = CSP(variables, domains)
     csp.add_constraint("RS_A", "RS_B", not_equal_constraint)
 
@@ -163,10 +172,7 @@ def test_ac3_prunes_inconsistent_domain_values():
 def test_ac3_domain_wipeout_propagation():
     """Memverifikasi propagasi AC-3 ketika dua variabel saling bertentangan sehingga menyebabkan domain kosong."""
     variables = ["RS_A", "RS_B"]
-    domains = {
-        "RS_A": ["V1"],
-        "RS_B": ["V1"]
-    }
+    domains = {"RS_A": ["V1"], "RS_B": ["V1"]}
     csp = CSP(variables, domains)
     csp.add_constraint("RS_A", "RS_B", not_equal_constraint)
 
@@ -243,10 +249,7 @@ def test_unsolvable_conflicting_unary_restrictions():
     hospitals = ["RS_Alpha", "RS_Beta"]
     vehicles = ["V1", "V2"]
     # RS_Alpha hanya boleh V1, RS_Beta juga hanya boleh V1
-    unary_restrictions = {
-        "RS_Alpha": ["V2"],
-        "RS_Beta": ["V2"]
-    }
+    unary_restrictions = {"RS_Alpha": ["V2"], "RS_Beta": ["V2"]}
 
     csp = create_medical_fleet_csp(hospitals, vehicles, unary_restrictions)
     solution, stats = backtracking_search(csp)
@@ -277,9 +280,7 @@ def test_search_configurations_comparison():
         "ColdChain_Van_A (DeepFreezer)",
         "ColdChain_Van_B (StandardCold)",
     ]
-    unary_restrictions = {
-        "RSUD_Porsea": ["Ambulance_02 (General)"]
-    }
+    unary_restrictions = {"RSUD_Porsea": ["Ambulance_02 (General)"]}
 
     configs = [
         ("BT_Base", False, False, False),
@@ -291,10 +292,7 @@ def test_search_configurations_comparison():
     for name, use_mrv, use_lcv, use_fc in configs:
         csp = create_medical_fleet_csp(hospitals, vehicles, unary_restrictions)
         solution, stats = backtracking_search(
-            csp,
-            use_mrv=use_mrv,
-            use_lcv=use_lcv,
-            use_fc=use_fc
+            csp, use_mrv=use_mrv, use_lcv=use_lcv, use_fc=use_fc
         )
 
         # Seluruh konfigurasi harus berhasil menemukan solusi valid
@@ -307,10 +305,14 @@ def test_search_configurations_comparison():
 
     # Uji verifikasi efisiensi Forward Checking pada kasus overconstrained (4 RS, 2 Armada)
     csp_bt = create_medical_fleet_csp(["A", "B", "C", "D"], ["V1", "V2"])
-    sol_bt, stats_bt = backtracking_search(csp_bt, use_mrv=False, use_lcv=False, use_fc=False)
+    sol_bt, stats_bt = backtracking_search(
+        csp_bt, use_mrv=False, use_lcv=False, use_fc=False
+    )
 
     csp_fc = create_medical_fleet_csp(["A", "B", "C", "D"], ["V1", "V2"])
-    sol_fc, stats_fc = backtracking_search(csp_fc, use_mrv=True, use_lcv=True, use_fc=True)
+    sol_fc, stats_fc = backtracking_search(
+        csp_fc, use_mrv=True, use_lcv=True, use_fc=True
+    )
 
     assert sol_bt is None
     assert sol_fc is None
@@ -325,7 +327,7 @@ def test_unary_restriction_multiple_and_ignored_keys():
     unary_restrictions = {
         "RS_A": ["V1", "V2"],
         "RS_B": ["V3"],
-        "RS_UNKNOWN": ["V1"]  # Harus diabaikan secara aman tanpa error
+        "RS_UNKNOWN": ["V1"],  # Harus diabaikan secara aman tanpa error
     }
 
     csp = create_medical_fleet_csp(hospitals, vehicles, unary_restrictions)
@@ -340,9 +342,7 @@ def test_unary_restriction_wipeout_multi_variable():
     hospitals = ["RS_A", "RS_B", "RS_C"]
     vehicles = ["V1", "V2"]
     # RS_B dilarang menggunakan seluruh kendaraan yang tersedia
-    unary_restrictions = {
-        "RS_B": ["V1", "V2"]
-    }
+    unary_restrictions = {"RS_B": ["V1", "V2"]}
 
     csp = create_medical_fleet_csp(hospitals, vehicles, unary_restrictions)
     assert csp.domains["RS_B"] == []
@@ -380,11 +380,7 @@ def test_ac3_cascade_pruning():
     Revise(C, B) kemudian harus memangkas V2 dari C -> C sisa [V3].
     """
     variables = ["A", "B", "C"]
-    domains = {
-        "A": ["V1"],
-        "B": ["V1", "V2"],
-        "C": ["V2", "V3"]
-    }
+    domains = {"A": ["V1"], "B": ["V1", "V2"], "C": ["V2", "V3"]}
     csp = CSP(variables, domains)
     csp.add_constraint("A", "B", not_equal_constraint)
     csp.add_constraint("B", "C", not_equal_constraint)
@@ -407,11 +403,7 @@ def test_ac3_chain_wipeout():
     Revise(B, C) menghapus V2 dari B -> B: [] (wipeout).
     """
     variables = ["A", "B", "C"]
-    domains = {
-        "A": ["V1"],
-        "B": ["V1", "V2"],
-        "C": ["V2"]
-    }
+    domains = {"A": ["V1"], "B": ["V1", "V2"], "C": ["V2"]}
     csp = CSP(variables, domains)
     csp.add_constraint("A", "B", not_equal_constraint)
     csp.add_constraint("B", "C", not_equal_constraint)
@@ -433,7 +425,9 @@ def test_all_different_large_scale_validity():
         "Puskesmas_Porsea",
         "Puskesmas_Parsoburan",
     ]
-    vehicles = [f"MedVehicle_{i:02d}" for i in range(1, 9)]  # 8 kendaraan untuk 7 faskes
+    vehicles = [
+        f"MedVehicle_{i:02d}" for i in range(1, 9)
+    ]  # 8 kendaraan untuk 7 faskes
 
     csp = create_medical_fleet_csp(toba_hospitals, vehicles)
     solution, stats = backtracking_search(csp, use_mrv=True, use_lcv=True, use_fc=True)
@@ -470,11 +464,7 @@ def test_constraint_self_loop_error():
 def test_csp_isolated_variables():
     """Memverifikasi penanganan variabel terisolasi (tanpa constraint ke variabel lain)."""
     variables = ["RS_A", "RS_B", "RS_Isolated"]
-    domains = {
-        "RS_A": ["V1", "V2"],
-        "RS_B": ["V1", "V2"],
-        "RS_Isolated": ["V3"]
-    }
+    domains = {"RS_A": ["V1", "V2"], "RS_B": ["V1", "V2"], "RS_Isolated": ["V3"]}
     csp = CSP(variables, domains)
     # Hanya hubungkan RS_A dan RS_B
     csp.add_constraint("RS_A", "RS_B", not_equal_constraint)
@@ -517,16 +507,20 @@ def test_mrv_reduces_search_effort_on_heterogeneous_domains():
     unary = {
         "RS_Tight1": ["V3", "V4"],
         "RS_Tight2": ["V3", "V4"],
-        "RS_Tight3": ["V3", "V4"]
+        "RS_Tight3": ["V3", "V4"],
     }
 
     # Tanpa MRV (urutan statis)
     csp_bt = create_medical_fleet_csp(hospitals, vehicles, unary)
-    sol_bt, stats_bt = backtracking_search(csp_bt, use_mrv=False, use_lcv=False, use_fc=False)
+    sol_bt, stats_bt = backtracking_search(
+        csp_bt, use_mrv=False, use_lcv=False, use_fc=False
+    )
 
     # Dengan MRV
     csp_mrv = create_medical_fleet_csp(hospitals, vehicles, unary)
-    sol_mrv, stats_mrv = backtracking_search(csp_mrv, use_mrv=True, use_lcv=False, use_fc=False)
+    sol_mrv, stats_mrv = backtracking_search(
+        csp_mrv, use_mrv=True, use_lcv=False, use_fc=False
+    )
 
     assert sol_bt is None
     assert sol_mrv is None
@@ -544,29 +538,29 @@ def test_lcv_avoids_dead_ends():
     # Jika A memilih V1 (pilihan default pertama), B dan C berebut V2 -> deadlock -> backtrack.
     # LCV mengenali V3 membatasi 0 nilai tetangga (sedangkan V1 membatasi 2 nilai),
     # sehingga V3 dipilih lebih dahulu dan menghindari backtrack sama sekali.
-    csp_no_lcv = CSP(["A", "B", "C"], {
-        "A": ["V1", "V3"],
-        "B": ["V1", "V2"],
-        "C": ["V1", "V2"]
-    })
+    csp_no_lcv = CSP(
+        ["A", "B", "C"], {"A": ["V1", "V3"], "B": ["V1", "V2"], "C": ["V1", "V2"]}
+    )
     for v1 in ["A", "B", "C"]:
         for v2 in ["A", "B", "C"]:
             if v1 < v2:
                 csp_no_lcv.add_constraint(v1, v2, not_equal_constraint)
 
-    sol_no_lcv, stats_no_lcv = backtracking_search(csp_no_lcv, use_mrv=False, use_lcv=False, use_fc=False)
+    sol_no_lcv, stats_no_lcv = backtracking_search(
+        csp_no_lcv, use_mrv=False, use_lcv=False, use_fc=False
+    )
 
-    csp_lcv = CSP(["A", "B", "C"], {
-        "A": ["V1", "V3"],
-        "B": ["V1", "V2"],
-        "C": ["V1", "V2"]
-    })
+    csp_lcv = CSP(
+        ["A", "B", "C"], {"A": ["V1", "V3"], "B": ["V1", "V2"], "C": ["V1", "V2"]}
+    )
     for v1 in ["A", "B", "C"]:
         for v2 in ["A", "B", "C"]:
             if v1 < v2:
                 csp_lcv.add_constraint(v1, v2, not_equal_constraint)
 
-    sol_lcv, stats_lcv = backtracking_search(csp_lcv, use_mrv=False, use_lcv=True, use_fc=False)
+    sol_lcv, stats_lcv = backtracking_search(
+        csp_lcv, use_mrv=False, use_lcv=True, use_fc=False
+    )
 
     assert sol_no_lcv == sol_lcv == {"A": "V3", "B": "V1", "C": "V2"}
     assert stats_no_lcv["backtracks"] > 0
@@ -586,7 +580,7 @@ def test_milestone2_toba_revision_scenarios():
         "Puskesmas_Soposurung",
         "Puskesmas_Laguboti",
         "Puskesmas_Porsea",
-        "Puskesmas_Parsoburan"
+        "Puskesmas_Parsoburan",
     ]
 
     vehicles_fleet_8 = [
@@ -597,19 +591,26 @@ def test_milestone2_toba_revision_scenarios():
         "Ambulance_03 (ColdChain)",
         "Ambulance_04 (General)",
         "ColdChain_Van_C (DeepFreezer)",
-        "ColdChain_Van_D (StandardCold)"
+        "ColdChain_Van_D (StandardCold)",
     ]
 
     # 1. Uji Skala Besar 7 Faskes Toba dengan 8 Armada
     csp_toba_7 = create_medical_fleet_csp(faskes_toba_7, vehicles_fleet_8)
-    sol_7, stats_7 = backtracking_search(csp_toba_7, use_mrv=True, use_lcv=True, use_fc=True)
+    sol_7, stats_7 = backtracking_search(
+        csp_toba_7, use_mrv=True, use_lcv=True, use_fc=True
+    )
     assert sol_7 is not None
     assert len(sol_7) == 7
     assert len(set(sol_7.values())) == 7
 
     # 2. Uji Sesi 1 (4 Faskes Toba: RSUD Porsea 2-8C/350kg, RSU HKBP Balige 2-8C/300kg,
     #    PKM Tandang Buhit OPV beku/180kg, PKM Laguboti suhu ruang/220kg)
-    faskes_sesi_1 = ["RSUD_Porsea", "RSU_HKBP_Balige", "Puskesmas_Tandang_Buhit", "Puskesmas_Laguboti"]
+    faskes_sesi_1 = [
+        "RSUD_Porsea",
+        "RSU_HKBP_Balige",
+        "Puskesmas_Tandang_Buhit",
+        "Puskesmas_Laguboti",
+    ]
     vehicles_4 = vehicles_fleet_8[:4]
     restrictions_sesi_1 = {
         "RSUD_Porsea": ["Ambulance_02 (General)", "ColdChain_Van_A (DeepFreezer)"],
@@ -621,33 +622,60 @@ def test_milestone2_toba_revision_scenarios():
         ],
     }
 
-    csp_sesi_1 = create_medical_fleet_csp(faskes_sesi_1, vehicles_4, unary_restrictions=restrictions_sesi_1)
-    sol_sesi_1, stats_sesi_1 = backtracking_search(csp_sesi_1, use_mrv=True, use_lcv=True, use_fc=True)
+    csp_sesi_1 = create_medical_fleet_csp(
+        faskes_sesi_1, vehicles_4, unary_restrictions=restrictions_sesi_1
+    )
+    sol_sesi_1, stats_sesi_1 = backtracking_search(
+        csp_sesi_1, use_mrv=True, use_lcv=True, use_fc=True
+    )
     assert sol_sesi_1 is not None
     assert len(sol_sesi_1) == 4
     assert len(set(sol_sesi_1.values())) == 4
     assert sol_sesi_1["Puskesmas_Tandang_Buhit"] == "ColdChain_Van_A (DeepFreezer)"
-    assert sol_sesi_1["RSUD_Porsea"] in ("Ambulance_01 (ColdChain)", "ColdChain_Van_B (StandardCold)")
-    assert sol_sesi_1["RSU_HKBP_Balige"] in ("Ambulance_01 (ColdChain)", "ColdChain_Van_B (StandardCold)")
+    assert sol_sesi_1["RSUD_Porsea"] in (
+        "Ambulance_01 (ColdChain)",
+        "ColdChain_Van_B (StandardCold)",
+    )
+    assert sol_sesi_1["RSU_HKBP_Balige"] in (
+        "Ambulance_01 (ColdChain)",
+        "ColdChain_Van_B (StandardCold)",
+    )
     assert sol_sesi_1["Puskesmas_Laguboti"] == "Ambulance_02 (General)"
 
     # 3. Uji Sesi 2 (3 Puskesmas Toba: PKM Porsea 2-8C/180kg, PKM Soposurung 2-8C/160kg, PKM Parsoburan suhu ruang/240kg)
     faskes_sesi_2 = ["Puskesmas_Porsea", "Puskesmas_Soposurung", "Puskesmas_Parsoburan"]
     restrictions_sesi_2 = {
         "Puskesmas_Porsea": ["Ambulance_02 (General)", "ColdChain_Van_A (DeepFreezer)"],
-        "Puskesmas_Soposurung": ["Ambulance_02 (General)", "ColdChain_Van_A (DeepFreezer)"],
+        "Puskesmas_Soposurung": [
+            "Ambulance_02 (General)",
+            "ColdChain_Van_A (DeepFreezer)",
+        ],
         "Puskesmas_Parsoburan": ["ColdChain_Van_A (DeepFreezer)"],
     }
-    csp_sesi_2 = create_medical_fleet_csp(faskes_sesi_2, vehicles_4, unary_restrictions=restrictions_sesi_2)
-    sol_sesi_2, stats_sesi_2 = backtracking_search(csp_sesi_2, use_mrv=True, use_lcv=True, use_fc=True)
+    csp_sesi_2 = create_medical_fleet_csp(
+        faskes_sesi_2, vehicles_4, unary_restrictions=restrictions_sesi_2
+    )
+    sol_sesi_2, stats_sesi_2 = backtracking_search(
+        csp_sesi_2, use_mrv=True, use_lcv=True, use_fc=True
+    )
     assert sol_sesi_2 is not None
     assert len(sol_sesi_2) == 3
     assert len(set(sol_sesi_2.values())) == 3
-    assert sol_sesi_2["Puskesmas_Porsea"] in ("Ambulance_01 (ColdChain)", "ColdChain_Van_B (StandardCold)")
-    assert sol_sesi_2["Puskesmas_Soposurung"] in ("Ambulance_01 (ColdChain)", "ColdChain_Van_B (StandardCold)")
+    assert sol_sesi_2["Puskesmas_Porsea"] in (
+        "Ambulance_01 (ColdChain)",
+        "ColdChain_Van_B (StandardCold)",
+    )
+    assert sol_sesi_2["Puskesmas_Soposurung"] in (
+        "Ambulance_01 (ColdChain)",
+        "ColdChain_Van_B (StandardCold)",
+    )
     assert sol_sesi_2["Puskesmas_Parsoburan"] != "ColdChain_Van_A (DeepFreezer)"
 
     # 4. Uji Overconstrained Skenario Krisis (4 Faskes, 2 Armada)
-    csp_crisis = create_medical_fleet_csp(faskes_sesi_1, vehicles_4[:2], unary_restrictions=restrictions_sesi_1)
-    sol_crisis, stats_crisis = backtracking_search(csp_crisis, use_mrv=True, use_lcv=True, use_fc=True)
+    csp_crisis = create_medical_fleet_csp(
+        faskes_sesi_1, vehicles_4[:2], unary_restrictions=restrictions_sesi_1
+    )
+    sol_crisis, stats_crisis = backtracking_search(
+        csp_crisis, use_mrv=True, use_lcv=True, use_fc=True
+    )
     assert sol_crisis is None

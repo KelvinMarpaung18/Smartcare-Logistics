@@ -14,10 +14,10 @@ evaluasi semantik oleh Gemini 2.5 Flash akan melengkapi — bukan menggantikan �
 gerbang verifikasi programatik di modul ini.
 """
 
-from dataclasses import dataclass, field
 import re
-from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 import uuid
+from dataclasses import dataclass, field
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 # Status keputusan grounding
 STATUS_GROUNDED = "GROUNDED"
@@ -35,15 +35,19 @@ SOURCE_UNKNOWN = "UNKNOWN"
 
 # Pengelompokan tool MCP berdasarkan sumber informasi
 KNOWLEDGE_BASE_TOOLS = frozenset({"search_policy_knowledge_base"})
-OPERATIONAL_DB_TOOLS = frozenset({
-    "check_inventory_stock",
-    "get_shipment_status",
-    "create_distribution_order",
-})
-ALGORITHM_TOOLS = frozenset({
-    "optimize_delivery_route",
-    "allocate_coldchain_fleet",
-})
+OPERATIONAL_DB_TOOLS = frozenset(
+    {
+        "check_inventory_stock",
+        "get_shipment_status",
+        "create_distribution_order",
+    }
+)
+ALGORITHM_TOOLS = frozenset(
+    {
+        "optimize_delivery_route",
+        "allocate_coldchain_fleet",
+    }
+)
 
 OPERATIONAL_SIMULATION_LABEL = (
     "DATA SIMULASI — Informasi fasilitas, inventaris, kendaraan, dan pengiriman berasal dari "
@@ -57,32 +61,152 @@ ALGORITHM_SIMULATION_LABEL = (
 )
 
 # Stopwords bahasa Indonesia/umum + kata tanya yang tidak membawa substansi topik
-_STOPWORDS = frozenset({
-    "apa", "apakah", "berapa", "bagaimana", "siapa", "kapan", "dimana", "mana", "mengapa",
-    "yang", "dan", "atau", "di", "ke", "dari", "untuk", "pada", "dengan", "dalam", "oleh",
-    "adalah", "merupakan", "yaitu", "yakni", "sebagai", "tersebut", "ini", "itu", "saja", "pun",
-    "agar", "supaya", "bila", "jika", "saat", "ketika", "serta", "tentang", "menurut",
-    "berdasarkan", "sesuai", "bagi", "para", "antara", "atau", "dapat", "harus", "wajib",
-    "boleh", "tidak", "bukan", "belum", "sudah", "telah", "akan", "bisa", "ada", "hal",
-    "jenis", "cara", "salah", "satu", "dua", "tiga", "semua", "seluruh", "lain", "lainnya",
-    "arti", "maksud", "makna", "pengertian", "definisi",
-})
+_STOPWORDS = frozenset(
+    {
+        "apa",
+        "apakah",
+        "berapa",
+        "bagaimana",
+        "siapa",
+        "kapan",
+        "dimana",
+        "mana",
+        "mengapa",
+        "yang",
+        "dan",
+        "atau",
+        "di",
+        "ke",
+        "dari",
+        "untuk",
+        "pada",
+        "dengan",
+        "dalam",
+        "oleh",
+        "adalah",
+        "merupakan",
+        "yaitu",
+        "yakni",
+        "sebagai",
+        "tersebut",
+        "ini",
+        "itu",
+        "saja",
+        "pun",
+        "agar",
+        "supaya",
+        "bila",
+        "jika",
+        "saat",
+        "ketika",
+        "serta",
+        "tentang",
+        "menurut",
+        "berdasarkan",
+        "sesuai",
+        "bagi",
+        "para",
+        "antara",
+        "atau",
+        "dapat",
+        "harus",
+        "wajib",
+        "boleh",
+        "tidak",
+        "bukan",
+        "belum",
+        "sudah",
+        "telah",
+        "akan",
+        "bisa",
+        "ada",
+        "hal",
+        "jenis",
+        "cara",
+        "salah",
+        "satu",
+        "dua",
+        "tiga",
+        "semua",
+        "seluruh",
+        "lain",
+        "lainnya",
+        "arti",
+        "maksud",
+        "makna",
+        "pengertian",
+        "definisi",
+    }
+)
 
 # Kata judul/boilerplate regulasi & entitas geografis lokal Toba yang sering muncul meski inti pertanyaan tidak terjawab
-_REGULATORY_BOILERPLATE_TERMS = frozenset({
-    "permenkes", "peraturan", "menteri", "kesehatan", "republik", "indonesia", "keputusan",
-    "pedoman", "modul", "pelatihan", "rencana", "aksi", "kegiatan", "direktorat", "standar",
-    "pelayanan", "kefarmasian", "imunisasi", "puskesmas", "fasyankes", "faskes", "apoteker",
-    "pengelola", "program", "nasional", "daerah", "kabupaten", "provinsi", "pusat",
-    "nomor", "tahun", "pasal", "ayat", "bab", "lampiran", "tentang", "perubahan",
-    "penyelenggaraan", "pengelolaan",
-    "toba", "balige", "porsea", "laguboti", "soposurung", "parsoburan", "tandang", "buhit",
-    "hkbp", "pasar",
-})
+_REGULATORY_BOILERPLATE_TERMS = frozenset(
+    {
+        "permenkes",
+        "peraturan",
+        "menteri",
+        "kesehatan",
+        "republik",
+        "indonesia",
+        "keputusan",
+        "pedoman",
+        "modul",
+        "pelatihan",
+        "rencana",
+        "aksi",
+        "kegiatan",
+        "direktorat",
+        "standar",
+        "pelayanan",
+        "kefarmasian",
+        "imunisasi",
+        "puskesmas",
+        "fasyankes",
+        "faskes",
+        "apoteker",
+        "pengelola",
+        "program",
+        "nasional",
+        "daerah",
+        "kabupaten",
+        "provinsi",
+        "pusat",
+        "nomor",
+        "tahun",
+        "pasal",
+        "ayat",
+        "bab",
+        "lampiran",
+        "tentang",
+        "perubahan",
+        "penyelenggaraan",
+        "pengelolaan",
+        "toba",
+        "balige",
+        "porsea",
+        "laguboti",
+        "soposurung",
+        "parsoburan",
+        "tandang",
+        "buhit",
+        "hkbp",
+        "pasar",
+    }
+)
 
 # Kata aspek spesifik yang menuntut kecocokan konsep nyata di excerpt (konservatif bila absen)
 _STRICT_GAP_ASPECTS: Tuple[frozenset, ...] = (
-    frozenset({"gaji", "tunjangan", "upah", "honorarium", "insentif", "penghasilan", "besaran gaji"}),
+    frozenset(
+        {
+            "gaji",
+            "tunjangan",
+            "upah",
+            "honorarium",
+            "insentif",
+            "penghasilan",
+            "besaran gaji",
+        }
+    ),
     frozenset({"dosis", "takaran", "miligram", "mg"}),
     frozenset({"diagnosa", "diagnosis", "mendiagnosis", "gejala", "terapi"}),
     frozenset({"jadwal", "jam", "praktik", "praktek", "poli", "poliklinik"}),
@@ -102,12 +226,46 @@ _DOMAIN_CONCEPT_GROUPS: Tuple[frozenset, ...] = (
     frozenset({"beku", "pembekuan", "freeze", "sensitif", "rentan"}),
     frozenset({"dingin", "rantai", "cold", "chain", "pendingin", "pendinginan"}),
     frozenset({"simpan", "penyimpanan", "menyimpan", "disimpan", "peyimpan", "tempat"}),
-    frozenset({"lemari", "kulkas", "refrigerator", "freezer", "chiller", "room", "kotak", "box", "insulasi", "carrier"}),
+    frozenset(
+        {
+            "lemari",
+            "kulkas",
+            "refrigerator",
+            "freezer",
+            "chiller",
+            "room",
+            "kotak",
+            "box",
+            "insulasi",
+            "carrier",
+        }
+    ),
     frozenset({"vaksin", "imunisasi"}),
     frozenset({"darah", "kantong", "transfusi"}),
-    frozenset({"distribusi", "pendistribusian", "kirim", "pengiriman", "transportasi", "bawa", "pembawa"}),
+    frozenset(
+        {
+            "distribusi",
+            "pendistribusian",
+            "kirim",
+            "pengiriman",
+            "transportasi",
+            "bawa",
+            "pembawa",
+        }
+    ),
     frozenset({"pengepakan", "kemasan", "packing", "pak"}),
-    frozenset({"perubahan", "revisi", "ubah", "ketentuan", "aturan", "syarat", "persyaratan", "prosedur"}),
+    frozenset(
+        {
+            "perubahan",
+            "revisi",
+            "ubah",
+            "ketentuan",
+            "aturan",
+            "syarat",
+            "persyaratan",
+            "prosedur",
+        }
+    ),
     frozenset({"regulasi", "peraturan", "permenkes", "pmk"}),
 )
 
@@ -137,7 +295,19 @@ def _normalize_stem(token: str) -> str:
         if t.endswith(suffix) and len(t) - len(suffix) >= 4:
             t = t[: -len(suffix)]
             break
-    for prefix in ("peny", "peng", "pem", "pen", "men", "mem", "meng", "per", "ter", "ber", "di"):
+    for prefix in (
+        "peny",
+        "peng",
+        "pem",
+        "pen",
+        "men",
+        "mem",
+        "meng",
+        "per",
+        "ter",
+        "ber",
+        "di",
+    ):
         if t.startswith(prefix) and len(t) - len(prefix) >= 4:
             t = t[len(prefix) :]
             break
@@ -210,12 +380,16 @@ class VerifiedEvidenceStore:
         except (TypeError, ValueError):
             return None
 
-    def _parse_raw_item(self, raw: Dict[str, Any], *, source_tool: str = "search_policy_knowledge_base") -> VerifiedEvidence:
+    def _parse_raw_item(
+        self, raw: Dict[str, Any], *, source_tool: str = "search_policy_knowledge_base"
+    ) -> VerifiedEvidence:
         if not isinstance(raw, dict):
             raise InvalidEvidenceError("Item evidence harus berupa dictionary.")
 
         # Cegah penyimpanan field sensitif (API key/token)
-        forbidden_keys = {k for k in raw if "api_key" in str(k).lower() or "secret" in str(k).lower()}
+        forbidden_keys = {
+            k for k in raw if "api_key" in str(k).lower() or "secret" in str(k).lower()
+        }
         if forbidden_keys:
             raise InvalidEvidenceError(
                 f"Evidence tidak boleh mengandung field sensitif: {sorted(forbidden_keys)}."
@@ -241,21 +415,33 @@ class VerifiedEvidenceStore:
             raw_page = meta.get("page_start")
 
         if not chunk_id:
-            raise InvalidEvidenceError("Metadata evidence wajib memiliki 'chunk_id' yang valid.")
+            raise InvalidEvidenceError(
+                "Metadata evidence wajib memiliki 'chunk_id' yang valid."
+            )
         if not doc_id or doc_id.upper() == "UNKNOWN":
-            raise InvalidEvidenceError("Metadata evidence wajib memiliki 'document_id' yang valid.")
+            raise InvalidEvidenceError(
+                "Metadata evidence wajib memiliki 'document_id' yang valid."
+            )
         if not doc_name or doc_name.upper() == "UNKNOWN":
-            raise InvalidEvidenceError("Metadata evidence wajib memiliki 'document_name' yang valid.")
+            raise InvalidEvidenceError(
+                "Metadata evidence wajib memiliki 'document_name' yang valid."
+            )
         if isinstance(raw_page, bool) or raw_page is None:
-            raise InvalidEvidenceError("Metadata evidence wajib memiliki 'page_number' bilangan bulat >= 1.")
+            raise InvalidEvidenceError(
+                "Metadata evidence wajib memiliki 'page_number' bilangan bulat >= 1."
+            )
         try:
             page_num = int(raw_page)
         except (TypeError, ValueError) as exc:
-            raise InvalidEvidenceError("Nilai 'page_number' pada evidence bukan bilangan bulat valid.") from exc
+            raise InvalidEvidenceError(
+                "Nilai 'page_number' pada evidence bukan bilangan bulat valid."
+            ) from exc
         if page_num < 1:
             raise InvalidEvidenceError("Nilai 'page_number' pada evidence harus >= 1.")
         if not excerpt:
-            raise InvalidEvidenceError("Evidence wajib memiliki teks 'excerpt' yang tidak kosong.")
+            raise InvalidEvidenceError(
+                "Evidence wajib memiliki teks 'excerpt' yang tidak kosong."
+            )
 
         retrieval_score = self._coerce_float(raw.get("retrieval_score"))
         if retrieval_score is None:
@@ -358,7 +544,9 @@ class VerifiedEvidenceStore:
             return None
         return self._by_chunk_id.get(key)
 
-    def list_evidence(self, *, session_id: Optional[str] = None) -> List[VerifiedEvidence]:
+    def list_evidence(
+        self, *, session_id: Optional[str] = None
+    ) -> List[VerifiedEvidence]:
         """Mengembalikan seluruh evidence terverifikasi pada sesi aktif."""
         self._assert_session(session_id)
         return list(self._by_chunk_id.values())
@@ -414,7 +602,9 @@ class GroundingVerifier:
         self.store = evidence_store or VerifiedEvidenceStore()
 
     @staticmethod
-    def _unwrap_mcp_payload(tool_result: Dict[str, Any]) -> Tuple[bool, Optional[str], Dict[str, Any]]:
+    def _unwrap_mcp_payload(
+        tool_result: Dict[str, Any],
+    ) -> Tuple[bool, Optional[str], Dict[str, Any]]:
         """
         Menormalisasi baik wrapper `MCPToolBridge.call_tool()` maupun payload langsung
         dari `search_policy_knowledge_base` / `KnowledgeBaseRetriever`.
@@ -445,12 +635,13 @@ class GroundingVerifier:
         """
         tokens = _tokenize_terms(query)
         anchor_terms = [
-            t for t in tokens
-            if t not in _STOPWORDS and (len(t) >= 2 or t.isdigit())
+            t for t in tokens if t not in _STOPWORDS and (len(t) >= 2 or t.isdigit())
         ]
         substantive_terms = [
-            t for t in anchor_terms
-            if t not in _REGULATORY_BOILERPLATE_TERMS and not (t.isdigit() and len(t) == 4)
+            t
+            for t in anchor_terms
+            if t not in _REGULATORY_BOILERPLATE_TERMS
+            and not (t.isdigit() and len(t) == 4)
         ]
         # Buang nomor regulasi singkat (mis. "74" setelah "nomor"/"permenkes") agar tidak mengaburkan fokus inti
         filtered_substantive: List[str] = []
@@ -458,7 +649,16 @@ class GroundingVerifier:
             if tok not in substantive_terms:
                 continue
             prev_tok = tokens[idx - 1] if idx > 0 else ""
-            if tok.isdigit() and prev_tok in {"permenkes", "nomor", "no", "pasal", "ayat", "bab", "uu", "pmk"}:
+            if tok.isdigit() and prev_tok in {
+                "permenkes",
+                "nomor",
+                "no",
+                "pasal",
+                "ayat",
+                "bab",
+                "uu",
+                "pmk",
+            }:
                 continue
             filtered_substantive.append(tok)
         return filtered_substantive, anchor_terms
@@ -475,14 +675,22 @@ class GroundingVerifier:
         memiliki similarity tinggi padahal aspek inti pertanyaan tidak ada dalam excerpt.
         """
         if not evidences:
-            return False, "Tidak ada evidence terverifikasi untuk dievaluasi.", {"matched_terms": [], "missing_terms": []}
+            return (
+                False,
+                "Tidak ada evidence terverifikasi untuk dievaluasi.",
+                {"matched_terms": [], "missing_terms": []},
+            )
 
         if query is None or not query.strip():
             # Bila tidak ada query pembanding, tetap tolak secara konservatif apabila diminta verifikasi kecukupan
-            return False, "Pertanyaan pengguna kosong sehingga kecukupan bukti tidak dapat diverifikasi.", {
-                "matched_terms": [],
-                "missing_terms": [],
-            }
+            return (
+                False,
+                "Pertanyaan pengguna kosong sehingga kecukupan bukti tidak dapat diverifikasi.",
+                {
+                    "matched_terms": [],
+                    "missing_terms": [],
+                },
+            )
 
         combined_corpus_tokens: Set[str] = set()
         for ev in evidences:
@@ -494,13 +702,17 @@ class GroundingVerifier:
         substantive_terms, anchor_terms = cls._extract_focus_terms(query)
         if not substantive_terms:
             # Query sangat ambigu/underspecified (mis. hanya "standar puskesmas") -> konservatif tolak
-            return False, (
-                "Pertanyaan terlalu umum/ambigu dan tidak memuat aspek topik spesifik yang dapat diverifikasi pada excerpt."
-            ), {
-                "substantive_terms": [],
-                "anchor_terms": anchor_terms,
-                "coverage": 0.0,
-            }
+            return (
+                False,
+                (
+                    "Pertanyaan terlalu umum/ambigu dan tidak memuat aspek topik spesifik yang dapat diverifikasi pada excerpt."
+                ),
+                {
+                    "substantive_terms": [],
+                    "anchor_terms": anchor_terms,
+                    "coverage": 0.0,
+                },
+            )
 
         # 1. Cek aspek kritis (mis. gaji, tunjangan, dosis, diagnosa, jadwal, tarif, sanksi)
         missing_strict_aspects: List[str] = []
@@ -516,22 +728,32 @@ class GroundingVerifier:
                     break
 
         if missing_strict_aspects:
-            return False, (
-                "Excerpt dokumen tidak memuat informasi mengenai aspek inti yang ditanyakan "
-                f"({', '.join(dict.fromkeys(missing_strict_aspects))}), meskipun mungkin merujuk regulasi yang sama."
-            ), {
-                "substantive_terms": substantive_terms,
-                "matched_terms": [],
-                "missing_terms": list(dict.fromkeys(missing_strict_aspects)),
-                "coverage": 0.0,
-            }
+            return (
+                False,
+                (
+                    "Excerpt dokumen tidak memuat informasi mengenai aspek inti yang ditanyakan "
+                    f"({', '.join(dict.fromkeys(missing_strict_aspects))}), meskipun mungkin merujuk regulasi yang sama."
+                ),
+                {
+                    "substantive_terms": substantive_terms,
+                    "matched_terms": [],
+                    "missing_terms": list(dict.fromkeys(missing_strict_aspects)),
+                    "coverage": 0.0,
+                },
+            )
 
         # 2. Evaluasi cakupan istilah substantif di seluruh excerpt
         matched_terms: List[str] = []
         missing_terms: List[str] = []
         for term in dict.fromkeys(substantive_terms):
             variants = _expand_token_variants(term)
-            if any((v in combined_corpus_tokens or (len(v) >= 4 and v in combined_text_lower)) for v in variants):
+            if any(
+                (
+                    v in combined_corpus_tokens
+                    or (len(v) >= 4 and v in combined_text_lower)
+                )
+                for v in variants
+            ):
                 matched_terms.append(term)
             else:
                 missing_terms.append(term)
@@ -552,19 +774,27 @@ class GroundingVerifier:
                 f"(cakupan konsep inti {len(matched_terms)}/{unique_count}; konsep belum ditemukan: "
                 f"{', '.join(missing_terms)})."
             )
-            return False, reason, {
+            return (
+                False,
+                reason,
+                {
+                    "substantive_terms": substantive_terms,
+                    "matched_terms": matched_terms,
+                    "missing_terms": missing_terms,
+                    "coverage": round(coverage, 3),
+                },
+            )
+
+        return (
+            True,
+            "Bukti excerpt mendukung aspek inti pertanyaan.",
+            {
                 "substantive_terms": substantive_terms,
                 "matched_terms": matched_terms,
                 "missing_terms": missing_terms,
                 "coverage": round(coverage, 3),
-            }
-
-        return True, "Bukti excerpt mendukung aspek inti pertanyaan.", {
-            "substantive_terms": substantive_terms,
-            "matched_terms": matched_terms,
-            "missing_terms": missing_terms,
-            "coverage": round(coverage, 3),
-        }
+            },
+        )
 
     def verify_rag_evidence(
         self,
@@ -701,18 +931,23 @@ class GroundingVerifier:
                 is_sufficient=False,
                 verified_citations=[],
                 evidence_ids=[],
-                rejection_reason="; ".join(invalid_errors) or "Seluruh bukti gagal validasi metadata.",
+                rejection_reason="; ".join(invalid_errors)
+                or "Seluruh bukti gagal validasi metadata.",
                 source_type=SOURCE_KNOWLEDGE_BASE,
                 details={"invalid_items": invalid_errors},
             )
 
         # Tahap 3: Evaluasi kecukupan substansi bukti SEBELUM registrasi ke VerifiedEvidenceStore
-        is_sufficient, suff_reason, suff_details = self.check_evidence_sufficiency(query, staged_candidates)
+        is_sufficient, suff_reason, suff_details = self.check_evidence_sufficiency(
+            query, staged_candidates
+        )
         if invalid_errors:
             suff_details["ignored_invalid_items"] = invalid_errors
 
         if not is_sufficient:
-            suff_details["rejected_candidate_ids"] = [ev.chunk_id for ev in staged_candidates]
+            suff_details["rejected_candidate_ids"] = [
+                ev.chunk_id for ev in staged_candidates
+            ]
             return GroundingResult(
                 status=STATUS_INSUFFICIENT_EVIDENCE,
                 is_grounded=False,
@@ -789,7 +1024,9 @@ class GroundingVerifier:
             claimed_doc_name = str(claim.get("document_name") or "").strip()
             claimed_page = claim.get("page_number")
 
-            stored = self.store.get_by_chunk_id(cid, session_id=session_id) if cid else None
+            stored = (
+                self.store.get_by_chunk_id(cid, session_id=session_id) if cid else None
+            )
             if stored is None:
                 errors.append(
                     f"Sitasi[{idx}] merujuk chunk_id '{cid or '<kosong>'}' yang tidak terdaftar pada sesi aktif."
@@ -878,7 +1115,10 @@ class GroundingVerifier:
                     verified_citations=[],
                     evidence_ids=[],
                     rejection_reason=err_msg
-                    or str(payload.get("message") or f"Operasi '{tname}' gagal atau data tidak ditemukan."),
+                    or str(
+                        payload.get("message")
+                        or f"Operasi '{tname}' gagal atau data tidak ditemukan."
+                    ),
                     source_type=SOURCE_OPERATIONAL_DB,
                     simulation_label=OPERATIONAL_SIMULATION_LABEL,
                     details={"error_code": payload.get("error_code")},
@@ -892,7 +1132,10 @@ class GroundingVerifier:
                 rejection_reason=None,
                 source_type=SOURCE_OPERATIONAL_DB,
                 simulation_label=OPERATIONAL_SIMULATION_LABEL,
-                details={"tool_name": tname, "is_simulation_data": bool(payload.get("is_simulation_data", True))},
+                details={
+                    "tool_name": tname,
+                    "is_simulation_data": bool(payload.get("is_simulation_data", True)),
+                },
             )
 
         if tname in ALGORITHM_TOOLS:
@@ -905,7 +1148,10 @@ class GroundingVerifier:
                     verified_citations=[],
                     evidence_ids=[],
                     rejection_reason=err_msg
-                    or str(payload.get("message") or f"Komputasi algoritma '{tname}' tidak menghasilkan solusi."),
+                    or str(
+                        payload.get("message")
+                        or f"Komputasi algoritma '{tname}' tidak menghasilkan solusi."
+                    ),
                     source_type=SOURCE_ALGORITHM,
                     simulation_label=ALGORITHM_SIMULATION_LABEL,
                     details={"error_code": payload.get("error_code")},
@@ -919,7 +1165,10 @@ class GroundingVerifier:
                 rejection_reason=None,
                 source_type=SOURCE_ALGORITHM,
                 simulation_label=ALGORITHM_SIMULATION_LABEL,
-                details={"tool_name": tname, "source_module": payload.get("source_module")},
+                details={
+                    "tool_name": tname,
+                    "source_module": payload.get("source_module"),
+                },
             )
 
         return GroundingResult(

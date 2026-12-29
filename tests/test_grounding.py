@@ -14,7 +14,6 @@ import pytest
 
 from smartcare_logistics.grounding import (
     ALGORITHM_SIMULATION_LABEL,
-    InvalidEvidenceError,
     OPERATIONAL_SIMULATION_LABEL,
     SOURCE_ALGORITHM,
     SOURCE_KNOWLEDGE_BASE,
@@ -26,6 +25,7 @@ from smartcare_logistics.grounding import (
     STATUS_OUT_OF_DOMAIN,
     STATUS_SIMULATION_DATA,
     GroundingVerifier,
+    InvalidEvidenceError,
     SessionMismatchError,
     VerifiedEvidenceStore,
 )
@@ -65,7 +65,9 @@ def test_evidence_store_saves_complete_metadata_and_deduplicates():
     """Skenario 1 & 5: Evidence lengkap tersimpan rapi; duplikasi chunk_id tidak menggandakan data."""
     store = VerifiedEvidenceStore(session_id="sess-01")
     ev1 = store.add_evidence(_sample_coldchain_citation())
-    ev2 = store.add_evidence(_sample_coldchain_citation())  # duplikat chunk_id yang sama
+    ev2 = store.add_evidence(
+        _sample_coldchain_citation()
+    )  # duplikat chunk_id yang sama
 
     assert store.count() == 1
     assert ev1.chunk_id == "DOC06_P112_C001"
@@ -159,7 +161,9 @@ def test_citation_validation_accepts_valid_and_rejects_forged_or_cross_session()
     assert res_cross.status == STATUS_INVALID_CITATION
     assert res_cross.is_grounded is False
 
-    verifier_b = GroundingVerifier(evidence_store=VerifiedEvidenceStore(session_id="session-B"))
+    verifier_b = GroundingVerifier(
+        evidence_store=VerifiedEvidenceStore(session_id="session-B")
+    )
     res_b = verifier_b.validate_citations(
         [{"chunk_id": "DOC06_P112_C001", "document_id": "DOC06", "page_number": 112}]
     )
@@ -187,7 +191,9 @@ def test_rag_verification_ood_and_no_evidence_produce_abstention():
         "message": "Query di luar cakupan korpus.",
         "citations": [],
     }
-    res_ood = verifier.verify_rag_evidence(query="resep ikan mas arsik", rag_payload=ood_payload)
+    res_ood = verifier.verify_rag_evidence(
+        query="resep ikan mas arsik", rag_payload=ood_payload
+    )
     assert res_ood.status == STATUS_OUT_OF_DOMAIN
     assert res_ood.is_grounded is False
     assert res_ood.is_sufficient is False
@@ -352,7 +358,9 @@ async def test_source_separation_and_simulation_labels_on_real_mcp_outputs(tmp_p
         assert g_stock.verified_citations == []
 
         # 16. Status pengiriman SQLite -> SIMULATION_DATA / OPERATIONAL_DATABASE
-        shp_res = await bridge.call_tool("get_shipment_status", {"shipment_id": "SHP-SIM-0002"})
+        shp_res = await bridge.call_tool(
+            "get_shipment_status", {"shipment_id": "SHP-SIM-0002"}
+        )
         g_shp = verifier.verify_mcp_tool_result(
             tool_name="get_shipment_status",
             tool_result=shp_res,
@@ -430,13 +438,17 @@ def test_incomplete_or_failed_retrieval_handled_safely():
         "status": "OK",
         "citations": [{"chunk_id": "C1", "excerpt": "suhu 2-8 derajat C"}],
     }
-    res_broken = verifier.verify_rag_evidence(query="suhu vaksin", rag_payload=broken_ok)
+    res_broken = verifier.verify_rag_evidence(
+        query="suhu vaksin", rag_payload=broken_ok
+    )
     assert res_broken.status == STATUS_INVALID_EVIDENCE
     assert res_broken.is_grounded is False
     assert verifier.store.count() == 0
 
     # Tool tak dikenal ditolak aman
-    res_unknown_tool = verifier.verify_mcp_tool_result(tool_name="unknown_tool", tool_result={"ok": True})
+    res_unknown_tool = verifier.verify_mcp_tool_result(
+        tool_name="unknown_tool", tool_result={"ok": True}
+    )
     assert res_unknown_tool.status == STATUS_INVALID_EVIDENCE
 
 
@@ -448,7 +460,9 @@ def m3_retriever():
     return KnowledgeBaseRetriever()
 
 
-def test_real_m3_retriever_with_grounding_verifier_q01_synonym_and_near_ood(m3_retriever):
+def test_real_m3_retriever_with_grounding_verifier_q01_synonym_and_near_ood(
+    m3_retriever,
+):
     """Integrasi nyata KnowledgeBaseRetriever M3 ke GroundingVerifier untuk Q01, sinonim, dan near-OOD."""
     retriever = m3_retriever
     verifier = GroundingVerifier()
@@ -475,8 +489,12 @@ def test_real_m3_retriever_with_grounding_verifier_q01_synonym_and_near_ood(m3_r
     count_before_near_ood = verifier.store.count()
     ids_before_near_ood = set(verifier.store.evidence_ids())
     q_near = "Berapa gaji dan tunjangan apoteker penanggung jawab di Puskesmas menurut Permenkes 74 Tahun 2016?"
-    raw_near = retriever.search(q_near, mode="hybrid", top_k=3, enable_substance_gate=False)
-    assert raw_near["status"] == "OK"  # Konfirmasi lolos bila hanya layer cosine tunggal (tanpa substance gate M3)
+    raw_near = retriever.search(
+        q_near, mode="hybrid", top_k=3, enable_substance_gate=False
+    )
+    assert (
+        raw_near["status"] == "OK"
+    )  # Konfirmasi lolos bila hanya layer cosine tunggal (tanpa substance gate M3)
     g_near = verifier.verify_rag_evidence(query=q_near, rag_payload=raw_near)
     assert g_near.status == STATUS_INSUFFICIENT_EVIDENCE
     assert g_near.is_grounded is False
@@ -499,7 +517,9 @@ def test_evidence_registry_integrity_near_ood_never_registered_and_preserves_pri
     3. Evidence valid sebelumnya pada sesi yang sama tetap utuh ketika query berikutnya ditolak.
     4. Evidence lintas sesi tetap ditolak.
     """
-    verifier = GroundingVerifier(evidence_store=VerifiedEvidenceStore(session_id="sess-integrity"))
+    verifier = GroundingVerifier(
+        evidence_store=VerifiedEvidenceStore(session_id="sess-integrity")
+    )
 
     # Langkah A: Verifikasi query valid (cold chain) -> masuk store
     ok_payload = {
@@ -596,7 +616,9 @@ def test_evidence_registry_integrity_near_ood_never_registered_and_preserves_pri
         "Bagaimana prosedur kalibrasi alat ventilator ICU dan mesin rontgen di RSU HKBP Balige?",
     ],
 )
-def test_fase3_three_near_ood_rejected_at_m3_and_grounding_without_ops_nudge(m3_retriever, near_ood_query):
+def test_fase3_three_near_ood_rejected_at_m3_and_grounding_without_ops_nudge(
+    m3_retriever, near_ood_query
+):
     """Fase 3: Ketiga kueri near-OOD ditolak di M3 & GroundingVerifier serta tidak memicu nudge operasional."""
     from smartcare_logistics.agent_core import _requires_operational_or_algorithm
 
@@ -610,7 +632,9 @@ def test_fase3_three_near_ood_rejected_at_m3_and_grounding_without_ops_nudge(m3_
     assert m3_res["results"] == []
 
     # 2. Sekalipun kandidat mentah diteruskan ke GroundingVerifier, tetap ditolak tanpa sitasi
-    raw_leaked = retriever.search(near_ood_query, mode="hybrid", top_k=5, enable_substance_gate=False)
+    raw_leaked = retriever.search(
+        near_ood_query, mode="hybrid", top_k=5, enable_substance_gate=False
+    )
     g_res = verifier.verify_rag_evidence(query=near_ood_query, rag_payload=raw_leaked)
     assert g_res.status == STATUS_INSUFFICIENT_EVIDENCE
     assert g_res.is_grounded is False
@@ -654,16 +678,36 @@ def test_multi_citation_formatting_and_strict_validation():
     from smartcare_logistics.web_ui import _format_citations_for_web_display
 
     store = VerifiedEvidenceStore(session_id="sess-cit-multi")
-    store.add_evidence(_sample_coldchain_citation(chunk_id="DOC06_P145_C001", document_id="DOC06", page_number=145))
-    store.add_evidence(_sample_coldchain_citation(chunk_id="DOC06_P145_C002", document_id="DOC06", page_number=145))
-    store.add_evidence(_sample_coldchain_citation(chunk_id="DOC06_P137_C002", document_id="DOC06", page_number=137))
+    store.add_evidence(
+        _sample_coldchain_citation(
+            chunk_id="DOC06_P145_C001", document_id="DOC06", page_number=145
+        )
+    )
+    store.add_evidence(
+        _sample_coldchain_citation(
+            chunk_id="DOC06_P145_C002", document_id="DOC06", page_number=145
+        )
+    )
+    store.add_evidence(
+        _sample_coldchain_citation(
+            chunk_id="DOC06_P137_C002", document_id="DOC06", page_number=137
+        )
+    )
     verifier = GroundingVerifier(evidence_store=store)
 
     # 1. Tunggal -> (DOC06, Hal. 145)
     single_txt = "Penyelamatan vaksin [CIT:DOC06_P145_C001|DOC06|145]."
-    assert _format_cit_tags_for_display(single_txt) == "Penyelamatan vaksin (DOC06, Hal. 145)."
+    assert (
+        _format_cit_tags_for_display(single_txt)
+        == "Penyelamatan vaksin (DOC06, Hal. 145)."
+    )
     assert "[CIT:" not in _format_citations_for_web_display(single_txt)
-    assert verifier.validate_citations(_extract_claimed_citations(single_txt, store)).is_grounded is True
+    assert (
+        verifier.validate_citations(
+            _extract_claimed_citations(single_txt, store)
+        ).is_grounded
+        is True
+    )
 
     # 2. Majemuk dengan dua halaman berbeda (dengan maupun tanpa awalan CIT: ulang)
     multi_diff = "Aturan suhu dan penyelamatan [CIT:DOC06_P145_C001|DOC06|145, DOC06_P137_C002|DOC06|137]."
@@ -680,18 +724,31 @@ def test_multi_citation_formatting_and_strict_validation():
 
     # 3. Majemuk dengan halaman sama & pemisah titik koma -> deduplikasi tampilan, semua tetap divalidasi
     multi_same = "Langkah penyelamatan [CIT:DOC06_P145_C001|DOC06|145; CIT:DOC06_P145_C002|DOC06|145]."
-    assert _format_cit_tags_for_display(multi_same) == "Langkah penyelamatan (DOC06, Hal. 145)."
+    assert (
+        _format_cit_tags_for_display(multi_same)
+        == "Langkah penyelamatan (DOC06, Hal. 145)."
+    )
     claimed_same = _extract_claimed_citations(multi_same, store)
-    assert {c["chunk_id"] for c in claimed_same} == {"DOC06_P145_C001", "DOC06_P145_C002"}
+    assert {c["chunk_id"] for c in claimed_same} == {
+        "DOC06_P145_C001",
+        "DOC06_P145_C002",
+    }
     assert verifier.validate_citations(claimed_same).is_grounded is True
 
     # 4. Majemuk dengan elipsis di akhir -> tetap rapi
     multi_ellipsis = "Rujukan [CIT:DOC06_P145_C001|DOC06|145, ...]."
     assert _format_cit_tags_for_display(multi_ellipsis) == "Rujukan (DOC06, Hal. 145)."
-    assert verifier.validate_citations(_extract_claimed_citations(multi_ellipsis, store)).is_grounded is True
+    assert (
+        verifier.validate_citations(
+            _extract_claimed_citations(multi_ellipsis, store)
+        ).is_grounded
+        is True
+    )
 
     # 5. Valid + PALSU dalam satu kurung -> WAJIB ditolak
-    mixed_forged = "Klaim [CIT:DOC06_P145_C001|DOC06|145, CIT:DOC99_P999_C001|DOC99|999]."
+    mixed_forged = (
+        "Klaim [CIT:DOC06_P145_C001|DOC06|145, CIT:DOC99_P999_C001|DOC99|999]."
+    )
     claimed_forged = _extract_claimed_citations(mixed_forged, store)
     assert len(claimed_forged) == 2
     res_forged = verifier.validate_citations(claimed_forged)
@@ -700,13 +757,17 @@ def test_multi_citation_formatting_and_strict_validation():
 
     # 6. Valid + entri rusak/malformed dalam satu kurung -> WAJIB ditolak
     mixed_malformed = "Klaim [CIT:DOC06_P145_C001|DOC06|145, ngawur_tanpa_pipe]."
-    res_malformed = verifier.validate_citations(_extract_claimed_citations(mixed_malformed, store))
+    res_malformed = verifier.validate_citations(
+        _extract_claimed_citations(mixed_malformed, store)
+    )
     assert res_malformed.status == STATUS_INVALID_CITATION
     assert res_malformed.is_grounded is False
 
     # 7. Kurung berisi elipsis saja -> WAJIB ditolak
     only_ellipsis = "Klaim [CIT:...]."
-    res_ellipsis = verifier.validate_citations(_extract_claimed_citations(only_ellipsis, store))
+    res_ellipsis = verifier.validate_citations(
+        _extract_claimed_citations(only_ellipsis, store)
+    )
     assert res_ellipsis.status == STATUS_INVALID_CITATION
     assert res_ellipsis.is_grounded is False
 

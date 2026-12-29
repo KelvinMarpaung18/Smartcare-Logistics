@@ -1,27 +1,27 @@
-from pathlib import Path
 import sys
+from pathlib import Path
 from typing import Optional, Sequence
 
 from smartcare_logistics.search import (
-    GRAPH,
-    LOCATIONS,
     C_MIN,
+    GRAPH,
     HEURISTIC_S1,
-    get_full_path_names,
-    compute_admissible_heuristic,
-    uniform_cost_search,
+    LOCATIONS,
     a_star_search,
+    compute_admissible_heuristic,
+    get_full_path_names,
+    uniform_cost_search,
 )
 from smartcare_logistics.solver import (
     CSP,
     ac3,
-    revise,
     backtracking_search,
-    select_unassigned_variable_mrv,
-    order_domain_values_lcv,
-    forward_check,
     create_medical_fleet_csp,
+    forward_check,
     not_equal_constraint,
+    order_domain_values_lcv,
+    revise,
+    select_unassigned_variable_mrv,
 )
 
 __all__ = [

@@ -17,7 +17,6 @@ import copy
 import time
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
-
 Constraint = Callable[[Any, Any], bool]
 
 
@@ -51,13 +50,11 @@ class CSP:
 
         self.variables = list(variables)
         self.domains = {
-            variable: list(domains[variable])
-            for variable in self.variables
+            variable: list(domains[variable]) for variable in self.variables
         }
 
         self.neighbors: Dict[str, Set[str]] = {
-            variable: set()
-            for variable in self.variables
+            variable: set() for variable in self.variables
         }
 
         self.constraints: Dict[Tuple[str, str], Constraint] = {}
@@ -77,7 +74,9 @@ class CSP:
             raise ValueError(f"Variabel tidak ditemukan: {variable2}")
 
         if variable1 == variable2:
-            raise ValueError("Constraint biner harus menghubungkan dua variabel yang berbeda.")
+            raise ValueError(
+                "Constraint biner harus menghubungkan dua variabel yang berbeda."
+            )
 
         self.neighbors[variable1].add(variable2)
         self.neighbors[variable2].add(variable1)
@@ -138,8 +137,7 @@ def revise(csp: CSP, xi: str, xj: str) -> bool:
 
     for value_xi in csp.domains[xi]:
         has_support = any(
-            constraint(value_xi, value_xj)
-            for value_xj in csp.domains[xj]
+            constraint(value_xi, value_xj) for value_xj in csp.domains[xj]
         )
 
         if has_support:
@@ -169,9 +167,7 @@ def ac3(csp: CSP) -> Tuple[bool, int]:
         return False, 0
 
     queue: List[Tuple[str, str]] = [
-        (xi, xj)
-        for xi in csp.variables
-        for xj in csp.neighbors[xi]
+        (xi, xj) for xi in csp.variables for xj in csp.neighbors[xi]
     ]
 
     arcs_processed = 0
@@ -205,19 +201,13 @@ def select_unassigned_variable_mrv(
     variabel dengan tetangga belum terisi paling banyak dipilih.
     """
 
-    unassigned = [
-        variable
-        for variable in csp.variables
-        if variable not in assignment
-    ]
+    unassigned = [variable for variable in csp.variables if variable not in assignment]
 
     def mrv_key(variable: str) -> Tuple[int, int]:
         domain_size = len(csp.domains[variable])
 
         unassigned_neighbors = sum(
-            1
-            for neighbor in csp.neighbors[variable]
-            if neighbor not in assignment
+            1 for neighbor in csp.neighbors[variable] if neighbor not in assignment
         )
 
         return domain_size, -unassigned_neighbors
@@ -344,9 +334,7 @@ def backtracking_search(
     stats["ac3_arcs_processed"] = arcs_processed
 
     if not ac3_ok:
-        stats["execution_time_ms"] = (
-            time.perf_counter() - start_time
-        ) * 1000.0
+        stats["execution_time_ms"] = (time.perf_counter() - start_time) * 1000.0
 
         return None, stats
 
@@ -385,7 +373,6 @@ def backtracking_search(
             values = list(current_csp.domains[variable])
 
         for value in values:
-
             if not current_csp.is_consistent(
                 variable,
                 value,
@@ -397,8 +384,7 @@ def backtracking_search(
 
             # Simpan domain sebelum dilakukan pruning.
             saved_domains = {
-                var: list(current_csp.domains[var])
-                for var in current_csp.variables
+                var: list(current_csp.domains[var]) for var in current_csp.variables
             }
 
             branch_success = True
@@ -437,9 +423,7 @@ def backtracking_search(
 
     solution = backtrack({}, local_csp)
 
-    stats["execution_time_ms"] = (
-        time.perf_counter() - start_time
-    ) * 1000.0
+    stats["execution_time_ms"] = (time.perf_counter() - start_time) * 1000.0
 
     return solution, stats
 
@@ -464,10 +448,7 @@ def create_medical_fleet_csp(
            tidak digunakan oleh dua fasilitas pada sesi yang sama.
     """
 
-    domains = {
-        hospital: list(vehicles)
-        for hospital in hospitals
-    }
+    domains = {hospital: list(vehicles) for hospital in hospitals}
 
     # Unary restrictions.
     if unary_restrictions:
@@ -486,7 +467,7 @@ def create_medical_fleet_csp(
 
     # Binary All-Different constraint.
     for index, hospital1 in enumerate(hospitals):
-        for hospital2 in hospitals[index + 1:]:
+        for hospital2 in hospitals[index + 1 :]:
             csp.add_constraint(
                 hospital1,
                 hospital2,

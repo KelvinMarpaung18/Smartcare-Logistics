@@ -16,9 +16,9 @@ Menyediakan:
    untuk pengisian Tabel Bab 4.5 dan Lampiran E laporan akhir.
 """
 
-from dataclasses import dataclass
 import json
 import re
+from dataclasses import dataclass
 from typing import Any, Dict, List, Mapping, Optional, Protocol, Sequence
 
 from google import genai
@@ -84,8 +84,7 @@ class JudgeLLMProtocol(Protocol):
         model: str,
         system_instruction: str,
         prompt: str,
-    ) -> str:
-        ...
+    ) -> str: ...
 
 
 class GoogleGenAIJudgeAdapter:
@@ -109,7 +108,9 @@ class GoogleGenAIJudgeAdapter:
         )
         resp = await self._client.aio.models.generate_content(
             model=model,
-            contents=[types.Content(role="user", parts=[types.Part.from_text(text=prompt)])],
+            contents=[
+                types.Content(role="user", parts=[types.Part.from_text(text=prompt)])
+            ],
             config=config,
         )
         candidates = getattr(resp, "candidates", None) or []
@@ -119,7 +120,8 @@ class GoogleGenAIJudgeAdapter:
         texts = [
             getattr(p, "text", "")
             for p in parts
-            if getattr(p, "thought", False) is not True and isinstance(getattr(p, "text", None), str)
+            if getattr(p, "thought", False) is not True
+            and isinstance(getattr(p, "text", None), str)
         ]
         return "\n".join(texts).strip()
 
@@ -310,7 +312,11 @@ UAS_JUDGE_DATASET: tuple[JudgeDatasetCase, ...] = (
             "Menyebutkan stok simulasi INV_BMHP_ADS_01 sebanyak 1200 pcs di FAC_S0_BALIGE, rute optimal "
             "S0 -> S7 sejauh 45.0 km (DATA SIMULASI), serta suhu cold box 2°C s.d. 8°C (DOC06 Hal. 116)."
         ),
-        expected_tools=("check_inventory_stock", "optimize_delivery_route", "search_policy_knowledge_base"),
+        expected_tools=(
+            "check_inventory_stock",
+            "optimize_delivery_route",
+            "search_policy_knowledge_base",
+        ),
         expected_status="SUCCESS",
         expected_grounding="GROUNDED",
         reference_source="database.py + search.py + DOC06 Hal. 116",
@@ -455,7 +461,9 @@ def build_llm_judge_prompt(
         "accepted_groundings": list(case.valid_groundings),
         "actual_status": agent_response.get("status"),
         "actual_grounding_status": agent_response.get("grounding_status"),
-        "actual_answer": sanitize_error_text(str(agent_response.get("answer") or ""), api_key),
+        "actual_answer": sanitize_error_text(
+            str(agent_response.get("answer") or ""), api_key
+        ),
         "actual_verified_citations": [
             {
                 "document_id": c.get("document_id"),
@@ -467,7 +475,9 @@ def build_llm_judge_prompt(
         "actual_simulation_labels": agent_response.get("simulation_labels") or [],
         "actual_trace_steps": compact_steps,
     }
-    safe_json = sanitize_error_text(json.dumps(payload, ensure_ascii=False, indent=2), api_key)
+    safe_json = sanitize_error_text(
+        json.dumps(payload, ensure_ascii=False, indent=2), api_key
+    )
     return (
         "Evaluasi kasus uji berikut dan kembalikan skor dalam format JSON sesuai aturan sistem.\n"
         "<<<EVALUATED_CONTENT>>>\n"
@@ -540,7 +550,9 @@ def compute_judge_summary(scores: Sequence[Mapping[str, Any]]) -> Dict[str, Any]
     }
 
 
-def export_dataset_markdown(cases: Sequence[JudgeDatasetCase] = UAS_JUDGE_DATASET) -> str:
+def export_dataset_markdown(
+    cases: Sequence[JudgeDatasetCase] = UAS_JUDGE_DATASET,
+) -> str:
     """Merender daftar pertanyaan & jawaban yang diharapkan menjadi tabel Markdown (Lampiran E)."""
     lines = [
         "# Dataset Uji & Rubrik LLM-as-a-Judge (Lampiran E)",

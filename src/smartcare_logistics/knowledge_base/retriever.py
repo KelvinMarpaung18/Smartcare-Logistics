@@ -4,19 +4,18 @@ Menyediakan antarmuka pencarian terpadu (Dense, BM25, Hybrid RRF),
 lengkap dengan deteksi dan penanganan query ambigu serta Out-of-Domain (OOD).
 """
 
-from typing import List, Dict, Any, Optional
 import time
+from typing import Any, Dict, List, Optional
 
 from .config import (
-    OOD_DISTANCE_THRESHOLD,
-    OOD_SIMILARITY_THRESHOLD,
-    EVIDENCE_SIMILARITY_THRESHOLD,
     DEFAULT_TOP_K,
+    EVIDENCE_SIMILARITY_THRESHOLD,
+    OOD_SIMILARITY_THRESHOLD,
 )
 from .embedding import EmbeddingPipeline
-from .vector_store import ChromaVectorStore
-from .lexical_search import BM25SearchEngine
 from .hybrid_search import HybridSearchEngine
+from .lexical_search import BM25SearchEngine
+from .vector_store import ChromaVectorStore
 
 
 class KnowledgeBaseRetriever:
@@ -213,9 +212,7 @@ class KnowledgeBaseRetriever:
 
         # Jika retrieval (mis. mode bm25 tanpa kecocokan kata kunci) menghasilkan list kosong -> NO_EVIDENCE
         if not final_results:
-            reason = (
-                "Tidak ada potongan dokumen dengan bukti leksikal/semantik yang cocok untuk menjawab query ini."
-            )
+            reason = "Tidak ada potongan dokumen dengan bukti leksikal/semantik yang cocok untuk menjawab query ini."
             return {
                 "query": query,
                 "mode": mode,
@@ -238,7 +235,11 @@ class KnowledgeBaseRetriever:
 
             candidates: List[VerifiedEvidence] = []
             for idx, item in enumerate(final_results):
-                meta = item.get("metadata") if isinstance(item.get("metadata"), dict) else {}
+                meta = (
+                    item.get("metadata")
+                    if isinstance(item.get("metadata"), dict)
+                    else {}
+                )
                 excerpt = str(item.get("excerpt") or item.get("text") or "").strip()
                 if not excerpt:
                     continue
@@ -246,10 +247,20 @@ class KnowledgeBaseRetriever:
                     VerifiedEvidence(
                         session_id="m3_retrieval_gate",
                         chunk_id=str(item.get("chunk_id") or f"M3_C{idx}"),
-                        document_id=str(meta.get("document_id") or item.get("document_id") or "M3_DOC"),
-                        document_name=str(meta.get("file_name") or meta.get("source") or "m3_corpus.pdf"),
+                        document_id=str(
+                            meta.get("document_id")
+                            or item.get("document_id")
+                            or "M3_DOC"
+                        ),
+                        document_name=str(
+                            meta.get("file_name")
+                            or meta.get("source")
+                            or "m3_corpus.pdf"
+                        ),
                         document_title=str(meta.get("title") or ""),
-                        page_number=int(meta.get("page_start") or meta.get("page_number") or 1),
+                        page_number=int(
+                            meta.get("page_start") or meta.get("page_number") or 1
+                        ),
                         excerpt=excerpt,
                     )
                 )

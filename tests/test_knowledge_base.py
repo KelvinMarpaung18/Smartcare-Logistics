@@ -6,38 +6,42 @@ serta deteksi dan penolakan query Out-of-Domain (OOD).
 """
 
 import json
-import pytest
-from pathlib import Path
 
+import pytest
+
+from smartcare_logistics.knowledge_base.chunker import RecursiveWordChunker
+from smartcare_logistics.knowledge_base.config import (
+    CHROMA_DB_DIR,
+    CHUNKS_DIR,
+    DEFAULT_CHUNK_OVERLAP,
+    DEFAULT_CHUNK_SIZE,
+    EVIDENCE_SIMILARITY_THRESHOLD,
+    LEXICAL_INDEX_DIR,
+    MAX_TOKEN_LENGTH,
+    OOD_SIMILARITY_THRESHOLD,
+)
 from smartcare_logistics.knowledge_base.document_metadata import (
     OFFICIAL_DOCUMENTS_REGISTRY,
     get_document_metadata,
 )
-from smartcare_logistics.knowledge_base.text_cleaner import TextCleaner
-from smartcare_logistics.knowledge_base.chunker import RecursiveWordChunker
 from smartcare_logistics.knowledge_base.hybrid_search import HybridSearchEngine
 from smartcare_logistics.knowledge_base.lexical_search import BM25SearchEngine
-from smartcare_logistics.knowledge_base.vector_store import ChromaVectorStore
 from smartcare_logistics.knowledge_base.retriever import KnowledgeBaseRetriever
-from smartcare_logistics.knowledge_base.config import (
-    OOD_SIMILARITY_THRESHOLD,
-    EVIDENCE_SIMILARITY_THRESHOLD,
-    EMBEDDING_DIMENSION,
-    DEFAULT_CHUNK_SIZE,
-    DEFAULT_CHUNK_OVERLAP,
-    MAX_TOKEN_LENGTH,
-    CHROMA_DB_DIR,
-    LEXICAL_INDEX_DIR,
-    CHUNKS_DIR,
-)
+from smartcare_logistics.knowledge_base.text_cleaner import TextCleaner
+from smartcare_logistics.knowledge_base.vector_store import ChromaVectorStore
 
 
 def test_official_documents_registry_completeness():
     """Memastikan seluruh 10 dokumen resmi terdaftar dengan atribut wajib."""
     assert len(OFFICIAL_DOCUMENTS_REGISTRY) == 10
     required_keys = [
-        "document_id", "file_name", "title", "publisher",
-        "publication_year", "document_type", "category"
+        "document_id",
+        "file_name",
+        "title",
+        "publisher",
+        "publication_year",
+        "document_type",
+        "category",
     ]
     for doc_id, meta in OFFICIAL_DOCUMENTS_REGISTRY.items():
         for k in required_keys:
@@ -93,7 +97,10 @@ def test_recursive_chunker_basic():
     for c in chunks:
         assert c["word_count"] <= 50
         assert "page_start" in c["metadata"]
-        assert c["metadata"].get("document_id") == "TEST_DOC" or c["metadata"].get("title") == "Test Title"
+        assert (
+            c["metadata"].get("document_id") == "TEST_DOC"
+            or c["metadata"].get("title") == "Test Title"
+        )
 
 
 def test_hybrid_search_rrf_ranking():
@@ -101,12 +108,34 @@ def test_hybrid_search_rrf_ranking():
     hybrid = HybridSearchEngine(rrf_k=60, weight_dense=0.6, weight_bm25=0.4)
 
     dense_results = [
-        {"chunk_id": "C1", "text": "Cold chain vaksin Puskesmas", "similarity": 0.88, "distance": 0.12, "metadata": {}},
-        {"chunk_id": "C2", "text": "Distribusi farmasi Rumah Sakit", "similarity": 0.82, "distance": 0.18, "metadata": {}},
+        {
+            "chunk_id": "C1",
+            "text": "Cold chain vaksin Puskesmas",
+            "similarity": 0.88,
+            "distance": 0.12,
+            "metadata": {},
+        },
+        {
+            "chunk_id": "C2",
+            "text": "Distribusi farmasi Rumah Sakit",
+            "similarity": 0.82,
+            "distance": 0.18,
+            "metadata": {},
+        },
     ]
     bm25_results = [
-        {"chunk_id": "C2", "text": "Distribusi farmasi Rumah Sakit", "bm25_score": 12.5, "metadata": {}},
-        {"chunk_id": "C3", "text": "Pengelolaan logistik Balige", "bm25_score": 8.0, "metadata": {}},
+        {
+            "chunk_id": "C2",
+            "text": "Distribusi farmasi Rumah Sakit",
+            "bm25_score": 12.5,
+            "metadata": {},
+        },
+        {
+            "chunk_id": "C3",
+            "text": "Pengelolaan logistik Balige",
+            "bm25_score": 8.0,
+            "metadata": {},
+        },
     ]
 
     fused = hybrid.fuse(dense_results, bm25_results, top_k=3)
@@ -124,10 +153,26 @@ def test_bm25_tokenizer_and_search(tmp_path):
     """Memverifikasi pembuatan indeks leksikal BM25 dan pencarian kata kunci."""
     bm25 = BM25SearchEngine(index_dir=tmp_path)
     sample_chunks = [
-        {"chunk_id": "C_VAKSIN", "text": "Suhu vaksin campak disimpan pada 2°C sampai 8°C di Puskesmas Balige.", "metadata": {}},
-        {"chunk_id": "C_RS", "text": "Penerimaan sediaan farmasi di RSUD Porsea harus diverifikasi apoteker.", "metadata": {}},
-        {"chunk_id": "C_TOBA", "text": "Distribusi logistik ambulans mencakup wilayah Toba dan Balige.", "metadata": {}},
-        {"chunk_id": "C_DOK", "text": "Peraturan kefarmasian mengatur standar mutu fasilitas kesehatan.", "metadata": {}},
+        {
+            "chunk_id": "C_VAKSIN",
+            "text": "Suhu vaksin campak disimpan pada 2°C sampai 8°C di Puskesmas Balige.",
+            "metadata": {},
+        },
+        {
+            "chunk_id": "C_RS",
+            "text": "Penerimaan sediaan farmasi di RSUD Porsea harus diverifikasi apoteker.",
+            "metadata": {},
+        },
+        {
+            "chunk_id": "C_TOBA",
+            "text": "Distribusi logistik ambulans mencakup wilayah Toba dan Balige.",
+            "metadata": {},
+        },
+        {
+            "chunk_id": "C_DOK",
+            "text": "Peraturan kefarmasian mengatur standar mutu fasilitas kesehatan.",
+            "metadata": {},
+        },
     ]
     bm25.build_index(sample_chunks)
     res = bm25.search("campak", top_k=1)
@@ -202,9 +247,21 @@ def test_bm25_excludes_zero_score_and_supports_filter(tmp_path):
     """Memastikan BM25 tidak mengembalikan hasil berskor 0.0 dan mendukung where_filter."""
     bm25 = BM25SearchEngine(index_dir=tmp_path)
     sample_chunks = [
-        {"chunk_id": "C1", "text": "Vaksin campak disimpan pada suhu dingin.", "metadata": {"document_id": "DOC06"}},
-        {"chunk_id": "C2", "text": "Distribusi sediaan farmasi rumah sakit.", "metadata": {"document_id": "DOC03"}},
-        {"chunk_id": "C3", "text": "Suhu penyimpanan vaksin polio di puskesmas.", "metadata": {"document_id": "DOC01"}},
+        {
+            "chunk_id": "C1",
+            "text": "Vaksin campak disimpan pada suhu dingin.",
+            "metadata": {"document_id": "DOC06"},
+        },
+        {
+            "chunk_id": "C2",
+            "text": "Distribusi sediaan farmasi rumah sakit.",
+            "metadata": {"document_id": "DOC03"},
+        },
+        {
+            "chunk_id": "C3",
+            "text": "Suhu penyimpanan vaksin polio di puskesmas.",
+            "metadata": {"document_id": "DOC01"},
+        },
     ]
     bm25.build_index(sample_chunks)
 
@@ -231,18 +288,30 @@ def test_retriever_ood_vs_no_evidence_deterministic(tmp_path):
         def query_similarity(self, query_embedding, top_k=5, where_filter=None):
             if where_filter == {"document_id": "EMPTY"}:
                 return []
-            return [{
-                "chunk_id": "DOC06_P110_C001",
-                "text": "Suhu penyimpanan vaksin 2°C - 8°C.",
-                "metadata": {"document_id": "DOC06", "file_name": "DOC06.pdf", "page_start": 110},
-                "distance": 1.0 - self.sim,
-                "similarity": self.sim,
-            }]
+            return [
+                {
+                    "chunk_id": "DOC06_P110_C001",
+                    "text": "Suhu penyimpanan vaksin 2°C - 8°C.",
+                    "metadata": {
+                        "document_id": "DOC06",
+                        "file_name": "DOC06.pdf",
+                        "page_start": 110,
+                    },
+                    "distance": 1.0 - self.sim,
+                    "similarity": self.sim,
+                }
+            ]
 
     bm25 = BM25SearchEngine(index_dir=tmp_path)
-    bm25.build_index([
-        {"chunk_id": "DOC06_P110_C001", "text": "Suhu penyimpanan vaksin 2°C - 8°C.", "metadata": {"document_id": "DOC06"}},
-    ])
+    bm25.build_index(
+        [
+            {
+                "chunk_id": "DOC06_P110_C001",
+                "text": "Suhu penyimpanan vaksin 2°C - 8°C.",
+                "metadata": {"document_id": "DOC06"},
+            },
+        ]
+    )
 
     # 1. OUT_OF_DOMAIN (sim < 0.80) -> results harus []
     r_ood = KnowledgeBaseRetriever(
@@ -307,12 +376,20 @@ def test_e2e_persistent_storage_and_token_safety():
     assert vs.count() >= 700
     assert len(bm25.chunks) == vs.count()
 
-    chunks_file = CHUNKS_DIR / f"chunks_{DEFAULT_CHUNK_SIZE}_{DEFAULT_CHUNK_OVERLAP}.json"
+    chunks_file = (
+        CHUNKS_DIR / f"chunks_{DEFAULT_CHUNK_SIZE}_{DEFAULT_CHUNK_OVERLAP}.json"
+    )
     assert chunks_file.exists()
     chunks = json.loads(chunks_file.read_text(encoding="utf-8"))
     assert len(chunks) == vs.count()
-    oversized = [c["chunk_id"] for c in chunks if c["metadata"].get("token_count", 0) > MAX_TOKEN_LENGTH]
-    assert oversized == [], f"Terdapat chunk melebihi batas {MAX_TOKEN_LENGTH} token: {oversized}"
+    oversized = [
+        c["chunk_id"]
+        for c in chunks
+        if c["metadata"].get("token_count", 0) > MAX_TOKEN_LENGTH
+    ]
+    assert oversized == [], (
+        f"Terdapat chunk melebihi batas {MAX_TOKEN_LENGTH} token: {oversized}"
+    )
 
 
 def test_e2e_relevant_query_returns_expected_docs(real_retriever):
@@ -391,7 +468,9 @@ def test_e2e_ood_queries_return_empty_results(real_retriever, ood_query):
         "Kapan jadwal praktik dokter spesialis penyakit dalam di RSUD dr. Hadrianus Sinaga Pangururan?",
     ],
 )
-def test_e2e_no_evidence_queries_not_treated_as_valid(real_retriever, insufficient_query):
+def test_e2e_no_evidence_queries_not_treated_as_valid(
+    real_retriever, insufficient_query
+):
     """E2E: Kueri ambigu/near-OOD tanpa bukti cukup ditolak dengan status NO_EVIDENCE dan results=[]."""
     res = real_retriever.search(insufficient_query, mode="hybrid", top_k=5)
     assert res["status"] == "NO_EVIDENCE"
@@ -402,7 +481,9 @@ def test_e2e_no_evidence_queries_not_treated_as_valid(real_retriever, insufficie
     assert res["total_results"] == 0
 
 
-def test_e2e_near_ood_above_threshold_demonstrates_false_acceptance_risk(real_retriever):
+def test_e2e_near_ood_above_threshold_demonstrates_false_acceptance_risk(
+    real_retriever,
+):
     """
     E2E: Mendemonstrasikan batas keterbatasan cosine similarity tunggal (false acceptance risk).
     Saat gerbang substansi dimatikan (layer retrieval cosine tunggal), kueri near-OOD yang memakai kata kunci
@@ -415,7 +496,9 @@ def test_e2e_near_ood_above_threshold_demonstrates_false_acceptance_risk(real_re
         enable_substance_gate=False,
     )
     assert res["top_similarity"] >= EVIDENCE_SIMILARITY_THRESHOLD
-    assert res["status"] == "OK"  # Bukti empiris false acceptance pada layer retriever tunggal
+    assert (
+        res["status"] == "OK"
+    )  # Bukti empiris false acceptance pada layer retriever tunggal
     assert len(res["results"]) == 3
 
 
@@ -440,11 +523,19 @@ def test_e2e_fase3_three_near_ood_leaks_rejected_by_m3(real_retriever, near_ood_
 @pytest.mark.parametrize(
     "in_domain_query,expected_doc",
     [
-        ("Berapa standar suhu penyimpanan cold chain vaksin sensitif beku di Puskesmas dan cold box?", "DOC06"),
-        ("Bagaimana prosedur penerimaan dan penyimpanan sediaan farmasi di Rumah Sakit menurut Permenkes 72 Tahun 2016?", "DOC03"),
+        (
+            "Berapa standar suhu penyimpanan cold chain vaksin sensitif beku di Puskesmas dan cold box?",
+            "DOC06",
+        ),
+        (
+            "Bagaimana prosedur penerimaan dan penyimpanan sediaan farmasi di Rumah Sakit menurut Permenkes 72 Tahun 2016?",
+            "DOC03",
+        ),
     ],
 )
-def test_e2e_fase3_in_domain_queries_remain_accepted(real_retriever, in_domain_query, expected_doc):
+def test_e2e_fase3_in_domain_queries_remain_accepted(
+    real_retriever, in_domain_query, expected_doc
+):
     """Fase 3: Kueri in-domain sah (suhu vaksin & standar farmasi RS) tetap lolos di M3."""
     res = real_retriever.search(in_domain_query, mode="hybrid", top_k=5)
     assert res["status"] == "OK"

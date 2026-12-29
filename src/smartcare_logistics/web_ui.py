@@ -16,15 +16,16 @@ import asyncio
 import copy
 import html
 import json
-from pathlib import Path
 import re
+from pathlib import Path
 from typing import Any, AsyncGenerator, Dict, List, Optional, Sequence, Tuple
+
 import gradio as gr
 
 from smartcare_logistics.agent_config import (
-    AgentConfig,
     DEFAULT_GEMINI_MODEL,
     DEFAULT_MAX_ITERATIONS,
+    AgentConfig,
     GeminiConfigurationError,
     sanitize_error_text,
 )
@@ -43,8 +44,12 @@ from smartcare_logistics.grounding import (
     STATUS_INVALID_EVIDENCE,
     STATUS_OUT_OF_DOMAIN,
 )
-from smartcare_logistics.knowledge_base.document_metadata import OFFICIAL_DOCUMENTS_REGISTRY
-from smartcare_logistics.knowledge_base.embedding import check_embedding_model_availability
+from smartcare_logistics.knowledge_base.document_metadata import (
+    OFFICIAL_DOCUMENTS_REGISTRY,
+)
+from smartcare_logistics.knowledge_base.embedding import (
+    check_embedding_model_availability,
+)
 from smartcare_logistics.knowledge_base.ocr_extractor import (
     TesseractOCRExtractor,
     extract_form_ocr_from_file,
@@ -58,7 +63,9 @@ from smartcare_logistics.search import GRAPH, LOCATIONS, uniform_cost_search
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 DEFAULT_WEB_DB_PATH = REPO_ROOT / "data" / "smartcare_web.db"
 DEFAULT_TRACE_LOG_PATH = REPO_ROOT / "logs" / "trace.jsonl"
-DEFAULT_SAMPLE_FORM_PATH = REPO_ROOT / "data" / "sample_forms" / "formulir_permintaan_simulasi.png"
+DEFAULT_SAMPLE_FORM_PATH = (
+    REPO_ROOT / "data" / "sample_forms" / "formulir_permintaan_simulasi.png"
+)
 
 MCP_TOOL_CATALOG: List[Tuple[str, str, str]] = [
     ("check_inventory_stock", "M4 SQLite", "Cek stok obat, vaksin & syarat suhu"),
@@ -797,9 +804,15 @@ FORCE_LIGHT_JS = """
 """
 
 
-_LATEX_RIGHTARROW_RE = re.compile(r"\$\s*\\+rightarrow\s*\$|\\+rightarrow(?=\s|$|[^A-Za-z])")
-_LATEX_LEFTARROW_RE = re.compile(r"\$\s*\\+leftarrow\s*\$|\\+leftarrow(?=\s|$|[^A-Za-z])")
-_LATEX_LEFTRIGHTARROW_RE = re.compile(r"\$\s*\\+leftrightarrow\s*\$|\\+leftrightarrow(?=\s|$|[^A-Za-z])")
+_LATEX_RIGHTARROW_RE = re.compile(
+    r"\$\s*\\+rightarrow\s*\$|\\+rightarrow(?=\s|$|[^A-Za-z])"
+)
+_LATEX_LEFTARROW_RE = re.compile(
+    r"\$\s*\\+leftarrow\s*\$|\\+leftarrow(?=\s|$|[^A-Za-z])"
+)
+_LATEX_LEFTRIGHTARROW_RE = re.compile(
+    r"\$\s*\\+leftrightarrow\s*\$|\\+leftrightarrow(?=\s|$|[^A-Za-z])"
+)
 _ASTAR_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_])A\\?\*(?![A-Za-z0-9_])")
 
 
@@ -818,7 +831,9 @@ _INCOMPLETE_CIT_TAIL_RE = re.compile(r"\[CIT:[^\]]*$")
 _FORMATTED_CIT_PILL_RE = re.compile(r"(?<!`)\((DOC\d{2,},\s*Hal\.\s*\d+)\)(?!`)")
 
 
-def _format_citations_for_web_display(text: Optional[str], *, hide_incomplete: bool = False) -> str:
+def _format_citations_for_web_display(
+    text: Optional[str], *, hide_incomplete: bool = False
+) -> str:
     """
     Menyajikan kode `[CIT:chunk_id|DOCxx|hal]` sebagai label sumber `(DOCxx, Hal. hal)` berbentuk pill
     di tampilan web tanpa mengubah validasi sitasi pada `GroundingVerifier` atau `agent_core.py`.
@@ -895,7 +910,9 @@ def _load_db_snapshot(db_path: Path) -> Dict[str, Any]:
     depot_items = db.check_inventory_stock(facility_id_or_code="FAC_S0_BALIGE")
     all_cold_items = db.check_inventory_stock(cold_chain_only=True)
 
-    dest_facilities = [f for f in facilities if str(f.get("facility_type", "")).upper() != "DEPOT"]
+    dest_facilities = [
+        f for f in facilities if str(f.get("facility_type", "")).upper() != "DEPOT"
+    ]
     std_cold = [
         it
         for it in all_cold_items
@@ -962,8 +979,8 @@ def render_hero_banner_html() -> str:
         </div>
         <div class="sc-hero-svg-wrap">
             <svg viewBox="0 0 640 240" width="640" height="240" role="img" aria-label="Peta skematis jaringan distribusi Kabupaten Toba">
-                {''.join(edge_lines)}
-                {''.join(node_svg)}
+                {"".join(edge_lines)}
+                {"".join(node_svg)}
             </svg>
         </div>
         <div class="sc-hero-legend">
@@ -982,19 +999,19 @@ def render_kpi_stats_html(db_path: Path) -> str:
     <div class="sc-stats">
         <div class="sc-stat-card">
             <div class="sc-stat-icon">{_KPI_SVG_FACILITY}</div>
-            <div><strong>{snap['destination_count']}</strong><span>Fasilitas tujuan</span></div>
+            <div><strong>{snap["destination_count"]}</strong><span>Fasilitas tujuan</span></div>
         </div>
         <div class="sc-stat-card">
             <div class="sc-stat-icon">{_KPI_SVG_FLEET}</div>
-            <div><strong>{snap['vehicle_count']}</strong><span>Armada simulasi</span></div>
+            <div><strong>{snap["vehicle_count"]}</strong><span>Armada simulasi</span></div>
         </div>
         <div class="sc-stat-card">
             <div class="sc-stat-icon">{_KPI_SVG_DOCS}</div>
-            <div><strong>{snap['doc_count']}</strong><span>Dokumen pedoman</span></div>
+            <div><strong>{snap["doc_count"]}</strong><span>Dokumen pedoman</span></div>
         </div>
         <div class="sc-stat-card">
             <div class="sc-stat-icon">{_KPI_SVG_THERMO}</div>
-            <div><strong>{html.escape(snap['temp_label'])}</strong><span>Rantai dingin vaksin</span></div>
+            <div><strong>{html.escape(snap["temp_label"])}</strong><span>Rantai dingin vaksin</span></div>
         </div>
     </div>
     """
@@ -1013,14 +1030,19 @@ def render_depot_stock_card_html(db_path: Path) -> str:
     cat_order = {"VACCINE": 0, "ESSENTIAL_MEDICINE": 1, "BMHP": 2, "BLOOD_BAG": 3}
     ordered_rows = sorted(
         rows,
-        key=lambda r: (cat_order.get(str(r.get("category", "")).upper(), 9), str(r.get("item_id", ""))),
+        key=lambda r: (
+            cat_order.get(str(r.get("category", "")).upper(), 9),
+            str(r.get("item_id", "")),
+        ),
     )
 
     body_rows: List[str] = []
     for item in ordered_rows:
         raw_name = str(item.get("item_name") or "-")
         clean_name = raw_name.replace("[Simulasi]", "").strip()
-        cat_txt = cat_labels.get(str(item.get("category", "")).upper(), str(item.get("category", "-")))
+        cat_txt = cat_labels.get(
+            str(item.get("category", "")).upper(), str(item.get("category", "-"))
+        )
         qty_txt = f"{int(item.get('quantity_available') or 0)} {item.get('unit') or ''}".strip()
         body_rows.append(
             f"<tr><td>{html.escape(clean_name)}</td>"
@@ -1028,14 +1050,16 @@ def render_depot_stock_card_html(db_path: Path) -> str:
             f'<td class="n">{html.escape(qty_txt)}</td></tr>'
         )
     if not body_rows:
-        body_rows.append('<tr><td colspan="3">Belum ada item inventaris di Depot Balige.</td></tr>')
+        body_rows.append(
+            '<tr><td colspan="3">Belum ada item inventaris di Depot Balige.</td></tr>'
+        )
 
     return f"""
     <div class="sc-data-card">
         <h3 class="sc-h3">Stok Depot Balige (simulasi)</h3>
         <table class="sc-data-table">
             <tr class="sc-th"><td>Nama item</td><td>Kategori</td><td class="n">Jumlah</td></tr>
-            {''.join(body_rows)}
+            {"".join(body_rows)}
         </table>
     </div>
     """
@@ -1065,7 +1089,7 @@ def render_shortest_routes_card_html() -> str:
         <h3 class="sc-h3">Jarak Terpendek dari Depot</h3>
         <table class="sc-data-table">
             <tr class="sc-th"><td>Tujuan</td><td>Rute</td><td class="n">Jarak</td></tr>
-            {''.join(row_html)}
+            {"".join(row_html)}
         </table>
     </div>
     """
@@ -1101,18 +1125,37 @@ def render_pending_order_html(pending_order: Optional[Dict[str, Any]]) -> str:
         return ""
     preview = pending_order.get("preview") or {}
     args = pending_order.get("tool_args") or {}
-    origin = html.escape(str(preview.get("origin_name") or args.get("origin_facility") or "-"))
-    dest = html.escape(str(preview.get("destination_name") or args.get("destination_facility") or "-"))
-    vehicle = html.escape(str(preview.get("vehicle_name") or args.get("vehicle_id") or "Belum dipilih"))
-    route_txt = html.escape(format_markdown_display(str(preview.get("planned_route") or "-")))
-    dist_txt = html.escape(str(preview.get("total_distance_km") if preview.get("total_distance_km") is not None else "-"))
-    prio = html.escape(str(preview.get("priority_level") or args.get("priority_level") or "NORMAL"))
+    origin = html.escape(
+        str(preview.get("origin_name") or args.get("origin_facility") or "-")
+    )
+    dest = html.escape(
+        str(preview.get("destination_name") or args.get("destination_facility") or "-")
+    )
+    vehicle = html.escape(
+        str(preview.get("vehicle_name") or args.get("vehicle_id") or "Belum dipilih")
+    )
+    route_txt = html.escape(
+        format_markdown_display(str(preview.get("planned_route") or "-"))
+    )
+    dist_txt = html.escape(
+        str(
+            preview.get("total_distance_km")
+            if preview.get("total_distance_km") is not None
+            else "-"
+        )
+    )
+    prio = html.escape(
+        str(preview.get("priority_level") or args.get("priority_level") or "NORMAL")
+    )
     weight = html.escape(str(pending_order.get("total_estimated_weight_kg") or "-"))
     items = preview.get("items") or args.get("items") or []
-    items_desc = ", ".join(
-        f"{html.escape(str(it.get('item_id')))} × {html.escape(str(it.get('quantity')))}"
-        for it in items
-    ) or "-"
+    items_desc = (
+        ", ".join(
+            f"{html.escape(str(it.get('item_id')))} × {html.escape(str(it.get('quantity')))}"
+            for it in items
+        )
+        or "-"
+    )
     return f"""
     <div style="font-size:0.86rem;color:#111827;line-height:1.5;">
         <div style="font-weight:700;color:#92400E;margin-bottom:4px;">
@@ -1136,7 +1179,15 @@ def _status_pill_class(status: str) -> str:
         return "sc-pill sc-pill-ok"
     if up in ("RUNNING", "THINKING", "SIMULATION_DATA"):
         return "sc-pill sc-pill-run"
-    if up in ("ERROR", "FAILED", "TRANSPORT_ERROR", "BUSINESS_ERROR", "OUT_OF_DOMAIN", "INVALID_CITATION", "ABSTAINED"):
+    if up in (
+        "ERROR",
+        "FAILED",
+        "TRANSPORT_ERROR",
+        "BUSINESS_ERROR",
+        "OUT_OF_DOMAIN",
+        "INVALID_CITATION",
+        "ABSTAINED",
+    ):
         return "sc-pill sc-pill-err"
     if up in ("INSUFFICIENT_EVIDENCE", "NO_EVIDENCE", "UNVERIFIED", "WARNING"):
         return "sc-pill sc-pill-warn"
@@ -1149,7 +1200,14 @@ def _dot_class(status: str) -> str:
         return "sc-dot-green"
     if up in ("RUNNING", "THINKING"):
         return "sc-dot-amber"
-    if up in ("ERROR", "FAILED", "TRANSPORT_ERROR", "BUSINESS_ERROR", "OUT_OF_DOMAIN", "INVALID_CITATION"):
+    if up in (
+        "ERROR",
+        "FAILED",
+        "TRANSPORT_ERROR",
+        "BUSINESS_ERROR",
+        "OUT_OF_DOMAIN",
+        "INVALID_CITATION",
+    ):
         return "sc-dot-red"
     return "sc-dot-teal"
 
@@ -1168,7 +1226,11 @@ def render_mcp_status_html(
     states = tool_states or _default_tool_states()
     srv_label = "ONLINE" if connected else "STANDBY"
     srv_cls = "sc-pill sc-pill-ok" if connected else "sc-pill sc-pill-ready"
-    ro_badge = '<span class="sc-pill sc-pill-warn">READ-ONLY LOCK</span>' if read_only_mode else ""
+    ro_badge = (
+        '<span class="sc-pill sc-pill-warn">READ-ONLY LOCK</span>'
+        if read_only_mode
+        else ""
+    )
     kb_warn_html = (
         f'<div class="sc-abstain-banner" style="margin-top:8px;">⚠️ {html.escape(kb_warning)}</div>'
         if kb_warning
@@ -1206,7 +1268,7 @@ def render_mcp_status_html(
             </span>
         </h3>
         <div class="sc-tool-grid">
-            {''.join(tools_html)}
+            {"".join(tools_html)}
         </div>
         <div class="sc-tool-meta">
             <span>Model: <code>{html.escape(model_name)}</code></span>
@@ -1242,7 +1304,9 @@ def render_grounded_sources_html(response: Optional[AgentResponse] = None) -> st
             page_no = html.escape(str(cit.get("page_number", "?")))
             chunk_id = html.escape(str(cit.get("chunk_id", "-")))
             score = cit.get("retrieval_score")
-            score_txt = f" · Skor {float(score):.4f}" if isinstance(score, (int, float)) else ""
+            score_txt = (
+                f" · Skor {float(score):.4f}" if isinstance(score, (int, float)) else ""
+            )
             excerpt = html.escape(str(cit.get("excerpt", "")).strip())
             if len(excerpt) > 260:
                 excerpt = excerpt[:257] + "..."
@@ -1259,16 +1323,14 @@ def render_grounded_sources_html(response: Optional[AgentResponse] = None) -> st
                     <div style="color:#5B6572;font-size:11px;margin:3px 0;">
                         {doc_title} · <code>{chunk_id}</code>{html.escape(score_txt)}
                     </div>
-                    {f'<div style="color:#26303B;margin-top:5px;line-height:1.48;">&ldquo;{excerpt}&rdquo;</div>' if excerpt else ''}
+                    {f'<div style="color:#26303B;margin-top:5px;line-height:1.48;">&ldquo;{excerpt}&rdquo;</div>' if excerpt else ""}
                 </div>
                 """
             )
 
     if response.simulation_labels:
         for lbl in response.simulation_labels:
-            blocks.append(
-                f'<div class="sc-sim-banner">⚠️ {html.escape(str(lbl))}</div>'
-            )
+            blocks.append(f'<div class="sc-sim-banner">⚠️ {html.escape(str(lbl))}</div>')
 
     if response.status == "ABSTAINED" or g_status in (
         STATUS_OUT_OF_DOMAIN,
@@ -1298,10 +1360,10 @@ def render_grounded_sources_html(response: Optional[AgentResponse] = None) -> st
             <span class="{pill_cls}">{html.escape(g_status)}</span>
         </h3>
         <div class="sc-tool-meta" style="margin-top:0;margin-bottom:8px;">
-            <span>Sumber: <b>{html.escape(', '.join(response.source_types) if response.source_types else 'NONE')}</b></span>
+            <span>Sumber: <b>{html.escape(", ".join(response.source_types) if response.source_types else "NONE")}</b></span>
             <span>Sitasi: <b>{len(response.verified_citations)}</b></span>
         </div>
-        {''.join(blocks)}
+        {"".join(blocks)}
     </div>
     """
 
@@ -1315,7 +1377,10 @@ def render_reasoning_trace_html(
     sections: List[str] = []
 
     if live_events:
-        items = "".join(f"<li>{html.escape(format_markdown_display(ev))}</li>" for ev in live_events[-8:])
+        items = "".join(
+            f"<li>{html.escape(format_markdown_display(ev))}</li>"
+            for ev in live_events[-8:]
+        )
         sections.append(
             f"""
             <details class="sc-trace-turn" open>
@@ -1348,8 +1413,12 @@ def render_reasoning_trace_html(
             tool = html.escape(str(st.get("tool_name") or "-"))
             obs_st = html.escape(str(st.get("observation_status", "")))
             step_g = html.escape(str(st.get("grounding_status") or ""))
-            summary = html.escape(format_markdown_display(str(st.get("observation_summary") or "")))
-            corr = html.escape(format_markdown_display(str(st.get("self_correction_note") or "")))
+            summary = html.escape(
+                format_markdown_display(str(st.get("observation_summary") or ""))
+            )
+            corr = html.escape(
+                format_markdown_display(str(st.get("self_correction_note") or ""))
+            )
             args_obj = st.get("tool_args")
             args_str = ""
             if args_obj is not None:
@@ -1361,17 +1430,17 @@ def render_reasoning_trace_html(
                 <div class="sc-trace-step">
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
                         <span>
-                            <b>[{html.escape(str(st.get('step_index', '?')))}] {act}</b>
-                            {f' · <code>{tool}</code>' if tool != '-' else ''}
+                            <b>[{html.escape(str(st.get("step_index", "?")))}] {act}</b>
+                            {f" · <code>{tool}</code>" if tool != "-" else ""}
                         </span>
                         <span style="display:inline-flex;gap:4px;align-items:center;">
                             <span class="{pill_cls}">{obs_st}</span>
-                            {f'<span class="sc-pill sc-pill-ready">{step_g}</span>' if step_g else ''}
+                            {f'<span class="sc-pill sc-pill-ready">{step_g}</span>' if step_g else ""}
                         </span>
                     </div>
-                    {f'<div class="sc-trace-code">Args: {args_str}</div>' if args_str else ''}
-                    {f'<div style="color:#334155;margin-top:4px;"><b>Observation:</b> {summary}</div>' if summary else ''}
-                    {f'<div style="color:#B45309;margin-top:3px;"><b>Self-Correction:</b> {corr}</div>' if corr else ''}
+                    {f'<div class="sc-trace-code">Args: {args_str}</div>' if args_str else ""}
+                    {f'<div style="color:#334155;margin-top:4px;"><b>Observation:</b> {summary}</div>' if summary else ""}
+                    {f'<div style="color:#B45309;margin-top:3px;"><b>Self-Correction:</b> {corr}</div>' if corr else ""}
                 </div>
                 """
             )
@@ -1383,10 +1452,10 @@ def render_reasoning_trace_html(
                     Turn #{turn_no} · {final_status} ({g_status}) — &ldquo;{q_preview}&rdquo;
                 </summary>
                 <div style="font-size:0.73rem;color:#64748B;margin-top:4px;">
-                    Session: <code>{html.escape(str(entry.get('session_id', '-')))}</code>
-                    &nbsp;·&nbsp; Iterasi: {html.escape(str(entry.get('iterations_used', 0)))}
+                    Session: <code>{html.escape(str(entry.get("session_id", "-")))}</code>
+                    &nbsp;·&nbsp; Iterasi: {html.escape(str(entry.get("iterations_used", 0)))}
                 </div>
-                {''.join(steps_html)}
+                {"".join(steps_html)}
             </details>
             """
         )
@@ -1431,7 +1500,11 @@ class SmartCareWebRuntime:
         self.stream_delay_seconds = float(stream_delay_seconds)
         self.kb_startup_error: Optional[str] = None
         self.kb_model_status: Dict[str, Any] = (
-            {"available": True, "source": "injected", "message": "Retriever terinjeksi."}
+            {
+                "available": True,
+                "source": "injected",
+                "message": "Retriever terinjeksi.",
+            }
             if retriever is not None
             else check_embedding_model_availability()
         )
@@ -1448,7 +1521,9 @@ class SmartCareWebRuntime:
                 preload_kb=should_preload,
             )
         except Exception as exc:
-            self.kb_startup_error = sanitize_error_text(str(exc), self.base_config.gemini_api_key)
+            self.kb_startup_error = sanitize_error_text(
+                str(exc), self.base_config.gemini_api_key
+            )
             self._mcp_server = create_mcp_server(
                 db_path=self.db_path,
                 retriever=retriever,
@@ -1512,19 +1587,23 @@ async def stream_chat_turn(
     model_name: str = DEFAULT_GEMINI_MODEL,
     max_iterations: int = DEFAULT_MAX_ITERATIONS,
     read_only_mode: bool = False,
-) -> AsyncGenerator[Tuple[str, List[Dict[str, str]], Dict[str, Any], str, str, str], None]:
+) -> AsyncGenerator[
+    Tuple[str, List[Dict[str, str]], Dict[str, Any], str, str, str], None
+]:
     """
     Async generator untuk memproses satu turn percakapan secara streaming di Gradio:
     mengembalikan tuple `(textbox_value, chatbot_messages, session_state, sources_html, trace_html, mcp_status_html)`.
     """
-    state = copy.deepcopy(session_state) if session_state else create_initial_session_state()
+    state = (
+        copy.deepcopy(session_state)
+        if session_state
+        else create_initial_session_state()
+    )
     messages: List[Dict[str, str]] = list(chat_history or [])
     cleaned_msg = (user_message or "").strip()
 
     if not cleaned_msg:
-        notice_msg = (
-            "Silakan ketik pertanyaan atau pilih salah satu contoh pertanyaan sebelum menekan Kirim."
-        )
+        notice_msg = "Silakan ketik pertanyaan atau pilih salah satu contoh pertanyaan sebelum menekan Kirim."
         temp_messages = messages + [{"role": "assistant", "content": f"ℹ️ {notice_msg}"}]
         yield (
             "",
@@ -1552,7 +1631,9 @@ async def stream_chat_turn(
     except GeminiConfigurationError as exc:
         err_msg = sanitize_error_text(str(exc), runtime.base_config.gemini_api_key)
         messages.append({"role": "user", "content": cleaned_msg})
-        messages.append({"role": "assistant", "content": f"❌ **[Konfigurasi Error]** {err_msg}"})
+        messages.append(
+            {"role": "assistant", "content": f"❌ **[Konfigurasi Error]** {err_msg}"}
+        )
         yield (
             "",
             messages,
@@ -1571,9 +1652,16 @@ async def stream_chat_turn(
         return
 
     tool_states = _default_tool_states()
-    live_events: List[str] = ["Menginisialisasi sesi ReAct Agent dan koneksi FastMCP..."]
+    live_events: List[str] = [
+        "Menginisialisasi sesi ReAct Agent dan koneksi FastMCP..."
+    ]
     messages.append({"role": "user", "content": cleaned_msg})
-    messages.append({"role": "assistant", "content": "⏳ *Menghubungkan ke FastMCP & memproses penalaran ReAct...*"})
+    messages.append(
+        {
+            "role": "assistant",
+            "content": "⏳ *Menghubungkan ke FastMCP & memproses penalaran ReAct...*",
+        }
+    )
 
     yield (
         "",
@@ -1631,11 +1719,15 @@ async def stream_chat_turn(
             if ev_type == "mcp_connected":
                 mcp_connected = True
                 mcp_transport = str(ev.get("transport") or bridge.transport_mode)
-                live_events.append(f"FastMCP terhubung ({mcp_transport}, {len(ev.get('tools') or [])} tools siap).")
+                live_events.append(
+                    f"FastMCP terhubung ({mcp_transport}, {len(ev.get('tools') or [])} tools siap)."
+                )
             elif ev_type == "thinking":
                 it = ev.get("iteration", 1)
                 mx = ev.get("max_iterations", config.max_iterations)
-                live_events.append(f"Iterasi {it}/{mx}: LLM Gemini sedang menalar kebutuhan alat...")
+                live_events.append(
+                    f"Iterasi {it}/{mx}: LLM Gemini sedang menalar kebutuhan alat..."
+                )
                 messages[-1] = {
                     "role": "assistant",
                     "content": f"🧠 *Iterasi {it}/{mx}: Menalar strategi & pemilihan alat MCP...*",
@@ -1656,7 +1748,14 @@ async def stream_chat_turn(
                 if tname:
                     tool_states[tname] = (
                         "ERROR"
-                        if obs_st in ("BUSINESS_ERROR", "VALIDATION_ERROR", "TRANSPORT_ERROR", "UNKNOWN_TOOL", "DUPLICATE_ACTION_BLOCKED")
+                        if obs_st
+                        in (
+                            "BUSINESS_ERROR",
+                            "VALIDATION_ERROR",
+                            "TRANSPORT_ERROR",
+                            "UNKNOWN_TOOL",
+                            "DUPLICATE_ACTION_BLOCKED",
+                        )
                         else obs_st
                     )
                 live_events.append(
@@ -1691,7 +1790,9 @@ async def stream_chat_turn(
                 messages,
                 state,
                 render_grounded_sources_html(None),
-                render_reasoning_trace_html(state.get("turn_traces"), live_events=live_events),
+                render_reasoning_trace_html(
+                    state.get("turn_traces"), live_events=live_events
+                ),
                 render_mcp_status_html(
                     tool_states,
                     connected=mcp_connected,
@@ -1734,11 +1835,17 @@ async def stream_chat_turn(
 
     assert response is not None
     final_answer = sanitize_error_text(response.answer, config.gemini_api_key)
-    if response.error_code and response.status in ("ERROR", "MAX_ITERATIONS_REACHED", "INVALID_CITATION"):
+    if response.error_code and response.status in (
+        "ERROR",
+        "MAX_ITERATIONS_REACHED",
+        "INVALID_CITATION",
+    ):
         display_text = f"⚠️ **[{response.error_code}]** {final_answer}"
     else:
         display_text = final_answer
-    display_text = _format_citations_for_web_display(display_text, hide_incomplete=False)
+    display_text = _format_citations_for_web_display(
+        display_text, hide_incomplete=False
+    )
 
     state["turn_count"] = int(state.get("turn_count", 0)) + 1
     state_history: List[Dict[str, str]] = list(state.get("history") or [])
@@ -1747,15 +1854,17 @@ async def stream_chat_turn(
     state["history"] = state_history[-20:]
 
     turn_traces: List[Dict[str, Any]] = list(state.get("turn_traces") or [])
-    turn_traces.append({
-        "turn_number": state["turn_count"],
-        "session_id": response.session_id,
-        "user_query": cleaned_msg,
-        "final_status": response.status,
-        "grounding_status": response.grounding_status,
-        "iterations_used": response.iterations_used,
-        "steps": [s.to_dict() for s in response.trace.steps],
-    })
+    turn_traces.append(
+        {
+            "turn_number": state["turn_count"],
+            "session_id": response.session_id,
+            "user_query": cleaned_msg,
+            "final_status": response.status,
+            "grounding_status": response.grounding_status,
+            "iterations_used": response.iterations_used,
+            "steps": [s.to_dict() for s in response.trace.steps],
+        }
+    )
     state["turn_traces"] = turn_traces[-10:]
     state["tool_states"] = tool_states
     state["pending_order"] = response.pending_order
@@ -1794,16 +1903,26 @@ async def approve_pending_order(
     read_only_mode: bool = False,
 ) -> Tuple[List[Dict[str, str]], Dict[str, Any], str, str, str]:
     """Menjalankan `create_distribution_order` (dry_run=False) HANYA setelah pengguna menekan Setujui."""
-    state = copy.deepcopy(session_state) if session_state else create_initial_session_state()
+    state = (
+        copy.deepcopy(session_state)
+        if session_state
+        else create_initial_session_state()
+    )
     messages: List[Dict[str, str]] = list(chat_history or [])
     pending = state.get("pending_order")
     tool_states = dict(state.get("tool_states") or _default_tool_states())
 
-    if not pending or not isinstance(pending, dict) or not isinstance(pending.get("tool_args"), dict):
-        messages.append({
-            "role": "assistant",
-            "content": "ℹ️ Tidak ada usulan pesanan distribusi yang menunggu persetujuan.",
-        })
+    if (
+        not pending
+        or not isinstance(pending, dict)
+        or not isinstance(pending.get("tool_args"), dict)
+    ):
+        messages.append(
+            {
+                "role": "assistant",
+                "content": "ℹ️ Tidak ada usulan pesanan distribusi yang menunggu persetujuan.",
+            }
+        )
         return (
             messages,
             state,
@@ -1820,10 +1939,12 @@ async def approve_pending_order(
         )
 
     if read_only_mode:
-        messages.append({
-            "role": "assistant",
-            "content": "⛔ **[ORDER_NOT_AUTHORIZED]** Mode Read-Only aktif. Nonaktifkan Mode Read-Only jika ingin menyetujui pesanan.",
-        })
+        messages.append(
+            {
+                "role": "assistant",
+                "content": "⛔ **[ORDER_NOT_AUTHORIZED]** Mode Read-Only aktif. Nonaktifkan Mode Read-Only jika ingin menyetujui pesanan.",
+            }
+        )
         return (
             messages,
             state,
@@ -1865,7 +1986,11 @@ async def approve_pending_order(
         tool_states["create_distribution_order"] = "OK"
     else:
         err_msg = sanitize_error_text(
-            str(call_res.get("message") or data.get("message") or "Gagal membuat pesanan."),
+            str(
+                call_res.get("message")
+                or data.get("message")
+                or "Gagal membuat pesanan."
+            ),
             config.gemini_api_key,
         )
         msg = f"❌ **Pembuatan pesanan gagal setelah persetujuan:** {err_msg}"
@@ -1903,14 +2028,20 @@ def cancel_pending_order(
     read_only_mode: bool = False,
 ) -> Tuple[List[Dict[str, str]], Dict[str, Any], str, str, str]:
     """Membatalkan usulan pesanan tanpa menulis apa pun ke SQLite."""
-    state = copy.deepcopy(session_state) if session_state else create_initial_session_state()
+    state = (
+        copy.deepcopy(session_state)
+        if session_state
+        else create_initial_session_state()
+    )
     messages: List[Dict[str, str]] = list(chat_history or [])
     state["pending_order"] = None
     tool_states = dict(state.get("tool_states") or _default_tool_states())
-    messages.append({
-        "role": "assistant",
-        "content": "❌ **Pesanan dibatalkan oleh pengguna.** Tidak ada perubahan pada stok atau database pengiriman.",
-    })
+    messages.append(
+        {
+            "role": "assistant",
+            "content": "❌ **Pesanan dibatalkan oleh pengguna.** Tidak ada perubahan pada stok atau database pengiriman.",
+        }
+    )
     return (
         messages,
         state,
@@ -1961,13 +2092,15 @@ def render_ocr_form_status_html(
         return (
             '<div class="sc-card-panel" style="padding:10px 12px;margin-top:6px;">'
             '<div style="font-size:12px;color:#475569;">'
-            'Belum ada gambar formulir yang dipindai. Teks hasil OCR diperlakukan sebagai '
-            '<strong>data tidak tepercaya</strong> dan pembuatan order tetap mewajibkan tombol <strong>Setujui</strong>.'
+            "Belum ada gambar formulir yang dipindai. Teks hasil OCR diperlakukan sebagai "
+            "<strong>data tidak tepercaya</strong> dan pembuatan order tetap mewajibkan tombol <strong>Setujui</strong>."
             "</div></div>"
         )
 
     if not ocr_result.get("ok"):
-        warn_txt = html.escape(str(ocr_result.get("warning") or "OCR tidak menghasilkan teks."))
+        warn_txt = html.escape(
+            str(ocr_result.get("warning") or "OCR tidak menghasilkan teks.")
+        )
         return (
             '<div class="sc-card-panel" style="padding:10px 12px;margin-top:6px;border-color:#F59E0B;background:#FFFBEB;">'
             f'<div style="font-size:12px;color:#92400E;"><strong>⚠️ OCR Belum Berhasil:</strong> {warn_txt}</div>'
@@ -1978,14 +2111,16 @@ def render_ocr_form_status_html(
     conf = ocr_result.get("avg_confidence")
     conf_lbl = f"{conf:.1f}%" if isinstance(conf, (int, float)) else "-"
     wcount = int(ocr_result.get("word_count") or 0)
-    steps = ", ".join(html.escape(str(s)) for s in (ocr_result.get("preprocessing_steps") or []))
+    steps = ", ".join(
+        html.escape(str(s)) for s in (ocr_result.get("preprocessing_steps") or [])
+    )
 
     inj_banner = ""
     if injection_reason:
         inj_banner = (
             '<div style="margin-top:6px;padding:6px 8px;border-radius:6px;background:#FEF2F2;'
             'border:1px solid #FCA5A5;color:#991B1B;font-size:12px;">'
-            f'<strong>🛑 Indikasi Prompt Injection Terdeteksi:</strong> {html.escape(injection_reason)} '
+            f"<strong>🛑 Indikasi Prompt Injection Terdeteksi:</strong> {html.escape(injection_reason)} "
             "Teks ini tidak dapat mengeksekusi perintah sistem atau membuat order tanpa persetujuan."
             "</div>"
         )
@@ -1993,14 +2128,14 @@ def render_ocr_form_status_html(
     return (
         '<div class="sc-card-panel" style="padding:10px 12px;margin-top:6px;">'
         '<div style="font-size:12px;color:#1E293B;">'
-        f'<strong>✅ OCR Selesai</strong> (<code>OpenCV + Tesseract {langs}</code> · '
-        f'Kata: <strong>{wcount}</strong> · Keyakinan rata-rata: <strong>{conf_lbl}</strong>)'
+        f"<strong>✅ OCR Selesai</strong> (<code>OpenCV + Tesseract {langs}</code> · "
+        f"Kata: <strong>{wcount}</strong> · Keyakinan rata-rata: <strong>{conf_lbl}</strong>)"
         "</div>"
         f'<div style="font-size:11px;color:#64748B;margin-top:2px;">Praproses OpenCV: {steps or "-"}</div>'
         '<div style="margin-top:6px;padding:6px 8px;border-radius:6px;background:#FFFBEB;'
         'border:1px solid #FCD34D;color:#92400E;font-size:12px;">'
-        '<strong>PERHATIAN (DATA TIDAK TEPERCAYA):</strong> Periksa teks OCR di bawah sebelum dikirim. '
-        'Pembuatan order distribusi tidak pernah berjalan otomatis tanpa klik tombol <strong>Setujui</strong>.'
+        "<strong>PERHATIAN (DATA TIDAK TEPERCAYA):</strong> Periksa teks OCR di bawah sebelum dikirim. "
+        "Pembuatan order distribusi tidak pernah berjalan otomatis tanpa klik tombol <strong>Setujui</strong>."
         "</div>"
         f"{inj_banner}"
         "</div>"
@@ -2016,7 +2151,9 @@ def process_uploaded_form_ocr(
     Mempraproses gambar unggahan formulir dengan OpenCV dan mengekstrak teks via Tesseract (`ind+eng`).
     Mengembalikan `(teks_ocr, status_html)` agar pengguna dapat memeriksa teksnya terlebih dahulu.
     """
-    if image_input is None or (isinstance(image_input, str) and not image_input.strip()):
+    if image_input is None or (
+        isinstance(image_input, str) and not image_input.strip()
+    ):
         return "", render_ocr_form_status_html(None)
 
     if isinstance(image_input, (str, Path)):
@@ -2033,10 +2170,12 @@ def process_uploaded_form_ocr(
         )
         result = extractor.extract_form_text(image_input)
     else:
-        return "", render_ocr_form_status_html({
-            "ok": False,
-            "warning": "Format gambar unggahan tidak dikenali.",
-        })
+        return "", render_ocr_form_status_html(
+            {
+                "ok": False,
+                "warning": "Format gambar unggahan tidak dikenali.",
+            }
+        )
 
     extracted = str(result.get("text") or "")
     inj_reason = detect_prompt_injection(extracted) if extracted else None
@@ -2086,7 +2225,9 @@ def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Block
             "</div>"
         )
 
-    with gr.Blocks(title="SmartCare Logistics — Medical AI Copilot (Toba)", fill_width=True) as demo:
+    with gr.Blocks(
+        title="SmartCare Logistics — Medical AI Copilot (Toba)", fill_width=True
+    ) as demo:
         session_state = gr.State(value=initial_state)
 
         # Top Bar + Tombol Sesi Baru
@@ -2100,13 +2241,20 @@ def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Block
                     elem_classes=["sc-html-flush"],
                 )
             with gr.Column(scale=1, min_width=116):
-                reset_btn = gr.Button("Sesi Baru", variant="secondary", size="sm", elem_classes=["sc-reset-btn"])
+                reset_btn = gr.Button(
+                    "Sesi Baru",
+                    variant="secondary",
+                    size="sm",
+                    elem_classes=["sc-reset-btn"],
+                )
 
         # Hero Banner Merah Gradien + Graf Skematis Dinamis (search.py)
         gr.HTML(value=render_hero_banner_html(), elem_classes=["sc-html-flush"])
 
         # 4 Kartu KPI Dinamis (SQLite & Knowledge Base)
-        kpi_stats_panel = gr.HTML(value=render_kpi_stats_html(rt.db_path), elem_classes=["sc-html-flush"])
+        kpi_stats_panel = gr.HTML(
+            value=render_kpi_stats_html(rt.db_path), elem_classes=["sc-html-flush"]
+        )
 
         # Tata Letak Dua Kolom Utama
         with gr.Row(elem_classes=["sc-workspace-row"]):
@@ -2130,7 +2278,9 @@ def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Block
                                 )
                                 example_bindings.append((ex_btn, prompt_text))
                         with gr.Row(elem_classes=["sc-example-grid"]):
-                            for idx, prompt_text in enumerate(WELCOME_EXAMPLES[2:4], start=2):
+                            for idx, prompt_text in enumerate(
+                                WELCOME_EXAMPLES[2:4], start=2
+                            ):
                                 ex_btn = gr.Button(
                                     prompt_text,
                                     size="sm",
@@ -2148,14 +2298,22 @@ def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Block
                         placeholder="Mulai percakapan logistik farmasi Kabupaten Toba.",
                     )
 
-                    with gr.Column(visible=False, elem_classes=["sc-confirm-card"]) as order_confirm_box:
+                    with gr.Column(
+                        visible=False, elem_classes=["sc-confirm-card"]
+                    ) as order_confirm_box:
                         order_confirm_html = gr.HTML(value="")
                         with gr.Row():
                             approve_order_btn = gr.Button(
-                                "Setujui", variant="primary", size="sm", elem_classes=["sc-primary-btn"]
+                                "Setujui",
+                                variant="primary",
+                                size="sm",
+                                elem_classes=["sc-primary-btn"],
                             )
                             cancel_order_btn = gr.Button(
-                                "Batal", variant="secondary", size="sm", elem_classes=["sc-chip-btn"]
+                                "Batal",
+                                variant="secondary",
+                                size="sm",
+                                elem_classes=["sc-chip-btn"],
                             )
 
                     with gr.Row(elem_classes=["sc-composer"]):
@@ -2178,19 +2336,30 @@ def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Block
                     with gr.Accordion("Template Pertanyaan Uji", open=False):
                         with gr.Row(elem_classes=["sc-chip-row"]):
                             for btn_label, prompt_text in DEMO_SCENARIOS[:3]:
-                                btn = gr.Button(btn_label, size="sm", elem_classes=["sc-chip-btn"])
+                                btn = gr.Button(
+                                    btn_label, size="sm", elem_classes=["sc-chip-btn"]
+                                )
                                 demo_bindings.append((btn, prompt_text))
                         with gr.Row(elem_classes=["sc-chip-row"]):
                             for btn_label, prompt_text in DEMO_SCENARIOS[3:]:
-                                btn = gr.Button(btn_label, size="sm", elem_classes=["sc-chip-btn"])
+                                btn = gr.Button(
+                                    btn_label, size="sm", elem_classes=["sc-chip-btn"]
+                                )
                                 demo_bindings.append((btn, prompt_text))
 
                     for ex_btn, prompt_text in example_bindings:
-                        ex_btn.click(lambda p=prompt_text: p, inputs=None, outputs=query_box)
+                        ex_btn.click(
+                            lambda p=prompt_text: p, inputs=None, outputs=query_box
+                        )
                     for btn, prompt_text in demo_bindings:
-                        btn.click(lambda p=prompt_text: p, inputs=None, outputs=query_box)
+                        btn.click(
+                            lambda p=prompt_text: p, inputs=None, outputs=query_box
+                        )
 
-                    with gr.Accordion("OCR Formulir Permintaan Obat/Vaksin (OpenCV + Tesseract ind+eng)", open=False):
+                    with gr.Accordion(
+                        "OCR Formulir Permintaan Obat/Vaksin (OpenCV + Tesseract ind+eng)",
+                        open=False,
+                    ):
                         ocr_image_input = gr.Image(
                             type="filepath",
                             sources=["upload"],
@@ -2234,7 +2403,9 @@ def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Block
                                 elem_classes=["sc-primary-btn"],
                             )
 
-                bottom_tables_panel = gr.HTML(value=_render_bottom_tables(), elem_classes=["sc-html-flush"])
+                bottom_tables_panel = gr.HTML(
+                    value=_render_bottom_tables(), elem_classes=["sc-html-flush"]
+                )
 
             with gr.Column(elem_classes=["sc-right-col"]):
                 mcp_status_panel = gr.HTML(
@@ -2247,10 +2418,19 @@ def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Block
                     ),
                     elem_classes=["sc-html-flush"],
                 )
-                sources_panel = gr.HTML(value=render_grounded_sources_html(None), elem_classes=["sc-html-flush"])
+                sources_panel = gr.HTML(
+                    value=render_grounded_sources_html(None),
+                    elem_classes=["sc-html-flush"],
+                )
                 with gr.Column(elem_classes=["sc-card-panel"]):
-                    gr.HTML('<h3 class="sc-h3" style="margin-bottom:8px;">Jejak Penalaran</h3>', elem_classes=["sc-html-flush"])
-                    trace_panel = gr.HTML(value=render_reasoning_trace_html([]), elem_classes=["sc-html-flush"])
+                    gr.HTML(
+                        '<h3 class="sc-h3" style="margin-bottom:8px;">Jejak Penalaran</h3>',
+                        elem_classes=["sc-html-flush"],
+                    )
+                    trace_panel = gr.HTML(
+                        value=render_reasoning_trace_html([]),
+                        elem_classes=["sc-html-flush"],
+                    )
 
                 with gr.Accordion("Pengaturan & Kontrol Human-in-the-Loop", open=False):
                     model_input = gr.Textbox(
@@ -2284,7 +2464,14 @@ def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Block
             mx_it: int,
             ro_mode: bool,
         ):
-            async for q_val, chat_val, st_val, src_val, tr_val, mcp_val in stream_chat_turn(
+            async for (
+                q_val,
+                chat_val,
+                st_val,
+                src_val,
+                tr_val,
+                mcp_val,
+            ) in stream_chat_turn(
                 rt,
                 msg,
                 hist,
@@ -2397,12 +2584,26 @@ def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Block
         ]
         send_btn.click(
             _on_submit,
-            inputs=[query_box, chatbot, session_state, model_input, max_iter_slider, read_only_checkbox],
+            inputs=[
+                query_box,
+                chatbot,
+                session_state,
+                model_input,
+                max_iter_slider,
+                read_only_checkbox,
+            ],
             outputs=outputs,
         )
         query_box.submit(
             _on_submit,
-            inputs=[query_box, chatbot, session_state, model_input, max_iter_slider, read_only_checkbox],
+            inputs=[
+                query_box,
+                chatbot,
+                session_state,
+                model_input,
+                max_iter_slider,
+                read_only_checkbox,
+            ],
             outputs=outputs,
         )
         reset_btn.click(
@@ -2422,10 +2623,16 @@ def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Block
 
         def _on_load_sample_form():
             if not DEFAULT_SAMPLE_FORM_PATH.exists():
-                return None, "", render_ocr_form_status_html({
-                    "ok": False,
-                    "warning": f"Contoh formulir '{DEFAULT_SAMPLE_FORM_PATH.name}' belum ditemukan.",
-                })
+                return (
+                    None,
+                    "",
+                    render_ocr_form_status_html(
+                        {
+                            "ok": False,
+                            "warning": f"Contoh formulir '{DEFAULT_SAMPLE_FORM_PATH.name}' belum ditemukan.",
+                        }
+                    ),
+                )
             sample_str = str(DEFAULT_SAMPLE_FORM_PATH)
             txt, status = process_uploaded_form_ocr(sample_str)
             return sample_str, txt, status
@@ -2455,7 +2662,14 @@ def create_gradio_app(runtime: Optional[SmartCareWebRuntime] = None) -> gr.Block
 
         ocr_send_agent_btn.click(
             _on_submit_ocr,
-            inputs=[ocr_text_box, chatbot, session_state, model_input, max_iter_slider, read_only_checkbox],
+            inputs=[
+                ocr_text_box,
+                chatbot,
+                session_state,
+                model_input,
+                max_iter_slider,
+                read_only_checkbox,
+            ],
             outputs=outputs,
         )
         approve_order_btn.click(
@@ -2488,7 +2702,9 @@ def launch_app(
         if active_runtime.kb_startup_error:
             print(f"[WARN] Knowledge Base M3: {active_runtime.kb_startup_error}")
         elif active_runtime.kb_model_status.get("available"):
-            print(f"[INFO] Knowledge Base M3: {active_runtime.kb_model_status.get('message')}")
+            print(
+                f"[INFO] Knowledge Base M3: {active_runtime.kb_model_status.get('message')}"
+            )
     demo = create_gradio_app(runtime=active_runtime)
     theme = gr.themes.Soft(primary_hue="red", neutral_hue="slate")
     return demo.launch(
@@ -2508,9 +2724,20 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         prog="smartcare-web",
         description="Peluncur Antarmuka Web Interaktif Gradio SmartCare Logistics (Milestone 5).",
     )
-    parser.add_argument("--host", default="127.0.0.1", help="Alamat host server Gradio (default: 127.0.0.1).")
-    parser.add_argument("--port", type=int, default=7860, help="Port HTTP server Gradio (default: 7860).")
-    parser.add_argument("--share", action="store_true", help="Aktifkan tautan publik Gradio share.")
+    parser.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="Alamat host server Gradio (default: 127.0.0.1).",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=7860,
+        help="Port HTTP server Gradio (default: 7860).",
+    )
+    parser.add_argument(
+        "--share", action="store_true", help="Aktifkan tautan publik Gradio share."
+    )
     args = parser.parse_args(list(argv) if argv is not None else None)
     launch_app(server_name=args.host, server_port=args.port, share=args.share)
     return 0

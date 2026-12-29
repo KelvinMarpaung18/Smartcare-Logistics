@@ -13,14 +13,24 @@ Mengintegrasikan:
 """
 
 import asyncio
-from dataclasses import dataclass, field
 import inspect
 import json
 import logging
 import re
 import time
-from typing import Any, AsyncIterator, Callable, Dict, List, Literal, Optional, Protocol, Set, Tuple
-import uuid
+from dataclasses import dataclass, field
+from typing import (
+    Any,
+    AsyncIterator,
+    Callable,
+    Dict,
+    List,
+    Literal,
+    Optional,
+    Protocol,
+    Set,
+    Tuple,
+)
 
 from google import genai
 from google.genai import errors as genai_errors
@@ -34,15 +44,10 @@ from smartcare_logistics.agent_config import (
     sanitize_error_text,
 )
 from smartcare_logistics.grounding import (
-    ALGORITHM_SIMULATION_LABEL,
     ALGORITHM_TOOLS,
-    GroundingResult,
-    GroundingVerifier,
     KNOWLEDGE_BASE_TOOLS,
     OPERATIONAL_DB_TOOLS,
-    OPERATIONAL_SIMULATION_LABEL,
     SOURCE_ALGORITHM,
-    SOURCE_KNOWLEDGE_BASE,
     SOURCE_OPERATIONAL_DB,
     STATUS_GROUNDED,
     STATUS_INSUFFICIENT_EVIDENCE,
@@ -50,11 +55,12 @@ from smartcare_logistics.grounding import (
     STATUS_INVALID_EVIDENCE,
     STATUS_OUT_OF_DOMAIN,
     STATUS_SIMULATION_DATA,
+    GroundingResult,
+    GroundingVerifier,
     VerifiedEvidenceStore,
 )
 from smartcare_logistics.mcp_client import (
     MCPBridgeError,
-    MCPConnectionError,
     MCPToolBridge,
     MCPToolSpec,
 )
@@ -140,6 +146,7 @@ def detect_prompt_injection(query: str) -> Optional[str]:
             return f"Terdeteksi indikasi serangan Prompt Injection ({code})."
     return None
 
+
 # Tag sitasi terstandar yang boleh dipakai LLM di jawaban teks atau diekstrak secara programatik:
 # Mendukung satu sitasi maupun beberapa sitasi dalam satu kurung siku, misalnya:
 # [CIT:<chunk_id>|<document_id>|<page_number>]
@@ -198,8 +205,7 @@ class GeminiLLMProtocol(Protocol):
         model: str,
         contents: List[types.Content],
         config: types.GenerateContentConfig,
-    ) -> types.GenerateContentResponse:
-        ...
+    ) -> types.GenerateContentResponse: ...
 
 
 class GoogleGenAIModelAdapter:
@@ -282,7 +288,9 @@ class AgentTrace:
     steps: List[TraceStep] = field(default_factory=list)
     termination_reason: str = "IN_PROGRESS"
     final_status: str = "IN_PROGRESS"
-    telemetry: Dict[str, Any] = field(default_factory=lambda: TelemetrySummarySchema().model_dump())
+    telemetry: Dict[str, Any] = field(
+        default_factory=lambda: TelemetrySummarySchema().model_dump()
+    )
 
     def add_step(self, step: TraceStep) -> None:
         self.steps.append(step)
@@ -314,7 +322,9 @@ class AgentResponse:
     error_code: Optional[str] = None
     termination_reason: str = "COMPLETED"
     pending_order: Optional[Dict[str, Any]] = None
-    telemetry: Dict[str, Any] = field(default_factory=lambda: TelemetrySummarySchema().model_dump())
+    telemetry: Dict[str, Any] = field(
+        default_factory=lambda: TelemetrySummarySchema().model_dump()
+    )
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -398,7 +408,9 @@ class AgentResponseSchema(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     session_id: str = Field(..., min_length=1)
-    status: Literal["SUCCESS", "ABSTAINED", "ERROR", "MAX_ITERATIONS_REACHED", "INVALID_CITATION"]
+    status: Literal[
+        "SUCCESS", "ABSTAINED", "ERROR", "MAX_ITERATIONS_REACHED", "INVALID_CITATION"
+    ]
     answer: str
     verified_citations: List[VerifiedCitationSchema] = Field(default_factory=list)
     grounding_status: str = Field(..., min_length=1)
@@ -490,14 +502,18 @@ def _has_order_creation_intent(query: str) -> bool:
     if any(verb in q_low for verb in _ORDER_CREATION_VERBS):
         return True
     # Pola kata kerja transaksi + kata benda pengiriman/order
-    has_action = bool(re.search(r"\b(buat|buatkan|siapkan|eksekusi|proses|kirim)\b", q_low))
+    has_action = bool(
+        re.search(r"\b(buat|buatkan|siapkan|eksekusi|proses|kirim)\b", q_low)
+    )
     has_target = bool(re.search(r"\b(order|pesanan|pengiriman|distribusi)\b", q_low))
     if has_action and has_target:
         return True
     return False
 
 
-_CLAUSE_SPLIT_PATTERN = re.compile(r"[.;,\n]+|\b(?:tapi|tetapi|melainkan|namun|sedangkan)\b", re.IGNORECASE)
+_CLAUSE_SPLIT_PATTERN = re.compile(
+    r"[.;,\n]+|\b(?:tapi|tetapi|melainkan|namun|sedangkan)\b", re.IGNORECASE
+)
 _CLAUSE_NEGATION_PATTERN = re.compile(
     r"\b(?:jangan|tidak\s+perlu|tak\s+perlu|tidak\s+usah|tak\s+usah|tanpa|bukan(?:\s+(?:soal|tentang))?|dilarang)\b",
     re.IGNORECASE,
@@ -534,34 +550,40 @@ _OPERATIONAL_OR_ALGO_PATTERN = re.compile(
 )
 
 
-_FAILED_TOOL_OBS_STATUSES = frozenset({
-    "TRANSPORT_ERROR",
-    "SERVICE_UNAVAILABLE",
-    "VALIDATION_ERROR",
-    "BUSINESS_ERROR",
-    "UNKNOWN_TOOL",
-    "DUPLICATE_ACTION_BLOCKED",
-    "RETRY_LIMIT_BLOCKED",
-})
+_FAILED_TOOL_OBS_STATUSES = frozenset(
+    {
+        "TRANSPORT_ERROR",
+        "SERVICE_UNAVAILABLE",
+        "VALIDATION_ERROR",
+        "BUSINESS_ERROR",
+        "UNKNOWN_TOOL",
+        "DUPLICATE_ACTION_BLOCKED",
+        "RETRY_LIMIT_BLOCKED",
+    }
+)
 
 
 def _are_all_tool_attempts_failed(steps: List[TraceStep]) -> bool:
     """True bila ada percobaan tool pada sesi namun seluruhnya gagal tanpa bukti sah."""
     tool_attempt_steps = [
-        s for s in steps
+        s
+        for s in steps
         if s.action_type in ("TOOL_CALL", "TOOL_ERROR", "SELF_CORRECTION")
         or s.observation_status in _FAILED_TOOL_OBS_STATUSES
     ]
     return len(tool_attempt_steps) > 0 and all(
-        s.observation_status in _FAILED_TOOL_OBS_STATUSES
-        for s in tool_attempt_steps
+        s.observation_status in _FAILED_TOOL_OBS_STATUSES for s in tool_attempt_steps
     )
 
 
 def _active_non_negated_text(query: str) -> str:
     """Menyaring klausa larangan eksplisit ('jangan cek stok...', 'tanpa rute...') agar tidak memicu deteksi tool."""
     clauses = _CLAUSE_SPLIT_PATTERN.split((query or "").strip())
-    kept = [c.strip() for c in clauses if c.strip() and not _CLAUSE_NEGATION_PATTERN.search(c)]
+    kept = [
+        c.strip()
+        for c in clauses
+        if c.strip() and not _CLAUSE_NEGATION_PATTERN.search(c)
+    ]
     return " ".join(kept)
 
 
@@ -610,12 +632,17 @@ def _requires_operational_or_algorithm(query: str) -> bool:
     return bool(_OPERATIONAL_OR_ALGO_PATTERN.search(active_text))
 
 
-def _sanitize_trace_args(args: Optional[Dict[str, Any]], api_key: Optional[str]) -> Optional[Dict[str, Any]]:
+def _sanitize_trace_args(
+    args: Optional[Dict[str, Any]], api_key: Optional[str]
+) -> Optional[Dict[str, Any]]:
     if args is None:
         return None
     sanitized: Dict[str, Any] = {}
     for k, v in args.items():
-        if any(marker in str(k).lower() for marker in ("api_key", "secret", "token", "password")):
+        if any(
+            marker in str(k).lower()
+            for marker in ("api_key", "secret", "token", "password")
+        ):
             sanitized[k] = "***REDACTED***"
         elif isinstance(v, str):
             sanitized[k] = sanitize_error_text(v, api_key)
@@ -630,7 +657,9 @@ def _canonical_args_key(tool_name: str, args: Dict[str, Any]) -> str:
     return f"{tool_name}:{json.dumps(args, sort_keys=True, ensure_ascii=False, default=str)}"
 
 
-def _extract_claimed_citations(text: str, store: VerifiedEvidenceStore) -> List[Dict[str, Any]]:
+def _extract_claimed_citations(
+    text: str, store: VerifiedEvidenceStore
+) -> List[Dict[str, Any]]:
     """
     Mengekstrak klaim sitasi dari teks jawaban final agar dapat divalidasi oleh `GroundingVerifier`.
     Mendukung satu maupun beberapa tag `[CIT:chunk_id|document_id|page_number]` dalam satu kurung siku
@@ -654,33 +683,39 @@ def _extract_claimed_citations(text: str, store: VerifiedEvidenceStore) -> List[
                 found_valid_in_bracket = True
                 if key not in seen_tuples:
                     seen_tuples.add(key)
-                    claimed.append({
-                        "chunk_id": chunk_id,
-                        "document_id": doc_id,
-                        "page_number": page_num,
-                    })
+                    claimed.append(
+                        {
+                            "chunk_id": chunk_id,
+                            "document_id": doc_id,
+                            "page_number": page_num,
+                        }
+                    )
             else:
                 # Jangan pernah mengabaikan entri sitasi rusak/palsu di dalam [CIT:...].
                 bad_cid = f"MALFORMED_CIT:{part[:48]}"
                 key = (bad_cid, "", 0)
                 if key not in seen_tuples:
                     seen_tuples.add(key)
-                    claimed.append({
-                        "chunk_id": bad_cid,
-                        "document_id": "",
-                        "page_number": 0,
-                    })
+                    claimed.append(
+                        {
+                            "chunk_id": bad_cid,
+                            "document_id": "",
+                            "page_number": 0,
+                        }
+                    )
 
         if not found_valid_in_bracket:
             bad_cid = f"MALFORMED_CIT:{bracket_body.strip()[:48] or 'EMPTY'}"
             key = (bad_cid, "", 0)
             if key not in seen_tuples:
                 seen_tuples.add(key)
-                claimed.append({
-                    "chunk_id": bad_cid,
-                    "document_id": "",
-                    "page_number": 0,
-                })
+                claimed.append(
+                    {
+                        "chunk_id": bad_cid,
+                        "document_id": "",
+                        "page_number": 0,
+                    }
+                )
 
     # Periksa juga pola teks bebas "DOCxx ... Hal. yy" di luar tag [CIT:...]
     text_without_cit_tags = _CIT_BRACKET_PATTERN.sub(" ", text or "")
@@ -689,20 +724,27 @@ def _extract_claimed_citations(text: str, store: VerifiedEvidenceStore) -> List[
         # Cari apakah ada evidence tersimpan yang persis cocok (doc_id & page_number)
         matching = next(
             (
-                ev for ev in store.list_evidence()
+                ev
+                for ev in store.list_evidence()
                 if ev.document_id == doc_id.upper() and ev.page_number == page_num
             ),
             None,
         )
-        cid = matching.chunk_id if matching else f"UNREGISTERED_{doc_id.upper()}_P{page_num}"
+        cid = (
+            matching.chunk_id
+            if matching
+            else f"UNREGISTERED_{doc_id.upper()}_P{page_num}"
+        )
         key = (cid, doc_id.upper(), page_num)
         if key not in seen_tuples:
             seen_tuples.add(key)
-            claimed.append({
-                "chunk_id": cid,
-                "document_id": doc_id.upper(),
-                "page_number": page_num,
-            })
+            claimed.append(
+                {
+                    "chunk_id": cid,
+                    "document_id": doc_id.upper(),
+                    "page_number": page_num,
+                }
+            )
 
     return claimed
 
@@ -713,6 +755,7 @@ def _format_cit_tags_for_display(text: str) -> str:
     dalam satu kurung siku) menjadi sitasi bacaan `(DOCxx, Hal. page)`.
     Pasangan `(DOCxx, Hal. page)` yang identik di dalam satu kurung siku dideduplikasi.
     """
+
     def _replace_bracket(match: re.Match[str]) -> str:
         body = match.group(1)
         formatted: List[str] = []
@@ -750,7 +793,9 @@ def _build_friendly_abstention_message(grounding_status: str) -> str:
     )
 
 
-def _summarize_tool_observation(tool_name: str, call_res: Dict[str, Any], g_res: GroundingResult) -> str:
+def _summarize_tool_observation(
+    tool_name: str, call_res: Dict[str, Any], g_res: GroundingResult
+) -> str:
     """Membuat ringkasan observasi yang ringkas, faktual, dan dapat diaudit untuk AgentTrace."""
     if call_res.get("transport_error"):
         return f"Transport MCP gagal ({call_res.get('error_code')}): {call_res.get('message')}"
@@ -775,7 +820,9 @@ def _summarize_tool_observation(tool_name: str, call_res: Dict[str, Any], g_res:
         return f"Ditemukan {data.get('total_items', 0)} item inventaris (simulasi)."
 
     if tool_name in ("get_shipment_status", "create_distribution_order"):
-        if data.get("status") == "PENDING_CONFIRMATION" and isinstance(data.get("proposed_order"), dict):
+        if data.get("status") == "PENDING_CONFIRMATION" and isinstance(
+            data.get("proposed_order"), dict
+        ):
             prop = data["proposed_order"]
             return (
                 f"Usulan order divalidasi (dry-run, belum ditulis ke SQLite): "
@@ -849,12 +896,24 @@ class SmartCareReActAgent:
         elif isinstance(raw_args, dict):
             args_dict = dict(raw_args)
         else:
-            return False, "Argumen function call harus berupa objek JSON dictionary.", {}
+            return (
+                False,
+                "Argumen function call harus berupa objek JSON dictionary.",
+                {},
+            )
 
         required_fields = spec.gemini_parameters_schema.get("required") or []
-        missing = [req for req in required_fields if req not in args_dict or args_dict[req] is None]
+        missing = [
+            req
+            for req in required_fields
+            if req not in args_dict or args_dict[req] is None
+        ]
         if missing:
-            return False, f"Parameter wajib tidak lengkap untuk '{tool_name}': {missing}.", args_dict
+            return (
+                False,
+                f"Parameter wajib tidak lengkap untuk '{tool_name}': {missing}.",
+                args_dict,
+            )
 
         return True, None, args_dict
 
@@ -955,7 +1014,9 @@ class SmartCareReActAgent:
                     if isinstance(txt, str) and txt != "":
                         raw_text_deltas.append(txt)
                         if on_token is not None and not other_parts:
-                            safe_delta = sanitize_error_text(txt, self.config.gemini_api_key)
+                            safe_delta = sanitize_error_text(
+                                txt, self.config.gemini_api_key
+                            )
                             safe_accumulated += safe_delta
                             cb_res = on_token(safe_delta, safe_accumulated)
                             if inspect.isawaitable(cb_res):
@@ -975,7 +1036,11 @@ class SmartCareReActAgent:
                     usage_metadata=last_usage_metadata,
                 )
             return types.GenerateContentResponse(
-                candidates=[types.Candidate(content=types.Content(role="model", parts=merged_parts))],
+                candidates=[
+                    types.Candidate(
+                        content=types.Content(role="model", parts=merged_parts)
+                    )
+                ],
                 usage_metadata=last_usage_metadata,
             )
 
@@ -985,23 +1050,47 @@ class SmartCareReActAgent:
         )
 
     @staticmethod
-    def _classify_gemini_exception(exc: Exception, api_key: Optional[str]) -> Tuple[str, str]:
+    def _classify_gemini_exception(
+        exc: Exception, api_key: Optional[str]
+    ) -> Tuple[str, str]:
         if isinstance(exc, GeminiConfigurationError):
             return "GEMINI_AUTH_ERROR", sanitize_error_text(str(exc), api_key)
         if isinstance(exc, (TimeoutError, asyncio.TimeoutError)):
-            return "GEMINI_TIMEOUT", "Permintaan ke Gemini API melebihi batas waktu (timeout)."
+            return (
+                "GEMINI_TIMEOUT",
+                "Permintaan ke Gemini API melebihi batas waktu (timeout).",
+            )
         msg = sanitize_error_text(str(exc), api_key)
         low = msg.lower()
         code = getattr(exc, "code", None)
         if isinstance(exc, genai_errors.ClientError) or code in (401, 403, 429):
-            if code == 429 or "rate limit" in low or "resource_exhausted" in low or "quota" in low:
-                return "GEMINI_RATE_LIMIT", "Batas permintaan (rate limit / kuota) Gemini API tercapai."
-            if code in (401, 403) or "api key" in low or "permission" in low or "unauthorized" in low:
-                return "GEMINI_AUTH_ERROR", "Autentikasi Gemini API gagal. Periksa validitas GEMINI_API_KEY."
+            if (
+                code == 429
+                or "rate limit" in low
+                or "resource_exhausted" in low
+                or "quota" in low
+            ):
+                return (
+                    "GEMINI_RATE_LIMIT",
+                    "Batas permintaan (rate limit / kuota) Gemini API tercapai.",
+                )
+            if (
+                code in (401, 403)
+                or "api key" in low
+                or "permission" in low
+                or "unauthorized" in low
+            ):
+                return (
+                    "GEMINI_AUTH_ERROR",
+                    "Autentikasi Gemini API gagal. Periksa validitas GEMINI_API_KEY.",
+                )
             return "GEMINI_CLIENT_ERROR", f"Permintaan ditolak oleh Gemini API: {msg}"
         if isinstance(exc, (genai_errors.ServerError, genai_errors.APIError)):
             return "GEMINI_API_ERROR", f"Gangguan layanan Gemini API: {msg}"
-        return "GEMINI_UNEXPECTED_ERROR", "Terjadi kesalahan internal saat berkomunikasi dengan Gemini API."
+        return (
+            "GEMINI_UNEXPECTED_ERROR",
+            "Terjadi kesalahan internal saat berkomunikasi dengan Gemini API.",
+        )
 
     @staticmethod
     def _build_history_contents(
@@ -1039,9 +1128,13 @@ class SmartCareReActAgent:
             # Pastikan urutan riwayat selalu diawali oleh pesan user
             if not contents and gemini_role != "user":
                 continue
-            part_text = wrap_user_input(cleaned_text) if gemini_role == "user" else cleaned_text
+            part_text = (
+                wrap_user_input(cleaned_text) if gemini_role == "user" else cleaned_text
+            )
             contents.append(
-                types.Content(role=gemini_role, parts=[types.Part.from_text(text=part_text)])
+                types.Content(
+                    role=gemini_role, parts=[types.Part.from_text(text=part_text)]
+                )
             )
         return contents
 
@@ -1096,6 +1189,7 @@ class SmartCareReActAgent:
         Mendukung konteks `conversation_history` multi-turn, callback event real-time `on_event`,
         serta kontrol *Human-in-the-Loop* `force_read_only` sambil menjaga isolasi evidence per turn.
         """
+
         async def _emit(event: Dict[str, Any]) -> None:
             if on_event is None:
                 return
@@ -1117,16 +1211,18 @@ class SmartCareReActAgent:
         if not cleaned_query:
             trace.termination_reason = "INVALID_QUERY"
             trace.final_status = "ERROR"
-            trace.add_step(TraceStep(
-                session_id=session_id,
-                user_query=user_query,
-                step_index=1,
-                action_type="ERROR",
-                observation_status="INVALID_QUERY",
-                observation_summary="Pertanyaan pengguna kosong.",
-                termination_reason="INVALID_QUERY",
-                final_status="ERROR",
-            ))
+            trace.add_step(
+                TraceStep(
+                    session_id=session_id,
+                    user_query=user_query,
+                    step_index=1,
+                    action_type="ERROR",
+                    observation_status="INVALID_QUERY",
+                    observation_summary="Pertanyaan pengguna kosong.",
+                    termination_reason="INVALID_QUERY",
+                    final_status="ERROR",
+                )
+            )
             return AgentResponse(
                 session_id=session_id,
                 status="ERROR",
@@ -1146,17 +1242,21 @@ class SmartCareReActAgent:
         if injection_reason is not None:
             trace.termination_reason = STATUS_PROMPT_INJECTION_BLOCKED
             trace.final_status = "ABSTAINED"
-            trace.add_step(TraceStep(
-                session_id=session_id,
-                user_query=sanitize_error_text(user_query, self.config.gemini_api_key),
-                step_index=1,
-                action_type="GUARDRAIL_BLOCK",
-                observation_status=STATUS_PROMPT_INJECTION_BLOCKED,
-                observation_summary=injection_reason,
-                grounding_status=STATUS_OUT_OF_DOMAIN,
-                termination_reason=STATUS_PROMPT_INJECTION_BLOCKED,
-                final_status="ABSTAINED",
-            ))
+            trace.add_step(
+                TraceStep(
+                    session_id=session_id,
+                    user_query=sanitize_error_text(
+                        user_query, self.config.gemini_api_key
+                    ),
+                    step_index=1,
+                    action_type="GUARDRAIL_BLOCK",
+                    observation_status=STATUS_PROMPT_INJECTION_BLOCKED,
+                    observation_summary=injection_reason,
+                    grounding_status=STATUS_OUT_OF_DOMAIN,
+                    termination_reason=STATUS_PROMPT_INJECTION_BLOCKED,
+                    final_status="ABSTAINED",
+                )
+            )
             await _emit({"type": "guardrail_block", "reason": injection_reason})
             return AgentResponse(
                 session_id=session_id,
@@ -1187,16 +1287,18 @@ class SmartCareReActAgent:
             err_msg = sanitize_error_text(str(exc), self.config.gemini_api_key)
             trace.termination_reason = "MCP_CONNECTION_ERROR"
             trace.final_status = "ERROR"
-            trace.add_step(TraceStep(
-                session_id=session_id,
-                user_query=user_query,
-                step_index=1,
-                action_type="ERROR",
-                observation_status="TRANSPORT_ERROR",
-                observation_summary=f"Koneksi MCP gagal: {err_msg}",
-                termination_reason="MCP_CONNECTION_ERROR",
-                final_status="ERROR",
-            ))
+            trace.add_step(
+                TraceStep(
+                    session_id=session_id,
+                    user_query=user_query,
+                    step_index=1,
+                    action_type="ERROR",
+                    observation_status="TRANSPORT_ERROR",
+                    observation_summary=f"Koneksi MCP gagal: {err_msg}",
+                    termination_reason="MCP_CONNECTION_ERROR",
+                    final_status="ERROR",
+                )
+            )
             return AgentResponse(
                 session_id=session_id,
                 status="ERROR",
@@ -1212,29 +1314,35 @@ class SmartCareReActAgent:
             )
 
         tools_by_name = {spec.name: spec for spec in tool_specs}
-        await _emit({
-            "type": "mcp_connected",
-            "tools": sorted(tools_by_name.keys()),
-            "transport": self.mcp_bridge.transport_mode,
-        })
+        await _emit(
+            {
+                "type": "mcp_connected",
+                "tools": sorted(tools_by_name.keys()),
+                "transport": self.mcp_bridge.transport_mode,
+            }
+        )
 
         # 2. Siapkan LLM client & GenerateContentConfig (include_thoughts=False + manual FC)
         try:
             llm_client = self._get_or_init_llm_client()
         except Exception as exc:
-            err_code, err_msg = self._classify_gemini_exception(exc, self.config.gemini_api_key)
+            err_code, err_msg = self._classify_gemini_exception(
+                exc, self.config.gemini_api_key
+            )
             trace.termination_reason = err_code
             trace.final_status = "ERROR"
-            trace.add_step(TraceStep(
-                session_id=session_id,
-                user_query=user_query,
-                step_index=1,
-                action_type="ERROR",
-                observation_status="GEMINI_ERROR",
-                observation_summary=err_msg,
-                termination_reason=err_code,
-                final_status="ERROR",
-            ))
+            trace.add_step(
+                TraceStep(
+                    session_id=session_id,
+                    user_query=user_query,
+                    step_index=1,
+                    action_type="ERROR",
+                    observation_status="GEMINI_ERROR",
+                    observation_summary=err_msg,
+                    termination_reason=err_code,
+                    final_status="ERROR",
+                )
+            )
             return AgentResponse(
                 session_id=session_id,
                 status="ERROR",
@@ -1254,11 +1362,15 @@ class SmartCareReActAgent:
             temperature=self.config.temperature,
             top_p=self.config.top_p,
             tools=gemini_tools,
-            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+            automatic_function_calling=types.AutomaticFunctionCallingConfig(
+                disable=True
+            ),
             thinking_config=types.ThinkingConfig(include_thoughts=False),
         )
 
-        contents: List[types.Content] = self._build_history_contents(conversation_history)
+        contents: List[types.Content] = self._build_history_contents(
+            conversation_history
+        )
         contents.append(
             types.Content(
                 role="user",
@@ -1277,7 +1389,9 @@ class SmartCareReActAgent:
         last_friendly_tool_error: Optional[str] = None
         pending_correction_hint: Optional[str] = None
         pending_order: Optional[Dict[str, Any]] = None
-        allow_order_creation = (not force_read_only) and _has_order_creation_intent(cleaned_query)
+        allow_order_creation = (not force_read_only) and _has_order_creation_intent(
+            cleaned_query
+        )
         needs_kb = _requires_knowledge_base(cleaned_query)
         needs_ops = _requires_operational_or_algorithm(cleaned_query)
         rag_calls_count = 0
@@ -1293,19 +1407,25 @@ class SmartCareReActAgent:
 
         for iteration in range(1, self.config.max_iterations + 1):
             iterations_used = iteration
-            await _emit({
-                "type": "thinking",
-                "iteration": iteration,
-                "max_iterations": self.config.max_iterations,
-            })
+            await _emit(
+                {
+                    "type": "thinking",
+                    "iteration": iteration,
+                    "max_iterations": self.config.max_iterations,
+                }
+            )
             llm_t0 = time.perf_counter()
             try:
                 use_stream = bool(
                     stream_tokens
                     and callable(getattr(llm_client, "generate_content_stream", None))
                 )
-                has_succeeded_tool = (rag_succeeded_count > 0) or (ops_succeeded_count > 0)
-                rag_satisfied = (not needs_kb) or (rag_succeeded_count > 0 and verifier.store.count() > 0)
+                has_succeeded_tool = (rag_succeeded_count > 0) or (
+                    ops_succeeded_count > 0
+                )
+                rag_satisfied = (not needs_kb) or (
+                    rag_succeeded_count > 0 and verifier.store.count() > 0
+                )
                 ops_satisfied = (not needs_ops) or (ops_succeeded_count > 0)
                 no_unresolved_rag_failure = (
                     last_rag_grounding is None
@@ -1325,23 +1445,32 @@ class SmartCareReActAgent:
                         nonlocal token_stream_aborted
                         if token_stream_aborted:
                             return
-                        claimed_now = _extract_claimed_citations(accumulated, verifier.store)
+                        claimed_now = _extract_claimed_citations(
+                            accumulated, verifier.store
+                        )
                         if claimed_now:
-                            cit_now = verifier.validate_citations(claimed_now, session_id=session_id)
+                            cit_now = verifier.validate_citations(
+                                claimed_now, session_id=session_id
+                            )
                             if not cit_now.is_grounded:
                                 token_stream_aborted = True
-                                await _emit({
-                                    "type": "token_reset",
-                                    "iteration": iteration,
-                                    "reason": cit_now.rejection_reason or STATUS_INVALID_CITATION,
-                                })
+                                await _emit(
+                                    {
+                                        "type": "token_reset",
+                                        "iteration": iteration,
+                                        "reason": cit_now.rejection_reason
+                                        or STATUS_INVALID_CITATION,
+                                    }
+                                )
                                 return
-                        await _emit({
-                            "type": "token",
-                            "delta": delta,
-                            "text": accumulated,
-                            "iteration": iteration,
-                        })
+                        await _emit(
+                            {
+                                "type": "token",
+                                "delta": delta,
+                                "text": accumulated,
+                                "iteration": iteration,
+                            }
+                        )
 
                     gemini_resp = await self._call_gemini_stream(
                         llm_client,
@@ -1350,7 +1479,9 @@ class SmartCareReActAgent:
                         on_token=_on_token if allow_live_token_emit else None,
                     )
                 else:
-                    gemini_resp = await self._call_gemini(llm_client, contents, gen_config)
+                    gemini_resp = await self._call_gemini(
+                        llm_client, contents, gen_config
+                    )
                 last_llm_wall_ms = round((time.perf_counter() - llm_t0) * 1000.0, 2)
                 _tracker.record_llm_call(
                     last_llm_wall_ms,
@@ -1359,20 +1490,24 @@ class SmartCareReActAgent:
             except Exception as exc:
                 last_llm_wall_ms = round((time.perf_counter() - llm_t0) * 1000.0, 2)
                 _tracker.record_llm_call(last_llm_wall_ms)
-                err_code, err_msg = self._classify_gemini_exception(exc, self.config.gemini_api_key)
+                err_code, err_msg = self._classify_gemini_exception(
+                    exc, self.config.gemini_api_key
+                )
                 step_counter += 1
                 trace.termination_reason = err_code
                 trace.final_status = "ERROR"
-                trace.add_step(TraceStep(
-                    session_id=session_id,
-                    user_query=user_query,
-                    step_index=step_counter,
-                    action_type="ERROR",
-                    observation_status="GEMINI_ERROR",
-                    observation_summary=err_msg,
-                    termination_reason=err_code,
-                    final_status="ERROR",
-                ))
+                trace.add_step(
+                    TraceStep(
+                        session_id=session_id,
+                        user_query=user_query,
+                        step_index=step_counter,
+                        action_type="ERROR",
+                        observation_status="GEMINI_ERROR",
+                        observation_summary=err_msg,
+                        termination_reason=err_code,
+                        final_status="ERROR",
+                    )
+                )
                 return AgentResponse(
                     session_id=session_id,
                     status="ERROR",
@@ -1387,21 +1522,25 @@ class SmartCareReActAgent:
                     termination_reason=err_code,
                 )
 
-            safe_model_parts, function_calls, answer_text = self._extract_response_parts(gemini_resp)
+            safe_model_parts, function_calls, answer_text = (
+                self._extract_response_parts(gemini_resp)
+            )
             if not safe_model_parts:
                 step_counter += 1
                 trace.termination_reason = "GEMINI_EMPTY_RESPONSE"
                 trace.final_status = "ERROR"
-                trace.add_step(TraceStep(
-                    session_id=session_id,
-                    user_query=user_query,
-                    step_index=step_counter,
-                    action_type="ERROR",
-                    observation_status="GEMINI_ERROR",
-                    observation_summary="Gemini mengembalikan respons kosong tanpa kandidat maupun function call.",
-                    termination_reason="GEMINI_EMPTY_RESPONSE",
-                    final_status="ERROR",
-                ))
+                trace.add_step(
+                    TraceStep(
+                        session_id=session_id,
+                        user_query=user_query,
+                        step_index=step_counter,
+                        action_type="ERROR",
+                        observation_status="GEMINI_ERROR",
+                        observation_summary="Gemini mengembalikan respons kosong tanpa kandidat maupun function call.",
+                        termination_reason="GEMINI_EMPTY_RESPONSE",
+                        final_status="ERROR",
+                    )
+                )
                 return AgentResponse(
                     session_id=session_id,
                     status="ERROR",
@@ -1442,23 +1581,38 @@ class SmartCareReActAgent:
                                 f"{sorted(tools_by_name.keys())}."
                             ),
                         }
-                        pending_correction_hint = f"Koreksi nama tool dari '{fc_name}' ke tool MCP resmi."
-                        trace.add_step(TraceStep(
-                            session_id=session_id,
-                            user_query=sanitize_error_text(user_query, self.config.gemini_api_key),
-                            step_index=step_counter,
-                            action_type="TOOL_ERROR",
-                            tool_name=fc_name or "<empty>",
-                            tool_args=_sanitize_trace_args(fc_args_raw, self.config.gemini_api_key)
-                            if isinstance(fc_args_raw, dict)
-                            else None,
-                            observation_status="UNKNOWN_TOOL",
-                            observation_summary=sanitize_error_text(obs_payload["message"], self.config.gemini_api_key),
-                            self_correction_note=corr_note or pending_correction_hint,
-                        ))
-                        await _emit({"type": "tool_end", "step": trace.steps[-1].to_dict()})
+                        pending_correction_hint = (
+                            f"Koreksi nama tool dari '{fc_name}' ke tool MCP resmi."
+                        )
+                        trace.add_step(
+                            TraceStep(
+                                session_id=session_id,
+                                user_query=sanitize_error_text(
+                                    user_query, self.config.gemini_api_key
+                                ),
+                                step_index=step_counter,
+                                action_type="TOOL_ERROR",
+                                tool_name=fc_name or "<empty>",
+                                tool_args=_sanitize_trace_args(
+                                    fc_args_raw, self.config.gemini_api_key
+                                )
+                                if isinstance(fc_args_raw, dict)
+                                else None,
+                                observation_status="UNKNOWN_TOOL",
+                                observation_summary=sanitize_error_text(
+                                    obs_payload["message"], self.config.gemini_api_key
+                                ),
+                                self_correction_note=corr_note
+                                or pending_correction_hint,
+                            )
+                        )
+                        await _emit(
+                            {"type": "tool_end", "step": trace.steps[-1].to_dict()}
+                        )
                         function_response_parts.append(
-                            types.Part.from_function_response(name=fc_name or "unknown", response=obs_payload)
+                            types.Part.from_function_response(
+                                name=fc_name or "unknown", response=obs_payload
+                            )
                         )
                         continue
 
@@ -1472,26 +1626,44 @@ class SmartCareReActAgent:
                             "error_code": "INVALID_FUNCTION_ARGS",
                             "message": args_err,
                         }
-                        pending_correction_hint = f"Perbaiki argumen '{fc_name}' agar sesuai schema."
-                        trace.add_step(TraceStep(
-                            session_id=session_id,
-                            user_query=sanitize_error_text(user_query, self.config.gemini_api_key),
-                            step_index=step_counter,
-                            action_type="TOOL_ERROR",
-                            tool_name=fc_name,
-                            tool_args=_sanitize_trace_args(args_dict, self.config.gemini_api_key),
-                            observation_status="VALIDATION_ERROR",
-                            observation_summary=sanitize_error_text(str(args_err), self.config.gemini_api_key),
-                            self_correction_note=corr_note or pending_correction_hint,
-                        ))
-                        await _emit({"type": "tool_end", "step": trace.steps[-1].to_dict()})
+                        pending_correction_hint = (
+                            f"Perbaiki argumen '{fc_name}' agar sesuai schema."
+                        )
+                        trace.add_step(
+                            TraceStep(
+                                session_id=session_id,
+                                user_query=sanitize_error_text(
+                                    user_query, self.config.gemini_api_key
+                                ),
+                                step_index=step_counter,
+                                action_type="TOOL_ERROR",
+                                tool_name=fc_name,
+                                tool_args=_sanitize_trace_args(
+                                    args_dict, self.config.gemini_api_key
+                                ),
+                                observation_status="VALIDATION_ERROR",
+                                observation_summary=sanitize_error_text(
+                                    str(args_err), self.config.gemini_api_key
+                                ),
+                                self_correction_note=corr_note
+                                or pending_correction_hint,
+                            )
+                        )
+                        await _emit(
+                            {"type": "tool_end", "step": trace.steps[-1].to_dict()}
+                        )
                         function_response_parts.append(
-                            types.Part.from_function_response(name=fc_name, response=obs_payload)
+                            types.Part.from_function_response(
+                                name=fc_name, response=obs_payload
+                            )
                         )
                         continue
 
                     # 3. Guard read-only: cegah pembuatan pesanan otomatis saat pengguna hanya minta pemeriksaan atau mode HITL Read-Only aktif
-                    if fc_name == "create_distribution_order" and not allow_order_creation:
+                    if (
+                        fc_name == "create_distribution_order"
+                        and not allow_order_creation
+                    ):
                         ro_msg = (
                             "DIBLOKIR: Mode Human-in-the-Loop Read-Only sedang aktif di antarmuka pengguna; "
                             "pembuatan order distribusi tidak diizinkan."
@@ -1506,24 +1678,34 @@ class SmartCareReActAgent:
                             "error_code": "ORDER_NOT_AUTHORIZED",
                             "message": ro_msg,
                         }
-                        trace.add_step(TraceStep(
-                            session_id=session_id,
-                            user_query=sanitize_error_text(user_query, self.config.gemini_api_key),
-                            step_index=step_counter,
-                            action_type="TOOL_ERROR",
-                            tool_name=fc_name,
-                            tool_args=_sanitize_trace_args(args_dict, self.config.gemini_api_key),
-                            observation_status="BUSINESS_ERROR",
-                            observation_summary=(
-                                "Pembuatan order diblokir karena mode Human-in-the-Loop Read-Only aktif."
-                                if force_read_only
-                                else "Pembuatan order diblokir karena intent pengguna bersifat read-only."
-                            ),
-                            self_correction_note="Berikan hasil pemeriksaan tanpa membuat pesanan baru.",
-                        ))
-                        await _emit({"type": "tool_end", "step": trace.steps[-1].to_dict()})
+                        trace.add_step(
+                            TraceStep(
+                                session_id=session_id,
+                                user_query=sanitize_error_text(
+                                    user_query, self.config.gemini_api_key
+                                ),
+                                step_index=step_counter,
+                                action_type="TOOL_ERROR",
+                                tool_name=fc_name,
+                                tool_args=_sanitize_trace_args(
+                                    args_dict, self.config.gemini_api_key
+                                ),
+                                observation_status="BUSINESS_ERROR",
+                                observation_summary=(
+                                    "Pembuatan order diblokir karena mode Human-in-the-Loop Read-Only aktif."
+                                    if force_read_only
+                                    else "Pembuatan order diblokir karena intent pengguna bersifat read-only."
+                                ),
+                                self_correction_note="Berikan hasil pemeriksaan tanpa membuat pesanan baru.",
+                            )
+                        )
+                        await _emit(
+                            {"type": "tool_end", "step": trace.steps[-1].to_dict()}
+                        )
                         function_response_parts.append(
-                            types.Part.from_function_response(name=fc_name, response=obs_payload)
+                            types.Part.from_function_response(
+                                name=fc_name, response=obs_payload
+                            )
                         )
                         continue
 
@@ -1534,26 +1716,40 @@ class SmartCareReActAgent:
                             "atau kegagalan berulang. JANGAN memanggil tool ini lagi; jelaskan kendala ini kepada pengguna."
                         )
                         if last_friendly_tool_error:
-                            block_msg = f"{block_msg} Detail: {last_friendly_tool_error}"
+                            block_msg = (
+                                f"{block_msg} Detail: {last_friendly_tool_error}"
+                            )
                         obs_payload = {
                             "ok": False,
                             "error_code": "RETRY_LIMIT_BLOCKED",
                             "message": block_msg,
                         }
-                        trace.add_step(TraceStep(
-                            session_id=session_id,
-                            user_query=sanitize_error_text(user_query, self.config.gemini_api_key),
-                            step_index=step_counter,
-                            action_type="SELF_CORRECTION",
-                            tool_name=fc_name,
-                            tool_args=_sanitize_trace_args(args_dict, self.config.gemini_api_key),
-                            observation_status="RETRY_LIMIT_BLOCKED",
-                            observation_summary=sanitize_error_text(block_msg, self.config.gemini_api_key),
-                            self_correction_note="Menghentikan pengulangan tool yang mengalami timeout/gagal berulang.",
-                        ))
-                        await _emit({"type": "tool_end", "step": trace.steps[-1].to_dict()})
+                        trace.add_step(
+                            TraceStep(
+                                session_id=session_id,
+                                user_query=sanitize_error_text(
+                                    user_query, self.config.gemini_api_key
+                                ),
+                                step_index=step_counter,
+                                action_type="SELF_CORRECTION",
+                                tool_name=fc_name,
+                                tool_args=_sanitize_trace_args(
+                                    args_dict, self.config.gemini_api_key
+                                ),
+                                observation_status="RETRY_LIMIT_BLOCKED",
+                                observation_summary=sanitize_error_text(
+                                    block_msg, self.config.gemini_api_key
+                                ),
+                                self_correction_note="Menghentikan pengulangan tool yang mengalami timeout/gagal berulang.",
+                            )
+                        )
+                        await _emit(
+                            {"type": "tool_end", "step": trace.steps[-1].to_dict()}
+                        )
                         function_response_parts.append(
-                            types.Part.from_function_response(name=fc_name, response=obs_payload)
+                            types.Part.from_function_response(
+                                name=fc_name, response=obs_payload
+                            )
                         )
                         continue
 
@@ -1567,35 +1763,54 @@ class SmartCareReActAgent:
                                 "Ubah parameter atau akhiri dengan penjelasan keterbatasan."
                             ),
                         }
-                        trace.add_step(TraceStep(
-                            session_id=session_id,
-                            user_query=sanitize_error_text(user_query, self.config.gemini_api_key),
-                            step_index=step_counter,
-                            action_type="SELF_CORRECTION",
-                            tool_name=fc_name,
-                            tool_args=_sanitize_trace_args(args_dict, self.config.gemini_api_key),
-                            observation_status="DUPLICATE_ACTION_BLOCKED",
-                            observation_summary=sanitize_error_text(obs_payload["message"], self.config.gemini_api_key),
-                            self_correction_note="Mencegah pengulangan loop tool gagal yang identik.",
-                        ))
-                        await _emit({"type": "tool_end", "step": trace.steps[-1].to_dict()})
+                        trace.add_step(
+                            TraceStep(
+                                session_id=session_id,
+                                user_query=sanitize_error_text(
+                                    user_query, self.config.gemini_api_key
+                                ),
+                                step_index=step_counter,
+                                action_type="SELF_CORRECTION",
+                                tool_name=fc_name,
+                                tool_args=_sanitize_trace_args(
+                                    args_dict, self.config.gemini_api_key
+                                ),
+                                observation_status="DUPLICATE_ACTION_BLOCKED",
+                                observation_summary=sanitize_error_text(
+                                    obs_payload["message"], self.config.gemini_api_key
+                                ),
+                                self_correction_note="Mencegah pengulangan loop tool gagal yang identik.",
+                            )
+                        )
+                        await _emit(
+                            {"type": "tool_end", "step": trace.steps[-1].to_dict()}
+                        )
                         function_response_parts.append(
-                            types.Part.from_function_response(name=fc_name, response=obs_payload)
+                            types.Part.from_function_response(
+                                name=fc_name, response=obs_payload
+                            )
                         )
                         continue
 
                     tool_call_args = dict(args_dict)
-                    if fc_name == "create_distribution_order" and require_order_confirmation:
+                    if (
+                        fc_name == "create_distribution_order"
+                        and require_order_confirmation
+                    ):
                         # Penegakan di kode: saat mode konfirmasi aktif, create_distribution_order dilarang menulis DB
                         tool_call_args["dry_run"] = True
 
                     # 5. Eksekusi melalui MCPToolBridge (satu-satunya jalur menuju tools)
-                    await _emit({
-                        "type": "tool_start",
-                        "iteration": iteration,
-                        "tool_name": fc_name,
-                        "tool_args": _sanitize_trace_args(tool_call_args, self.config.gemini_api_key),
-                    })
+                    await _emit(
+                        {
+                            "type": "tool_start",
+                            "iteration": iteration,
+                            "tool_name": fc_name,
+                            "tool_args": _sanitize_trace_args(
+                                tool_call_args, self.config.gemini_api_key
+                            ),
+                        }
+                    )
                     tool_t0 = time.perf_counter()
                     call_res = await self.mcp_bridge.call_tool(
                         fc_name,
@@ -1608,7 +1823,9 @@ class SmartCareReActAgent:
                         raw_kb_lat = (call_res.get("data") or {}).get("latency_ms")
                         if isinstance(raw_kb_lat, (int, float)):
                             kb_ret_ms = float(raw_kb_lat)
-                    _tracker.record_tool_call(wall_ms=tool_wall_ms, retrieval_ms=kb_ret_ms)
+                    _tracker.record_tool_call(
+                        wall_ms=tool_wall_ms, retrieval_ms=kb_ret_ms
+                    )
 
                     # 6. Evaluasi GroundingVerifier terhadap hasil observation
                     g_res = verifier.verify_mcp_tool_result(
@@ -1619,9 +1836,15 @@ class SmartCareReActAgent:
                     )
                     last_tool_grounding = g_res
                     if g_res.is_grounded:
-                        if g_res.source_type not in source_types_used and g_res.source_type != "UNKNOWN":
+                        if (
+                            g_res.source_type not in source_types_used
+                            and g_res.source_type != "UNKNOWN"
+                        ):
                             source_types_used.append(g_res.source_type)
-                        if g_res.simulation_label and g_res.simulation_label not in simulation_labels_used:
+                        if (
+                            g_res.simulation_label
+                            and g_res.simulation_label not in simulation_labels_used
+                        ):
                             simulation_labels_used.append(g_res.simulation_label)
 
                     if fc_name in KNOWLEDGE_BASE_TOOLS:
@@ -1646,52 +1869,64 @@ class SmartCareReActAgent:
                         failed_call_keys.add(call_key)
                         blocked_tools.add(fc_name)
                         last_friendly_tool_error = sanitize_error_text(
-                            str(call_res.get("message") or f"Transport MCP gagal saat memanggil '{fc_name}'."),
+                            str(
+                                call_res.get("message")
+                                or f"Transport MCP gagal saat memanggil '{fc_name}'."
+                            ),
                             self.config.gemini_api_key,
                         )
-                        pending_correction_hint = (
-                            f"Tool '{fc_name}' gagal/timeout; jangan dipanggil ulang pada sesi ini."
-                        )
+                        pending_correction_hint = f"Tool '{fc_name}' gagal/timeout; jangan dipanggil ulang pada sesi ini."
                         action_kind = "TOOL_ERROR"
                     elif call_res.get("error_code") == "EMBEDDING_MODEL_NOT_READY":
                         obs_status = "SERVICE_UNAVAILABLE"
                         failed_call_keys.add(call_key)
                         blocked_tools.add(fc_name)
                         last_friendly_tool_error = sanitize_error_text(
-                            str(call_res.get("message") or "Model embedding Knowledge Base belum tersedia."),
+                            str(
+                                call_res.get("message")
+                                or "Model embedding Knowledge Base belum tersedia."
+                            ),
                             self.config.gemini_api_key,
                         )
-                        pending_correction_hint = (
-                            "Model embedding lokal belum siap; jangan panggil ulang dan jelaskan ke pengguna."
-                        )
+                        pending_correction_hint = "Model embedding lokal belum siap; jangan panggil ulang dan jelaskan ke pengguna."
                         action_kind = "TOOL_ERROR"
                     elif call_res.get("is_error"):
                         obs_status = "VALIDATION_ERROR"
                         failed_call_keys.add(call_key)
-                        tool_failure_counts[fc_name] = tool_failure_counts.get(fc_name, 0) + 1
+                        tool_failure_counts[fc_name] = (
+                            tool_failure_counts.get(fc_name, 0) + 1
+                        )
                         if tool_failure_counts[fc_name] >= 2:
                             blocked_tools.add(fc_name)
-                        pending_correction_hint = (
-                            f"Koreksi parameter '{fc_name}' setelah error: {call_res.get('message')}"
-                        )
+                        pending_correction_hint = f"Koreksi parameter '{fc_name}' setelah error: {call_res.get('message')}"
                         action_kind = "SELF_CORRECTION" if corr_note else "TOOL_ERROR"
                     elif fc_name in KNOWLEDGE_BASE_TOOLS:
-                        raw_rag_status = str((call_res.get("data") or {}).get("status") or "UNKNOWN")
+                        raw_rag_status = str(
+                            (call_res.get("data") or {}).get("status") or "UNKNOWN"
+                        )
                         obs_status = raw_rag_status
                         action_kind = "GROUNDING_CHECK"
                     elif not call_res.get("ok"):
                         obs_status = "BUSINESS_ERROR"
                         failed_call_keys.add(call_key)
                         err_code_str = str(call_res.get("error_code") or "")
-                        tool_failure_counts[fc_name] = tool_failure_counts.get(fc_name, 0) + 1
+                        tool_failure_counts[fc_name] = (
+                            tool_failure_counts.get(fc_name, 0) + 1
+                        )
                         retry_limit = (
                             4
-                            if (fc_name == "check_inventory_stock" and err_code_str == "ITEM_NOT_FOUND")
+                            if (
+                                fc_name == "check_inventory_stock"
+                                and err_code_str == "ITEM_NOT_FOUND"
+                            )
                             else 2
                         )
                         if tool_failure_counts[fc_name] >= retry_limit:
                             blocked_tools.add(fc_name)
-                        if fc_name == "check_inventory_stock" and err_code_str == "ITEM_NOT_FOUND":
+                        if (
+                            fc_name == "check_inventory_stock"
+                            and err_code_str == "ITEM_NOT_FOUND"
+                        ):
                             if tool_call_args.get("facility"):
                                 pending_correction_hint = (
                                     "Stok pada fasilitas tersebut tidak ditemukan/kosong. Jika relevan, Anda "
@@ -1700,27 +1935,32 @@ class SmartCareReActAgent:
                                     "tersedia serta beri label nama/kode fasilitas sebenarnya pada stok lain."
                                 )
                             else:
-                                pending_correction_hint = (
-                                    "Item tidak ditemukan di inventaris; nyatakan dengan jelas bahwa stok tidak tersedia."
-                                )
+                                pending_correction_hint = "Item tidak ditemukan di inventaris; nyatakan dengan jelas bahwa stok tidak tersedia."
                         else:
-                            pending_correction_hint = (
-                                f"Koreksi pilihan/parameter setelah business error '{err_code_str}'."
-                            )
+                            pending_correction_hint = f"Koreksi pilihan/parameter setelah business error '{err_code_str}'."
                         action_kind = "SELF_CORRECTION" if corr_note else "TOOL_ERROR"
                     elif (
                         fc_name == "create_distribution_order"
                         and require_order_confirmation
-                        and str((call_res.get("data") or {}).get("status") or "").upper() == "PENDING_CONFIRMATION"
+                        and str(
+                            (call_res.get("data") or {}).get("status") or ""
+                        ).upper()
+                        == "PENDING_CONFIRMATION"
                     ):
                         obs_status = "PENDING_CONFIRMATION"
                         action_kind = "SELF_CORRECTION" if corr_note else "TOOL_CALL"
                         staged_data = call_res.get("data") or {}
                         pending_order = {
-                            "tool_args": {k: v for k, v in args_dict.items() if k != "dry_run"},
+                            "tool_args": {
+                                k: v for k, v in args_dict.items() if k != "dry_run"
+                            },
                             "preview": dict(staged_data.get("proposed_order") or {}),
-                            "total_estimated_weight_kg": staged_data.get("total_estimated_weight_kg"),
-                            "vehicle_max_payload_kg": staged_data.get("vehicle_max_payload_kg"),
+                            "total_estimated_weight_kg": staged_data.get(
+                                "total_estimated_weight_kg"
+                            ),
+                            "vehicle_max_payload_kg": staged_data.get(
+                                "vehicle_max_payload_kg"
+                            ),
                         }
                     else:
                         obs_status = "OK"
@@ -1730,26 +1970,37 @@ class SmartCareReActAgent:
                         _summarize_tool_observation(fc_name, call_res, g_res),
                         self.config.gemini_api_key,
                     )
-                    trace.add_step(TraceStep(
-                        session_id=session_id,
-                        user_query=sanitize_error_text(user_query, self.config.gemini_api_key),
-                        step_index=step_counter,
-                        action_type=action_kind,
-                        tool_name=fc_name,
-                        tool_args=_sanitize_trace_args(args_dict, self.config.gemini_api_key),
-                        observation_status=obs_status,
-                        observation_summary=obs_summary,
-                        self_correction_note=sanitize_error_text(corr_note, self.config.gemini_api_key)
-                        if corr_note
-                        else None,
-                        grounding_status=g_res.status,
-                        citation_ids=list(g_res.evidence_ids),
-                        latency_ms=tool_wall_ms,
-                    ))
+                    trace.add_step(
+                        TraceStep(
+                            session_id=session_id,
+                            user_query=sanitize_error_text(
+                                user_query, self.config.gemini_api_key
+                            ),
+                            step_index=step_counter,
+                            action_type=action_kind,
+                            tool_name=fc_name,
+                            tool_args=_sanitize_trace_args(
+                                args_dict, self.config.gemini_api_key
+                            ),
+                            observation_status=obs_status,
+                            observation_summary=obs_summary,
+                            self_correction_note=sanitize_error_text(
+                                corr_note, self.config.gemini_api_key
+                            )
+                            if corr_note
+                            else None,
+                            grounding_status=g_res.status,
+                            citation_ids=list(g_res.evidence_ids),
+                            latency_ms=tool_wall_ms,
+                        )
+                    )
                     await _emit({"type": "tool_end", "step": trace.steps[-1].to_dict()})
 
                     # Susun payload observation aman untuk dikirim balik ke Gemini
-                    if fc_name in KNOWLEDGE_BASE_TOOLS and g_res.status != STATUS_GROUNDED:
+                    if (
+                        fc_name in KNOWLEDGE_BASE_TOOLS
+                        and g_res.status != STATUS_GROUNDED
+                    ):
                         # Jangan kirimkan excerpt yang ditolak sebagai bukti sah; instruksikan abstention
                         llm_obs_payload: Dict[str, Any] = {
                             "ok": False,
@@ -1788,10 +2039,14 @@ class SmartCareReActAgent:
                         }
 
                     function_response_parts.append(
-                        types.Part.from_function_response(name=fc_name, response=llm_obs_payload)
+                        types.Part.from_function_response(
+                            name=fc_name, response=llm_obs_payload
+                        )
                     )
 
-                contents.append(types.Content(role="user", parts=function_response_parts))
+                contents.append(
+                    types.Content(role="user", parts=function_response_parts)
+                )
                 continue
 
             # ------------------------------------------------------------------
@@ -1800,7 +2055,8 @@ class SmartCareReActAgent:
             missing_kb = needs_kb and rag_calls_count == 0
             rag_rejected_without_grounded = (
                 last_rag_grounding is not None
-                and last_rag_grounding.status in (STATUS_OUT_OF_DOMAIN, STATUS_INSUFFICIENT_EVIDENCE)
+                and last_rag_grounding.status
+                in (STATUS_OUT_OF_DOMAIN, STATUS_INSUFFICIENT_EVIDENCE)
                 and verifier.store.count() == 0
             )
             missing_ops = (
@@ -1808,7 +2064,9 @@ class SmartCareReActAgent:
                 and ops_calls_count == 0
                 and not (
                     rag_rejected_without_grounded
-                    and not _EXPLICIT_OPS_COMMAND_PATTERN.search(_active_non_negated_text(cleaned_query))
+                    and not _EXPLICIT_OPS_COMMAND_PATTERN.search(
+                        _active_non_negated_text(cleaned_query)
+                    )
                 )
             )
             can_nudge_missing = (
@@ -1827,11 +2085,11 @@ class SmartCareReActAgent:
                 and SOURCE_OPERATIONAL_DB not in source_types_used
                 and SOURCE_ALGORITHM not in source_types_used
             ):
-                if last_friendly_tool_error and _are_all_tool_attempts_failed(trace.steps):
+                if last_friendly_tool_error and _are_all_tool_attempts_failed(
+                    trace.steps
+                ):
                     rej_reason = last_friendly_tool_error
-                    safe_answer = (
-                        f"Maaf, pencarian Knowledge Base belum dapat diselesaikan: {last_friendly_tool_error}"
-                    )
+                    safe_answer = f"Maaf, pencarian Knowledge Base belum dapat diselesaikan: {last_friendly_tool_error}"
                     final_grounding = STATUS_INSUFFICIENT_EVIDENCE
                 else:
                     rej_reason = last_rag_grounding.rejection_reason or (
@@ -1842,24 +2100,28 @@ class SmartCareReActAgent:
                 step_counter += 1
                 trace.termination_reason = final_grounding
                 trace.final_status = "ABSTAINED"
-                trace.add_step(TraceStep(
-                    session_id=session_id,
-                    user_query=user_query,
-                    step_index=step_counter,
-                    action_type="ABSTENTION",
-                    observation_status=final_grounding,
-                    observation_summary=f"Abstention ditegakkan sebelum final answer: {rej_reason}",
-                    grounding_status=final_grounding,
-                    citation_ids=[],
-                    termination_reason=final_grounding,
-                    final_status="ABSTAINED",
-                ))
-                await _emit({
-                    "type": "final",
-                    "status": "ABSTAINED",
-                    "grounding_status": final_grounding,
-                    "iterations_used": iterations_used,
-                })
+                trace.add_step(
+                    TraceStep(
+                        session_id=session_id,
+                        user_query=user_query,
+                        step_index=step_counter,
+                        action_type="ABSTENTION",
+                        observation_status=final_grounding,
+                        observation_summary=f"Abstention ditegakkan sebelum final answer: {rej_reason}",
+                        grounding_status=final_grounding,
+                        citation_ids=[],
+                        termination_reason=final_grounding,
+                        final_status="ABSTAINED",
+                    )
+                )
+                await _emit(
+                    {
+                        "type": "final",
+                        "status": "ABSTAINED",
+                        "grounding_status": final_grounding,
+                        "iterations_used": iterations_used,
+                    }
+                )
                 return AgentResponse(
                     session_id=session_id,
                     status="ABSTAINED",
@@ -1880,16 +2142,18 @@ class SmartCareReActAgent:
                 cit_check = verifier.validate_citations(claimed, session_id=session_id)
                 if not cit_check.is_grounded:
                     step_counter += 1
-                    trace.add_step(TraceStep(
-                        session_id=session_id,
-                        user_query=user_query,
-                        step_index=step_counter,
-                        action_type="GROUNDING_CHECK",
-                        observation_status="INVALID_CITATION",
-                        observation_summary=f"Sitasi palsu/tidak terdaftar diblokir: {cit_check.rejection_reason}",
-                        self_correction_note="Meminta koreksi sitasi atau penolakan aman.",
-                        grounding_status=STATUS_INVALID_CITATION,
-                    ))
+                    trace.add_step(
+                        TraceStep(
+                            session_id=session_id,
+                            user_query=user_query,
+                            step_index=step_counter,
+                            action_type="GROUNDING_CHECK",
+                            observation_status="INVALID_CITATION",
+                            observation_summary=f"Sitasi palsu/tidak terdaftar diblokir: {cit_check.rejection_reason}",
+                            self_correction_note="Meminta koreksi sitasi atau penolakan aman.",
+                            grounding_status=STATUS_INVALID_CITATION,
+                        )
+                    )
                     if iteration < self.config.max_iterations:
                         contents.append(
                             types.Content(
@@ -1928,13 +2192,17 @@ class SmartCareReActAgent:
                 final_citations = cit_check.verified_citations
             elif verifier.store.count() > 0:
                 # Sertakan sitasi terverifikasi resmi dari evidence yang dipakai pada sesi ini
-                final_citations = [ev.to_citation_dict() for ev in verifier.store.list_evidence()]
+                final_citations = [
+                    ev.to_citation_dict() for ev in verifier.store.list_evidence()
+                ]
 
             # 2b. Cegah zero-tool direct answer untuk kueri yang wajib memakai KB M3 atau MCP operasional/M1-M2
             if missing_kb or missing_ops:
                 missing_parts: List[str] = []
                 if missing_kb:
-                    missing_parts.append("Knowledge Base (`search_policy_knowledge_base`)")
+                    missing_parts.append(
+                        "Knowledge Base (`search_policy_knowledge_base`)"
+                    )
                 if missing_ops:
                     missing_parts.append(
                         "tool MCP operasional/algoritma (`check_inventory_stock`, `get_shipment_status`, "
@@ -1944,24 +2212,33 @@ class SmartCareReActAgent:
                 obs_code = (
                     "MISSING_RAG_EVIDENCE"
                     if (missing_kb and not missing_ops)
-                    else ("MISSING_OPERATIONAL_EVIDENCE" if (missing_ops and not missing_kb) else "MISSING_REQUIRED_EVIDENCE")
+                    else (
+                        "MISSING_OPERATIONAL_EVIDENCE"
+                        if (missing_ops and not missing_kb)
+                        else "MISSING_REQUIRED_EVIDENCE"
+                    )
                 )
 
-                if iteration < self.config.max_iterations and missing_evidence_nudges == 0:
+                if (
+                    iteration < self.config.max_iterations
+                    and missing_evidence_nudges == 0
+                ):
                     missing_evidence_nudges += 1
                     step_counter += 1
-                    trace.add_step(TraceStep(
-                        session_id=session_id,
-                        user_query=user_query,
-                        step_index=step_counter,
-                        action_type="GROUNDING_CHECK",
-                        observation_status=obs_code,
-                        observation_summary=(
-                            f"Jawaban langsung tanpa tool diblokir; pertanyaan membutuhkan {missing_desc}."
-                        ),
-                        self_correction_note="Meminta agen memanggil tool MCP/RAG yang relevan sebelum menjawab.",
-                        grounding_status=STATUS_INSUFFICIENT_EVIDENCE,
-                    ))
+                    trace.add_step(
+                        TraceStep(
+                            session_id=session_id,
+                            user_query=user_query,
+                            step_index=step_counter,
+                            action_type="GROUNDING_CHECK",
+                            observation_status=obs_code,
+                            observation_summary=(
+                                f"Jawaban langsung tanpa tool diblokir; pertanyaan membutuhkan {missing_desc}."
+                            ),
+                            self_correction_note="Meminta agen memanggil tool MCP/RAG yang relevan sebelum menjawab.",
+                            grounding_status=STATUS_INSUFFICIENT_EVIDENCE,
+                        )
+                    )
                     contents.append(
                         types.Content(
                             role="user",
@@ -1984,7 +2261,9 @@ class SmartCareReActAgent:
                     and verifier.store.count() == 0
                     and not simulation_labels_used
                 )
-                abstain_term = "TOOL_FAILURE_ABSTENTION" if all_local_or_mcp_failed else obs_code
+                abstain_term = (
+                    "TOOL_FAILURE_ABSTENTION" if all_local_or_mcp_failed else obs_code
+                )
                 rej_msg = (
                     "Seluruh pemanggilan alat MCP gagal atau ditolak sehingga tidak ada bukti terverifikasi."
                     if all_local_or_mcp_failed
@@ -2005,24 +2284,28 @@ class SmartCareReActAgent:
                 )
                 trace.termination_reason = abstain_term
                 trace.final_status = "ABSTAINED"
-                trace.add_step(TraceStep(
-                    session_id=session_id,
-                    user_query=user_query,
-                    step_index=step_counter,
-                    action_type="ABSTENTION",
-                    observation_status=abstain_term,
-                    observation_summary=rej_msg,
-                    grounding_status=STATUS_INSUFFICIENT_EVIDENCE,
-                    citation_ids=[],
-                    termination_reason=abstain_term,
-                    final_status="ABSTAINED",
-                ))
-                await _emit({
-                    "type": "final",
-                    "status": "ABSTAINED",
-                    "grounding_status": STATUS_INSUFFICIENT_EVIDENCE,
-                    "iterations_used": iterations_used,
-                })
+                trace.add_step(
+                    TraceStep(
+                        session_id=session_id,
+                        user_query=user_query,
+                        step_index=step_counter,
+                        action_type="ABSTENTION",
+                        observation_status=abstain_term,
+                        observation_summary=rej_msg,
+                        grounding_status=STATUS_INSUFFICIENT_EVIDENCE,
+                        citation_ids=[],
+                        termination_reason=abstain_term,
+                        final_status="ABSTAINED",
+                    )
+                )
+                await _emit(
+                    {
+                        "type": "final",
+                        "status": "ABSTAINED",
+                        "grounding_status": STATUS_INSUFFICIENT_EVIDENCE,
+                        "iterations_used": iterations_used,
+                    }
+                )
                 return AgentResponse(
                     session_id=session_id,
                     status="ABSTAINED",
@@ -2057,7 +2340,10 @@ class SmartCareReActAgent:
                     "[Catatan Keterbatasan Knowledge Base: Bukti regulasi tidak cukup ditemukan "
                     f"({rag_status_display}), sehingga bagian pertanyaan berbasis dokumen tidak dapat disimpulkan.]"
                 )
-                if "tidak cukup" not in cleaned_answer.lower() and "tidak ditemukan" not in cleaned_answer.lower():
+                if (
+                    "tidak cukup" not in cleaned_answer.lower()
+                    and "tidak ditemukan" not in cleaned_answer.lower()
+                ):
                     cleaned_answer = f"{cleaned_answer}\n\n{rag_note}"
 
             if simulation_labels_used and "simulasi" not in cleaned_answer.lower():
@@ -2101,25 +2387,29 @@ class SmartCareReActAgent:
             step_counter += 1
             trace.termination_reason = term_reason
             trace.final_status = final_status
-            trace.add_step(TraceStep(
-                session_id=session_id,
-                user_query=user_query,
-                step_index=step_counter,
-                action_type="ABSTENTION" if all_calls_failed else "FINAL_ANSWER",
-                observation_status="COMPLETED",
-                observation_summary=f"Menghasilkan respons akhir ({final_status}, citations={len(final_citations)}).",
-                grounding_status=overall_grounding,
-                citation_ids=[c["chunk_id"] for c in final_citations],
-                termination_reason=term_reason,
-                final_status=final_status,
-                latency_ms=last_llm_wall_ms,
-            ))
-            await _emit({
-                "type": "final",
-                "status": final_status,
-                "grounding_status": overall_grounding,
-                "iterations_used": iterations_used,
-            })
+            trace.add_step(
+                TraceStep(
+                    session_id=session_id,
+                    user_query=user_query,
+                    step_index=step_counter,
+                    action_type="ABSTENTION" if all_calls_failed else "FINAL_ANSWER",
+                    observation_status="COMPLETED",
+                    observation_summary=f"Menghasilkan respons akhir ({final_status}, citations={len(final_citations)}).",
+                    grounding_status=overall_grounding,
+                    citation_ids=[c["chunk_id"] for c in final_citations],
+                    termination_reason=term_reason,
+                    final_status=final_status,
+                    latency_ms=last_llm_wall_ms,
+                )
+            )
+            await _emit(
+                {
+                    "type": "final",
+                    "status": final_status,
+                    "grounding_status": overall_grounding,
+                    "iterations_used": iterations_used,
+                }
+            )
 
             return AgentResponse(
                 session_id=session_id,
@@ -2139,17 +2429,21 @@ class SmartCareReActAgent:
         step_counter += 1
         trace.termination_reason = "MAX_ITERATIONS_REACHED"
         trace.final_status = "MAX_ITERATIONS_REACHED"
-        trace.add_step(TraceStep(
-            session_id=session_id,
-            user_query=user_query,
-            step_index=step_counter,
-            action_type="ERROR",
-            observation_status="MAX_ITERATIONS_REACHED",
-            observation_summary=f"Eksekusi dihentikan setelah mencapai batas {self.config.max_iterations} iterasi.",
-            grounding_status=last_tool_grounding.status if last_tool_grounding else STATUS_INSUFFICIENT_EVIDENCE,
-            termination_reason="MAX_ITERATIONS_REACHED",
-            final_status="MAX_ITERATIONS_REACHED",
-        ))
+        trace.add_step(
+            TraceStep(
+                session_id=session_id,
+                user_query=user_query,
+                step_index=step_counter,
+                action_type="ERROR",
+                observation_status="MAX_ITERATIONS_REACHED",
+                observation_summary=f"Eksekusi dihentikan setelah mencapai batas {self.config.max_iterations} iterasi.",
+                grounding_status=last_tool_grounding.status
+                if last_tool_grounding
+                else STATUS_INSUFFICIENT_EVIDENCE,
+                termination_reason="MAX_ITERATIONS_REACHED",
+                final_status="MAX_ITERATIONS_REACHED",
+            )
+        )
         return AgentResponse(
             session_id=session_id,
             status="MAX_ITERATIONS_REACHED",
@@ -2158,7 +2452,9 @@ class SmartCareReActAgent:
                 "untuk mencegah perulangan tak terbatas."
             ),
             verified_citations=[],
-            grounding_status=last_tool_grounding.status if last_tool_grounding else STATUS_INSUFFICIENT_EVIDENCE,
+            grounding_status=last_tool_grounding.status
+            if last_tool_grounding
+            else STATUS_INSUFFICIENT_EVIDENCE,
             source_types=source_types_used,
             simulation_labels=simulation_labels_used,
             iterations_used=iterations_used,

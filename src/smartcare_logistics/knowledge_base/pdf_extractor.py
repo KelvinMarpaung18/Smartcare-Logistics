@@ -4,7 +4,8 @@ Mengekstrak teks halaman per halaman secara terstruktur dengan pelacakan nomor h
 """
 
 from pathlib import Path
-from typing import List, Dict, Any, Optional, Set
+from typing import Any, Dict, List, Optional, Set
+
 import pymupdf
 
 from .config import OCR_ENABLED
@@ -27,7 +28,9 @@ class PDFExtractor:
     ):
         self.documents_dir = Path(documents_dir)
         self.enable_ocr = enable_ocr
-        self.ocr_extractor = ocr_extractor if ocr_extractor is not None else TesseractOCRExtractor()
+        self.ocr_extractor = (
+            ocr_extractor if ocr_extractor is not None else TesseractOCRExtractor()
+        )
 
     def extract_document(self, doc_id: str) -> List[Dict[str, Any]]:
         """
@@ -43,7 +46,9 @@ class PDFExtractor:
         """
         meta = get_document_metadata(doc_id)
         if not meta:
-            raise ValueError(f"Metadata untuk dokumen '{doc_id}' tidak ditemukan dalam registri resmi.")
+            raise ValueError(
+                f"Metadata untuk dokumen '{doc_id}' tidak ditemukan dalam registri resmi."
+            )
 
         file_path = self.documents_dir / meta["file_name"]
         if not file_path.exists():
@@ -55,7 +60,9 @@ class PDFExtractor:
         doc = pymupdf.open(str(file_path))
         try:
             total_pages = len(doc)
-            start_range, end_range = page_filter if page_filter is not None else (1, total_pages)
+            start_range, end_range = (
+                page_filter if page_filter is not None else (1, total_pages)
+            )
             pdf_sha256: Optional[str] = None
             skip_xrefs: Optional[Set[int]] = None
             seen_image_hashes: Set[str] = set()
@@ -63,7 +70,9 @@ class PDFExtractor:
                 pdf_sha256 = compute_file_sha256(file_path)
                 ocr_available, _ = self.ocr_extractor.check_availability()
                 if ocr_available:
-                    skip_xrefs = self.ocr_extractor.compute_recurring_xrefs(doc, start_range, end_range)
+                    skip_xrefs = self.ocr_extractor.compute_recurring_xrefs(
+                        doc, start_range, end_range
+                    )
 
             for idx in range(total_pages):
                 page_num = idx + 1  # 1-based indexing
@@ -80,7 +89,9 @@ class PDFExtractor:
                 ocr_applied = False
                 ocr_warning: Optional[str] = None
 
-                if self.enable_ocr and self.ocr_extractor.is_target_page(doc_id, page_num):
+                if self.enable_ocr and self.ocr_extractor.is_target_page(
+                    doc_id, page_num
+                ):
                     ocr_text = self.ocr_extractor.extract_page_ocr(
                         doc,
                         page,

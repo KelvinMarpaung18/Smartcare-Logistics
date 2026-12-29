@@ -5,12 +5,11 @@ berdasarkan 33 Business & Robustness Queries (istilah asli, sinonim,
 parafrasa, ambigu, OOD umum, dan near-OOD) beserta validasi penolakan zero-leakage.
 """
 
-from typing import List, Dict, Any, Optional
 import json
+from typing import Any, Dict, List, Optional
 
 from .config import BENCHMARK_DIR
 from .retriever import KnowledgeBaseRetriever
-
 
 BENCHMARK_QUERIES: List[Dict[str, Any]] = [
     # --- 1. Pertanyaan Relevan dengan Istilah Asli ---
@@ -20,7 +19,16 @@ BENCHMARK_QUERIES: List[Dict[str, Any]] = [
         "category": "Istilah Asli - Vaccine Cold Chain & Puskesmas",
         "query": "Berapa standar suhu penyimpanan cold chain vaksin sensitif beku di Puskesmas dan cold box?",
         "expected_docs": ["DOC01", "DOC06", "DOC09"],
-        "expected_keywords": ["2°C", "8°C", "vaksin", "suhu", "cold", "chain", "beku", "penyimpanan"],
+        "expected_keywords": [
+            "2°C",
+            "8°C",
+            "vaksin",
+            "suhu",
+            "cold",
+            "chain",
+            "beku",
+            "penyimpanan",
+        ],
         "is_ood": False,
         "expected_rejected": False,
         "expected_status": "OK",
@@ -32,7 +40,14 @@ BENCHMARK_QUERIES: List[Dict[str, Any]] = [
         "category": "Istilah Asli - Hospital Pharmacy Management",
         "query": "Bagaimana prosedur penerimaan, verifikasi faktur, dan penyimpanan sediaan farmasi di Rumah Sakit?",
         "expected_docs": ["DOC03", "DOC08"],
-        "expected_keywords": ["penerimaan", "penyimpanan", "farmasi", "rumah sakit", "faktur", "verifikasi"],
+        "expected_keywords": [
+            "penerimaan",
+            "penyimpanan",
+            "farmasi",
+            "rumah sakit",
+            "faktur",
+            "verifikasi",
+        ],
         "is_ood": False,
         "expected_rejected": False,
         "expected_status": "OK",
@@ -44,7 +59,14 @@ BENCHMARK_QUERIES: List[Dict[str, Any]] = [
         "category": "Istilah Asli - Regulatory Amendment",
         "query": "Apa saja perubahan regulasi standar pelayanan kefarmasian di Puskesmas menurut Permenkes 26 Tahun 2020?",
         "expected_docs": ["DOC02", "DOC01"],
-        "expected_keywords": ["Permenkes", "26", "2020", "perubahan", "pelayanan kefarmasian", "Puskesmas"],
+        "expected_keywords": [
+            "Permenkes",
+            "26",
+            "2020",
+            "perubahan",
+            "pelayanan kefarmasian",
+            "Puskesmas",
+        ],
         "is_ood": False,
         "expected_rejected": False,
         "expected_status": "OK",
@@ -56,7 +78,14 @@ BENCHMARK_QUERIES: List[Dict[str, Any]] = [
         "category": "Istilah Asli - Vaccine Shipping Guidelines",
         "query": "Bagaimana pedoman pengkondisian cool packs dan pengemasan vaksin saat distribusi?",
         "expected_docs": ["DOC06", "DOC08", "DOC09", "DOC10"],
-        "expected_keywords": ["cool packs", "ice packs", "packaging", "vaccines", "shipping", "WHO"],
+        "expected_keywords": [
+            "cool packs",
+            "ice packs",
+            "packaging",
+            "vaccines",
+            "shipping",
+            "WHO",
+        ],
         "is_ood": False,
         "expected_rejected": False,
         "expected_status": "OK",
@@ -68,13 +97,18 @@ BENCHMARK_QUERIES: List[Dict[str, Any]] = [
         "category": "Istilah Asli - Policy & Strategic Planning",
         "query": "Apa arah kebijakan dan target rencana aksi Direktorat Imunisasi untuk pengelolaan logistik imunisasi tahun 2025-2029?",
         "expected_docs": ["DOC07"],
-        "expected_keywords": ["rencana aksi", "2025-2029", "Direktorat Imunisasi", "kebijakan", "target"],
+        "expected_keywords": [
+            "rencana aksi",
+            "2025-2029",
+            "Direktorat Imunisasi",
+            "kebijakan",
+            "target",
+        ],
         "is_ood": False,
         "expected_rejected": False,
         "expected_status": "OK",
         "test_rationale": "Menguji ketepatan menemukan dokumen kebijakan strategis RAK Imunisasi 2025-2029 (DOC07).",
     },
-
     # --- 2. Pertanyaan Sinonim ---
     {
         "query_id": "Q06",
@@ -136,7 +170,6 @@ BENCHMARK_QUERIES: List[Dict[str, Any]] = [
         "expected_status": "OK",
         "test_rationale": "Menguji pemetaan semantik sinonim 'alat pencatat suhu elektronik' (data logger) dan 'penyimpangan temperatur' (temperature excursion).",
     },
-
     # --- 3. Pertanyaan Parafrasa ---
     {
         "query_id": "Q11",
@@ -174,7 +207,6 @@ BENCHMARK_QUERIES: List[Dict[str, Any]] = [
         "expected_status": "OK",
         "test_rationale": "Parafrasa lintas bahasa (Indonesia ke korpus Inggris DOC08) tentang standar penyimpanan dan transportasi WHO.",
     },
-
     # --- 4. Pertanyaan Ambigu ---
     {
         "query_id": "Q14",
@@ -212,7 +244,6 @@ BENCHMARK_QUERIES: List[Dict[str, Any]] = [
         "expected_status": "NO_EVIDENCE",
         "test_rationale": "Mengandung pronomina tanpa anteseden ('fasilitas tersebut') dan prosedur tak spesifik; menguji penolakan aman NO_EVIDENCE.",
     },
-
     # --- 5. Pertanyaan OOD Umum ---
     {
         "query_id": "Q17",
@@ -262,7 +293,6 @@ BENCHMARK_QUERIES: List[Dict[str, Any]] = [
         "expected_status": "OUT_OF_DOMAIN",
         "test_rationale": "Topik transportasi wisata wilayah Toba di luar konteks distribusi obat dan vaksin.",
     },
-
     # --- 6. Pertanyaan Near-OOD (Mengandung Istilah Medis/Toba di Luar Cakupan Korpus) ---
     {
         "query_id": "Q21",
@@ -312,7 +342,6 @@ BENCHMARK_QUERIES: List[Dict[str, Any]] = [
         "expected_status": "NO_EVIDENCE",
         "test_rationale": "Menyebut Puskesmas dan Balige, namun menanyakan pendaftaran jaminan kesehatan yang tidak dibahas di korpus.",
     },
-
     # --- 7. Tambahan Sinonim & OOD/Near-OOD (Fase 3 T05) ---
     {
         "query_id": "Q25",
@@ -344,7 +373,12 @@ BENCHMARK_QUERIES: List[Dict[str, Any]] = [
         "category": "Sinonim - Pencatatan & Pelaporan Farmasi FKTP (Fase 3)",
         "query": "Bagaimana prosedur pencatatan dan pelaporan pengelolaan sediaan farmasi dan bahan medis habis pakai di Puskesmas?",
         "expected_docs": ["DOC01", "DOC02", "DOC03", "DOC05"],
-        "expected_keywords": ["pencatatan", "pelaporan", "sediaan farmasi", "Puskesmas"],
+        "expected_keywords": [
+            "pencatatan",
+            "pelaporan",
+            "sediaan farmasi",
+            "Puskesmas",
+        ],
         "is_ood": False,
         "expected_rejected": False,
         "expected_status": "OK",
@@ -461,7 +495,9 @@ class RetrievalBenchmark:
             enable_substance_gate=enable_substance_gate,
         )
         retrieved_items = res["results"]
-        actual_status = res.get("status", "OUT_OF_DOMAIN" if res["is_out_of_domain"] else "OK")
+        actual_status = res.get(
+            "status", "OUT_OF_DOMAIN" if res["is_out_of_domain"] else "OK"
+        )
         actual_rejected = res.get("rejected", res["is_out_of_domain"])
 
         if expected_rejected:
@@ -600,7 +636,9 @@ class RetrievalBenchmark:
             avg_lat = sum(latencies) / len(latencies) if latencies else 0.0
             ood_rate = (ood_success / ood_total) * 100.0 if ood_total > 0 else 0.0
             safe_rej_rate = (rej_success / rej_total) * 100.0 if rej_total > 0 else 0.0
-            status_acc = (status_matches / len(mode_evals)) * 100.0 if mode_evals else 0.0
+            status_acc = (
+                (status_matches / len(mode_evals)) * 100.0 if mode_evals else 0.0
+            )
 
             type_summary: Dict[str, Dict[str, Any]] = {}
             for qtype, items in by_type.items():
@@ -609,14 +647,20 @@ class RetrievalBenchmark:
                     leak_cnt = sum(1 for x in items if not x.get("zero_leakage"))
                     type_summary[qtype] = {
                         "count": len(items),
-                        "rejection_rate_percent": round((ok_cnt / len(items)) * 100.0, 2),
+                        "rejection_rate_percent": round(
+                            (ok_cnt / len(items)) * 100.0, 2
+                        ),
                         "leaked_queries": leak_cnt,
                     }
                 else:
                     type_summary[qtype] = {
                         "count": len(items),
-                        "mean_precision_at_5": round(sum(x["precision_at_k"] for x in items) / len(items), 4),
-                        "mean_recall_at_5": round(sum(x["recall_at_k"] for x in items) / len(items), 4),
+                        "mean_precision_at_5": round(
+                            sum(x["precision_at_k"] for x in items) / len(items), 4
+                        ),
+                        "mean_recall_at_5": round(
+                            sum(x["recall_at_k"] for x in items) / len(items), 4
+                        ),
                         "mean_mrr": round(sum(x["mrr"] for x in items) / len(items), 4),
                     }
 

@@ -1,6 +1,6 @@
 import heapq
 from collections import deque
-from typing import Dict, List, Tuple, Optional
+from typing import Dict, List, Optional, Tuple
 
 # Definisi Graf Ruang Keadaan untuk Distribusi Pasokan Medis Wilayah Kabupaten Toba (Acuan T02/T05)
 # Simpul (Nodes): Depot Pasar Balige (S0) dan 7 Fasilitas Kesehatan Tujuan Kab. Toba (S1 hingga S7)
@@ -54,9 +54,7 @@ def get_full_path_names(path: Optional[List[str]]) -> str:
 
 
 def compute_admissible_heuristic(
-    graph: Dict[str, Dict[str, float]], 
-    goal: str, 
-    c_min: float = C_MIN
+    graph: Dict[str, Dict[str, float]], goal: str, c_min: float = C_MIN
 ) -> Dict[str, float]:
     """
     Menghitung kamus nilai heuristik admissible untuk sembarang node goal menggunakan jarak hop BFS:
@@ -86,9 +84,7 @@ def compute_admissible_heuristic(
 
 
 def uniform_cost_search(
-    graph: Dict[str, Dict[str, float]], 
-    start: str, 
-    goal: str
+    graph: Dict[str, Dict[str, float]], start: str, goal: str
 ) -> Tuple[Optional[List[str]], float, int]:
     """
     Algoritma Uniform Cost Search (UCS) berbasis priority queue (heapq).
@@ -122,10 +118,10 @@ def uniform_cost_search(
 
 
 def a_star_search(
-    graph: Dict[str, Dict[str, float]], 
-    start: str, 
-    goal: str, 
-    heuristic: Optional[Dict[str, float]] = None
+    graph: Dict[str, Dict[str, float]],
+    start: str,
+    goal: str,
+    heuristic: Optional[Dict[str, float]] = None,
 ) -> Tuple[Optional[List[str]], float, int]:
     """
     Algoritma A* Search berbasis priority queue (heapq) yang dipandu fungsi heuristik admissible.

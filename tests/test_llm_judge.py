@@ -11,6 +11,7 @@ Memverifikasi tanpa panggilan API Gemini nyata (penilaian akhir menunggu OCR Ame
 """
 
 import json
+
 import pytest
 from pydantic import ValidationError
 
@@ -18,9 +19,9 @@ from smartcare_logistics.llm_judge import (
     JUDGE_DIMENSIONS,
     JUDGE_LIMITATIONS_NOTE,
     JUDGE_SYSTEM_INSTRUCTION,
+    UAS_JUDGE_DATASET,
     GeminiLLMJudge,
     JudgeScoreSchema,
-    UAS_JUDGE_DATASET,
     build_llm_judge_prompt,
     compute_judge_summary,
     export_dataset_markdown,
@@ -33,53 +34,65 @@ class _StubJudgeAdapter:
         self.raw_reply = raw_reply
         self.calls = []
 
-    async def generate_judge_json(self, *, model: str, system_instruction: str, prompt: str) -> str:
-        self.calls.append({
-            "model": model,
-            "system_instruction": system_instruction,
-            "prompt": prompt,
-        })
+    async def generate_judge_json(
+        self, *, model: str, system_instruction: str, prompt: str
+    ) -> str:
+        self.calls.append(
+            {
+                "model": model,
+                "system_instruction": system_instruction,
+                "prompt": prompt,
+            }
+        )
         return self.raw_reply
 
 
 def test_judge_score_schema_enforces_range_and_forbids_extra():
     """Skor di luar rentang 1..5 atau field asing wajib ditolak Pydantic."""
-    ok = JudgeScoreSchema.model_validate({
-        "faithfulness_groundedness": 5,
-        "answer_relevance": 4,
-        "citation_accuracy": 5,
-        "tool_calling_accuracy": 5,
-        "reasoning": "Seluruh klaim sesuai bukti DOC06.",
-    })
+    ok = JudgeScoreSchema.model_validate(
+        {
+            "faithfulness_groundedness": 5,
+            "answer_relevance": 4,
+            "citation_accuracy": 5,
+            "tool_calling_accuracy": 5,
+            "reasoning": "Seluruh klaim sesuai bukti DOC06.",
+        }
+    )
     assert ok.mean_score == 4.75
 
     with pytest.raises(ValidationError):
-        JudgeScoreSchema.model_validate({
-            "faithfulness_groundedness": 6,
-            "answer_relevance": 4,
-            "citation_accuracy": 5,
-            "tool_calling_accuracy": 5,
-            "reasoning": "Skor melebihi batas.",
-        })
+        JudgeScoreSchema.model_validate(
+            {
+                "faithfulness_groundedness": 6,
+                "answer_relevance": 4,
+                "citation_accuracy": 5,
+                "tool_calling_accuracy": 5,
+                "reasoning": "Skor melebihi batas.",
+            }
+        )
 
     with pytest.raises(ValidationError):
-        JudgeScoreSchema.model_validate({
-            "faithfulness_groundedness": 0,
-            "answer_relevance": 4,
-            "citation_accuracy": 5,
-            "tool_calling_accuracy": 5,
-            "reasoning": "Skor nol tidak valid.",
-        })
+        JudgeScoreSchema.model_validate(
+            {
+                "faithfulness_groundedness": 0,
+                "answer_relevance": 4,
+                "citation_accuracy": 5,
+                "tool_calling_accuracy": 5,
+                "reasoning": "Skor nol tidak valid.",
+            }
+        )
 
     with pytest.raises(ValidationError):
-        JudgeScoreSchema.model_validate({
-            "faithfulness_groundedness": 5,
-            "answer_relevance": 5,
-            "citation_accuracy": 5,
-            "tool_calling_accuracy": 5,
-            "reasoning": "Ada extra field.",
-            "extra_metric": 1,
-        })
+        JudgeScoreSchema.model_validate(
+            {
+                "faithfulness_groundedness": 5,
+                "answer_relevance": 5,
+                "citation_accuracy": 5,
+                "tool_calling_accuracy": 5,
+                "reasoning": "Ada extra field.",
+                "extra_metric": 1,
+            }
+        )
 
 
 def test_uas_judge_dataset_completeness_and_toba_scope():
@@ -99,11 +112,19 @@ def test_uas_judge_dataset_completeness_and_toba_scope():
     assert "polio tetes (bOPV)" in rag_03.expected_answer
 
     # Pastikan tidak kembali ke entitas lintas kabupaten lama (Pangururan/Doloksanggul/Sidikalang/Tarutung)
-    forbidden_legacy_places = ("pangururan", "doloksanggul", "sidikalang", "tarutung", "siantar")
+    forbidden_legacy_places = (
+        "pangururan",
+        "doloksanggul",
+        "sidikalang",
+        "tarutung",
+        "siantar",
+    )
     for c in UAS_JUDGE_DATASET:
         combined = f"{c.query} {c.expected_answer}".lower()
         for legacy in forbidden_legacy_places:
-            assert legacy not in combined, f"Entitas lama '{legacy}' tidak boleh muncul di {c.case_id}"
+            assert legacy not in combined, (
+                f"Entitas lama '{legacy}' tidak boleh muncul di {c.case_id}"
+            )
         assert c.expected_answer.strip()
         assert len(c.expected_tools) >= 1
 
@@ -116,7 +137,9 @@ def test_build_prompt_masks_api_key_and_parse_fenced_json():
         "status": "SUCCESS",
         "grounding_status": "GROUNDED",
         "answer": f"Suhu vaksin 2-8°C (ref {secret}).",
-        "verified_citations": [{"document_id": "DOC06", "page_number": 112, "chunk_id": "DOC06_P112_C001"}],
+        "verified_citations": [
+            {"document_id": "DOC06", "page_number": 112, "chunk_id": "DOC06_P112_C001"}
+        ],
         "simulation_labels": [],
         "trace": {
             "steps": [
@@ -152,34 +175,43 @@ def test_build_prompt_masks_api_key_and_parse_fenced_json():
 @pytest.mark.anyio
 async def test_gemini_llm_judge_evaluator_and_summary():
     """GeminiLLMJudge memanggil adapter, mengembalikan JudgeScoreSchema, dan merangkum skor 4 dimensi."""
-    stub_json = json.dumps({
-        "faithfulness_groundedness": 5,
-        "answer_relevance": 4,
-        "citation_accuracy": 5,
-        "tool_calling_accuracy": 4,
-        "reasoning": "Jawaban tepat dan alat sesuai.",
-    })
+    stub_json = json.dumps(
+        {
+            "faithfulness_groundedness": 5,
+            "answer_relevance": 4,
+            "citation_accuracy": 5,
+            "tool_calling_accuracy": 4,
+            "reasoning": "Jawaban tepat dan alat sesuai.",
+        }
+    )
     adapter = _StubJudgeAdapter(stub_json)
     judge = GeminiLLMJudge(adapter, model_name="gemini-3.5-flash-lite")
 
     score = await judge.evaluate_case(
         UAS_JUDGE_DATASET[0],
-        {"status": "SUCCESS", "grounding_status": "GROUNDED", "answer": "Suhu 2-8°C", "trace": {"steps": []}},
+        {
+            "status": "SUCCESS",
+            "grounding_status": "GROUNDED",
+            "answer": "Suhu 2-8°C",
+            "trace": {"steps": []},
+        },
     )
     assert isinstance(score, JudgeScoreSchema)
     assert len(adapter.calls) == 1
     assert adapter.calls[0]["system_instruction"] == JUDGE_SYSTEM_INSTRUCTION
 
-    summary = compute_judge_summary([
-        score.model_dump(),
-        {
-            "faithfulness_groundedness": 3,
-            "answer_relevance": 4,
-            "citation_accuracy": 3,
-            "tool_calling_accuracy": 4,
-            "reasoning": "Cukup.",
-        },
-    ])
+    summary = compute_judge_summary(
+        [
+            score.model_dump(),
+            {
+                "faithfulness_groundedness": 3,
+                "answer_relevance": 4,
+                "citation_accuracy": 3,
+                "tool_calling_accuracy": 4,
+                "reasoning": "Cukup.",
+            },
+        ]
+    )
     assert summary["total_cases"] == 2
     for dim in JUDGE_DIMENSIONS:
         assert dim in summary["dimensions"]

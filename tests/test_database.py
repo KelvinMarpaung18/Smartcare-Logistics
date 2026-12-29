@@ -11,6 +11,7 @@ Memverifikasi:
 """
 
 import sqlite3
+
 import pytest
 
 from smartcare_logistics.database import (
@@ -150,7 +151,9 @@ def test_crud_inventory_shipment_and_cold_chain_logs(seeded_db):
 
     # Stok berkurang & kendaraan menjadi ASSIGNED
     assert seeded_db.get_inventory_item("INV_VAC_DPT_01")["quantity_available"] == 300
-    assert seeded_db.get_inventory_item("INV_VAC_CAMPAK_01")["quantity_available"] == 235
+    assert (
+        seeded_db.get_inventory_item("INV_VAC_CAMPAK_01")["quantity_available"] == 235
+    )
     assert seeded_db.get_vehicle("VEH_A1")["status"] == "ASSIGNED"
 
     # Update status -> IN_TRANSIT
@@ -178,7 +181,9 @@ def test_crud_inventory_shipment_and_cold_chain_logs(seeded_db):
     assert cancelled["status"] == "CANCELLED"
     assert seeded_db.get_vehicle("VEH_A1")["status"] == "AVAILABLE"
     assert seeded_db.get_inventory_item("INV_VAC_DPT_01")["quantity_available"] == 340
-    assert seeded_db.get_inventory_item("INV_VAC_CAMPAK_01")["quantity_available"] == 240
+    assert (
+        seeded_db.get_inventory_item("INV_VAC_CAMPAK_01")["quantity_available"] == 240
+    )
 
     # Delete shipment -> ON DELETE CASCADE menghapus shipment_items & cold_chain_logs
     assert seeded_db.delete_shipment("SHP-TEST-100") is True
@@ -188,10 +193,12 @@ def test_crud_inventory_shipment_and_cold_chain_logs(seeded_db):
     conn = seeded_db.get_connection()
     try:
         orphan_items = conn.execute(
-            "SELECT COUNT(*) FROM shipment_items WHERE shipment_id = ?", ("SHP-TEST-100",)
+            "SELECT COUNT(*) FROM shipment_items WHERE shipment_id = ?",
+            ("SHP-TEST-100",),
         ).fetchone()[0]
         orphan_logs = conn.execute(
-            "SELECT COUNT(*) FROM cold_chain_logs WHERE shipment_id = ?", ("SHP-TEST-100",)
+            "SELECT COUNT(*) FROM cold_chain_logs WHERE shipment_id = ?",
+            ("SHP-TEST-100",),
         ).fetchone()[0]
         assert orphan_items == 0
         assert orphan_logs == 0
@@ -228,7 +235,9 @@ def test_invalid_inputs_and_business_rule_rejections(seeded_db):
 
     # Armada sedang IN_TRANSIT tidak boleh ditugaskan
     with seeded_db.transaction() as conn:
-        conn.execute("UPDATE vehicles SET status = 'IN_TRANSIT' WHERE vehicle_id = 'VEH_VA'")
+        conn.execute(
+            "UPDATE vehicles SET status = 'IN_TRANSIT' WHERE vehicle_id = 'VEH_VA'"
+        )
     with pytest.raises(ValidationError):
         seeded_db.create_shipment(
             origin_facility_id="FAC_S0_BALIGE",
@@ -237,7 +246,9 @@ def test_invalid_inputs_and_business_rule_rejections(seeded_db):
             items=[{"item_id": "INV_MED_RL_01", "quantity": 5}],
         )
     with seeded_db.transaction() as conn:
-        conn.execute("UPDATE vehicles SET status = 'AVAILABLE' WHERE vehicle_id = 'VEH_VA'")
+        conn.execute(
+            "UPDATE vehicles SET status = 'AVAILABLE' WHERE vehicle_id = 'VEH_VA'"
+        )
 
     # Kuantitas <= 0 atau duplikat item dalam satu order ditolak
     with pytest.raises(ValidationError):
@@ -294,7 +305,9 @@ def test_invalid_inputs_and_business_rule_rejections(seeded_db):
 def test_transaction_rollback_on_mid_operation_failure(seeded_db):
     """5. Memastikan ROLLBACK penuh bila transaksi gagal di tengah operasi multi-langkah."""
     dpt_before = seeded_db.get_inventory_item("INV_VAC_DPT_01")["quantity_available"]
-    campak_before = seeded_db.get_inventory_item("INV_VAC_CAMPAK_01")["quantity_available"]
+    campak_before = seeded_db.get_inventory_item("INV_VAC_CAMPAK_01")[
+        "quantity_available"
+    ]
     shipments_before = seeded_db.get_table_counts()["shipments"]
 
     # Item 1 valid (10 vial), tetapi Item 2 melebihi stok (9999 vial) -> harus gagal & rollback
@@ -311,8 +324,14 @@ def test_transaction_rollback_on_mid_operation_failure(seeded_db):
         )
 
     # Stok item 1, item 2, jumlah shipment, dan status kendaraan harus tetap utuh
-    assert seeded_db.get_inventory_item("INV_VAC_DPT_01")["quantity_available"] == dpt_before
-    assert seeded_db.get_inventory_item("INV_VAC_CAMPAK_01")["quantity_available"] == campak_before
+    assert (
+        seeded_db.get_inventory_item("INV_VAC_DPT_01")["quantity_available"]
+        == dpt_before
+    )
+    assert (
+        seeded_db.get_inventory_item("INV_VAC_CAMPAK_01")["quantity_available"]
+        == campak_before
+    )
     assert seeded_db.get_table_counts()["shipments"] == shipments_before
     assert seeded_db.get_vehicle("VEH_A1")["status"] == "AVAILABLE"
 
@@ -325,7 +344,10 @@ def test_transaction_rollback_on_mid_operation_failure(seeded_db):
             )
             raise RuntimeError("Simulasi kegagalan di tengah transaksi")
 
-    assert seeded_db.get_inventory_item("INV_VAC_DPT_01")["quantity_available"] == dpt_before
+    assert (
+        seeded_db.get_inventory_item("INV_VAC_DPT_01")["quantity_available"]
+        == dpt_before
+    )
 
 
 def test_persistence_across_close_and_reopen(tmp_path):
@@ -352,7 +374,10 @@ def test_persistence_across_close_and_reopen(tmp_path):
     assert reloaded["status"] == "ASSIGNED"
     assert reloaded["destination_code"] == "Puskesmas_Laguboti"
     assert reloaded["items"][0]["quantity"] == 25
-    assert db_session_2.get_inventory_item("INV_VAC_CAMPAK_01")["quantity_available"] == 215
+    assert (
+        db_session_2.get_inventory_item("INV_VAC_CAMPAK_01")["quantity_available"]
+        == 215
+    )
     assert db_session_2.get_vehicle("VEH_A1")["status"] == "ASSIGNED"
 
 
@@ -366,8 +391,13 @@ def test_seed_shipment_cost_consistency_and_deterministic_facility_lookup(seeded
     # Node S0 dan S1 dipakai beberapa fasilitas; get_facility harus selalu memilih hub/RSUD utama
     assert seeded_db.get_facility("S0")["facility_id"] == "FAC_S0_BALIGE"
     assert seeded_db.get_facility("S1")["facility_id"] == "FAC_S1_PORSEA"
-    assert seeded_db.get_facility("FAC_PKM_LAGUBOTI")["facility_id"] == "FAC_PKM_LAGUBOTI"
-    assert seeded_db.get_facility("Puskesmas_Laguboti")["facility_id"] == "FAC_PKM_LAGUBOTI"
+    assert (
+        seeded_db.get_facility("FAC_PKM_LAGUBOTI")["facility_id"] == "FAC_PKM_LAGUBOTI"
+    )
+    assert (
+        seeded_db.get_facility("Puskesmas_Laguboti")["facility_id"]
+        == "FAC_PKM_LAGUBOTI"
+    )
 
     # Tambah fasilitas baru di S0; resolusi node S0 tetap konsisten ke FAC_S0_BALIGE
     seeded_db.create_facility(
@@ -425,8 +455,13 @@ def test_facilities_provenance_classification_and_sources(seeded_db):
 
     for fac in facilities:
         assert fac["is_simulation"] == 1
-        assert fac["entity_origin"] in {ENTITY_ORIGIN_REAL_REFERENCE, ENTITY_ORIGIN_MODEL_HUB}
-        assert isinstance(fac["source_reference"], str) and fac["source_reference"].strip()
+        assert fac["entity_origin"] in {
+            ENTITY_ORIGIN_REAL_REFERENCE,
+            ENTITY_ORIGIN_MODEL_HUB,
+        }
+        assert (
+            isinstance(fac["source_reference"], str) and fac["source_reference"].strip()
+        )
 
     real_rows = seeded_db.list_facilities(entity_origin=ENTITY_ORIGIN_REAL_REFERENCE)
     hub_rows = seeded_db.list_facilities(entity_origin=ENTITY_ORIGIN_MODEL_HUB)
@@ -506,7 +541,10 @@ def test_legacy_database_migration_and_idempotency(tmp_path):
     custom_after_schema = db.get_facility("FAC_LEGACY_CUSTOM")
     assert custom_after_schema["entity_origin"] == ENTITY_ORIGIN_MODEL_HUB
     assert custom_after_schema["source_reference"] == DEFAULT_FACILITY_SOURCE_REFERENCE
-    assert db.get_facility("FAC_S1_PORSEA")["entity_origin"] == ENTITY_ORIGIN_REAL_REFERENCE
+    assert (
+        db.get_facility("FAC_S1_PORSEA")["entity_origin"]
+        == ENTITY_ORIGIN_REAL_REFERENCE
+    )
 
     # Seed melengkapi sisa fasilitas/tabel lain tanpa menghapus atau mengubah baris kustom non-seed
     counts_first = db.initialize_and_seed()
@@ -535,7 +573,10 @@ def test_seed_preserves_user_modified_facility_provenance(tmp_path):
     db.initialize_and_seed()
 
     initial_laguboti = db.get_facility("FAC_PKM_LAGUBOTI")
-    assert db.get_facility("FAC_S1_PORSEA")["entity_origin"] == ENTITY_ORIGIN_REAL_REFERENCE
+    assert (
+        db.get_facility("FAC_S1_PORSEA")["entity_origin"]
+        == ENTITY_ORIGIN_REAL_REFERENCE
+    )
     assert "BPS Kab. Toba" in db.get_facility("FAC_S1_PORSEA")["source_reference"]
 
     custom_ref = "Catatan Audit Internal Dinkes Toba 2026"
@@ -597,7 +638,9 @@ def test_seed_preserves_user_modified_facility_provenance(tmp_path):
     assert hkbp_after["entity_origin"] == ENTITY_ORIGIN_MODEL_HUB
     assert hkbp_after["source_reference"] == DEFAULT_FACILITY_SOURCE_REFERENCE
     assert pkm_porsea_after["entity_origin"] == ENTITY_ORIGIN_REAL_REFERENCE
-    assert pkm_porsea_after["source_reference"] == "Verifikasi Lapangan Puskesmas Porsea"
+    assert (
+        pkm_porsea_after["source_reference"] == "Verifikasi Lapangan Puskesmas Porsea"
+    )
 
     # Fasilitas seed yang tidak diubah tetap mempertahankan provenance bawaan yang akurat
     laguboti_after = db.get_facility("FAC_PKM_LAGUBOTI")
@@ -647,8 +690,13 @@ def test_partial_single_column_migrations_and_constraint_preservation(tmp_path):
     assert counts_a1["facilities"] == 9
 
     # Kolom entity_origin yang sudah ada TIDAK boleh ditimpa saat source_reference bermigrasi
-    assert db_a.get_facility("FAC_S0_BALIGE")["entity_origin"] == ENTITY_ORIGIN_REAL_REFERENCE
-    assert db_a.get_facility("FAC_S1_PORSEA")["entity_origin"] == ENTITY_ORIGIN_MODEL_HUB
+    assert (
+        db_a.get_facility("FAC_S0_BALIGE")["entity_origin"]
+        == ENTITY_ORIGIN_REAL_REFERENCE
+    )
+    assert (
+        db_a.get_facility("FAC_S1_PORSEA")["entity_origin"] == ENTITY_ORIGIN_MODEL_HUB
+    )
     assert "BPS Kab. Toba" in db_a.get_facility("FAC_S1_PORSEA")["source_reference"]
     custom_a = db_a.get_facility("FAC_CUSTOM_ORIG")
     assert custom_a["entity_origin"] == ENTITY_ORIGIN_REAL_REFERENCE
@@ -703,7 +751,10 @@ def test_partial_single_column_migrations_and_constraint_preservation(tmp_path):
     # Constraint lama CHECK (length(source_reference) >= 5) tidak terhapus atau melemah dan kolom tidak duplikat
     check_b = sqlite3.connect(str(only_source_path))
     try:
-        col_names = [row[1] for row in check_b.execute("PRAGMA table_info(facilities);").fetchall()]
+        col_names = [
+            row[1]
+            for row in check_b.execute("PRAGMA table_info(facilities);").fetchall()
+        ]
         assert col_names.count("entity_origin") == 1
         assert col_names.count("source_reference") == 1
     finally:
@@ -760,7 +811,9 @@ def test_migration_rollback_leaves_no_partial_columns(tmp_path):
 
         def execute(self, sql: str, *args, **kwargs):
             if "ADD COLUMN source_reference" in sql:
-                raise sqlite3.OperationalError("Simulasi kegagalan migrasi kolom source_reference")
+                raise sqlite3.OperationalError(
+                    "Simulasi kegagalan migrasi kolom source_reference"
+                )
             return self._real.execute(sql, *args, **kwargs)
 
         def __getattr__(self, name: str):
@@ -779,7 +832,10 @@ def test_migration_rollback_leaves_no_partial_columns(tmp_path):
     # Setelah rollback, kedua kolom provenance tidak boleh tertinggal setengah jadi & data/kolom lama tetap utuh
     check_conn = sqlite3.connect(str(legacy_db_path))
     try:
-        cols = {row[1] for row in check_conn.execute("PRAGMA table_info(facilities);").fetchall()}
+        cols = {
+            row[1]
+            for row in check_conn.execute("PRAGMA table_info(facilities);").fetchall()
+        }
         assert "entity_origin" not in cols
         assert "source_reference" not in cols
         assert {
@@ -805,7 +861,10 @@ def test_migration_rollback_leaves_no_partial_columns(tmp_path):
     counts = clean_db.initialize_and_seed()
     assert counts["facilities"] == 8
     assert counts["vehicles"] == 4
-    assert clean_db.get_facility("FAC_S1_PORSEA")["entity_origin"] == ENTITY_ORIGIN_REAL_REFERENCE
+    assert (
+        clean_db.get_facility("FAC_S1_PORSEA")["entity_origin"]
+        == ENTITY_ORIGIN_REAL_REFERENCE
+    )
 
 
 def test_sql_level_source_reference_check_on_fresh_and_migrated_db(tmp_path):
@@ -860,7 +919,12 @@ def test_sql_level_source_reference_check_on_fresh_and_migrated_db(tmp_path):
                             is_simulation
                         ) VALUES (?, ?, ?, 'PUSKESMAS', NULL, 'Kabupaten Toba', 'Simulasi', 1, 'M1_M2_MODEL_HUB', ?, 1)
                         """,
-                        (f"FAC_SQL_BAD_{label}", f"CODE_BAD_{label}", "Bad SQL Ref", bad_val),
+                        (
+                            f"FAC_SQL_BAD_{label}",
+                            f"CODE_BAD_{label}",
+                            "Bad SQL Ref",
+                            bad_val,
+                        ),
                     )
             with pytest.raises(sqlite3.IntegrityError):
                 with db.transaction() as conn:

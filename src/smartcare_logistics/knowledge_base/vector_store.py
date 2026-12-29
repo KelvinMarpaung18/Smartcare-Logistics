@@ -5,11 +5,12 @@ serta mendukung metadata filtering dan idempotent insertion.
 """
 
 from pathlib import Path
-from typing import List, Dict, Any, Optional
+from typing import Any, Dict, List, Optional
+
 import chromadb
 from chromadb.config import Settings
 
-from .config import CHROMA_DB_DIR, CHROMA_COLLECTION_NAME
+from .config import CHROMA_COLLECTION_NAME, CHROMA_DB_DIR
 
 
 class ChromaVectorStore:
@@ -18,7 +19,9 @@ class ChromaVectorStore:
     """
 
     def __init__(self, persist_directory: Optional[Path] = None):
-        self.persist_dir = Path(persist_directory) if persist_directory else CHROMA_DB_DIR
+        self.persist_dir = (
+            Path(persist_directory) if persist_directory else CHROMA_DB_DIR
+        )
         self.persist_dir.mkdir(parents=True, exist_ok=True)
 
         # Inisialisasi ChromaDB client persisten
@@ -68,7 +71,9 @@ class ChromaVectorStore:
 
             ids = [c["chunk_id"] for c in batch_chunks]
             documents = [c["text"] for c in batch_chunks]
-            metadatas = [self._sanitize_metadata(c.get("metadata", {})) for c in batch_chunks]
+            metadatas = [
+                self._sanitize_metadata(c.get("metadata", {})) for c in batch_chunks
+            ]
 
             self.collection.upsert(
                 ids=ids,
@@ -116,13 +121,15 @@ class ChromaVectorStore:
             # Dalam ChromaDB hnsw:space cosine, distance adalah cosine distance
             # Similarity = 1.0 - distance
             similarity = max(0.0, 1.0 - dist)
-            formatted_results.append({
-                "chunk_id": chunk_id,
-                "text": doc,
-                "metadata": meta,
-                "distance": float(dist),
-                "similarity": float(similarity),
-            })
+            formatted_results.append(
+                {
+                    "chunk_id": chunk_id,
+                    "text": doc,
+                    "metadata": meta,
+                    "distance": float(dist),
+                    "similarity": float(similarity),
+                }
+            )
 
         return formatted_results
 

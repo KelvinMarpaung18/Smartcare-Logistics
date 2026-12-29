@@ -19,10 +19,20 @@ SRC_DIR = REPO_ROOT / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from smartcare_logistics.knowledge_base.config import BENCHMARK_DIR, CHROMA_DB_DIR, LEXICAL_INDEX_DIR
-from smartcare_logistics.knowledge_base.lexical_search import BM25SearchEngine
-from smartcare_logistics.knowledge_base.retriever import KnowledgeBaseRetriever
-from smartcare_logistics.knowledge_base.vector_store import ChromaVectorStore
+from smartcare_logistics.knowledge_base.config import (  # noqa: E402
+    BENCHMARK_DIR,
+    CHROMA_DB_DIR,
+    LEXICAL_INDEX_DIR,
+)
+from smartcare_logistics.knowledge_base.lexical_search import (  # noqa: E402
+    BM25SearchEngine,
+)
+from smartcare_logistics.knowledge_base.retriever import (  # noqa: E402
+    KnowledgeBaseRetriever,
+)
+from smartcare_logistics.knowledge_base.vector_store import (  # noqa: E402
+    ChromaVectorStore,
+)
 
 # 15 pertanyaan dan kunci (document_id, page_number PDF fisik) yang telah ditetapkan
 # dari isi PDF asli — TIDAK diubah saat evaluasi.
@@ -148,7 +158,9 @@ def _extract_page(item: Dict[str, Any]) -> Optional[int]:
 
 def main() -> None:
     if not (CHROMA_DB_DIR.exists() and (LEXICAL_INDEX_DIR / "bm25_index.pkl").exists()):
-        raise SystemExit("Indeks ChromaDB/BM25 lokal belum tersedia. Jalankan run_pipeline terlebih dahulu.")
+        raise SystemExit(
+            "Indeks ChromaDB/BM25 lokal belum tersedia. Jalankan run_pipeline terlebih dahulu."
+        )
 
     vs = ChromaVectorStore()
     bm25 = BM25SearchEngine()
@@ -177,7 +189,11 @@ def main() -> None:
             page_num = _extract_page(item)
             if doc_rank is None and doc_id == q["expected_doc"]:
                 doc_rank = rank
-            if strict_rank is None and doc_id == q["expected_doc"] and page_num == q["expected_page"]:
+            if (
+                strict_rank is None
+                and doc_id == q["expected_doc"]
+                and page_num == q["expected_page"]
+            ):
                 strict_rank = rank
 
             top_items.append(
@@ -188,7 +204,9 @@ def main() -> None:
                     "page_number": page_num,
                     "ocr_applied": bool(meta.get("ocr_applied", False)),
                     "rrf_score": round(float(item.get("rrf_score", 0.0)), 4),
-                    "dense_similarity": round(float(item.get("dense_similarity", 0.0)), 4),
+                    "dense_similarity": round(
+                        float(item.get("dense_similarity", 0.0)), 4
+                    ),
                     "bm25_score": round(float(item.get("bm25_score", 0.0)), 4),
                 }
             )
@@ -256,23 +274,28 @@ def main() -> None:
 
     BENCHMARK_DIR.mkdir(parents=True, exist_ok=True)
     out_path = BENCHMARK_DIR / "pdf_15q_retrieval_eval.json"
-    out_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    out_path.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
 
     print(f"Tersimpan: {out_path}")
     print(f"Indeks: ChromaDB={vs.count()}, BM25={len(bm25.chunks)}")
     print(
-        f"STRICT (doc+page): Hit@1={strict_hit1}/{n} ({strict_hit1/n:.4f}) | "
-        f"Hit@3={strict_hit3}/{n} ({strict_hit3/n:.4f}) | "
-        f"MRR={strict_rr_sum/n:.4f}"
+        f"STRICT (doc+page): Hit@1={strict_hit1}/{n} ({strict_hit1 / n:.4f}) | "
+        f"Hit@3={strict_hit3}/{n} ({strict_hit3 / n:.4f}) | "
+        f"MRR={strict_rr_sum / n:.4f}"
     )
     print(
-        f"DOC-ONLY (info):   Hit@1={doc_hit1}/{n} ({doc_hit1/n:.4f}) | "
-        f"Hit@3={doc_hit3}/{n} ({doc_hit3/n:.4f}) | "
-        f"MRR={doc_rr_sum/n:.4f}"
+        f"DOC-ONLY (info):   Hit@1={doc_hit1}/{n} ({doc_hit1 / n:.4f}) | "
+        f"Hit@3={doc_hit3}/{n} ({doc_hit3 / n:.4f}) | "
+        f"MRR={doc_rr_sum / n:.4f}"
     )
     print("\nDetail per pertanyaan:")
     for r in per_question:
-        top3_str = ", ".join(f"{t['document_id']}:p{t['page_number']}" for t in r["top_5"][:3]) or "(kosong)"
+        top3_str = (
+            ", ".join(f"{t['document_id']}:p{t['page_number']}" for t in r["top_5"][:3])
+            or "(kosong)"
+        )
         print(
             f"  {r['id']} target={r['expected_doc']}:p{r['expected_page']} | "
             f"status={r['retrieval_status']} | sim={r['top_similarity']:.4f} | "

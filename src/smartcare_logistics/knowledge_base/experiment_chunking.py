@@ -9,22 +9,22 @@ Menyimpan perbandingan hasil implementasi terbaru (baik mode hierarkis natural m
 mode token-safe <= 512 token) sambil mempertahankan catatan baseline M3 sebelum perbaikan.
 """
 
-from typing import Dict, Any
 import json
 import time
+from typing import Any, Dict
 
+from .chunker import RecursiveWordChunker
 from .config import (
-    DOCUMENTS_DIR,
-    PROCESSED_DIR,
+    CHUNKING_EXPERIMENTS,
     CHUNKS_DIR,
+    DOCUMENTS_DIR,
     MAX_TOKEN_LENGTH,
     PASSAGE_PREFIX,
-    CHUNKING_EXPERIMENTS,
+    PROCESSED_DIR,
 )
+from .embedding import EmbeddingPipeline
 from .pdf_extractor import PDFExtractor
 from .text_cleaner import TextCleaner
-from .chunker import RecursiveWordChunker
-from .embedding import EmbeddingPipeline
 
 # Baseline M3 sebelum perbaikan cleaner/chunker (tercatat pada commit e42971a)
 HISTORICAL_BASELINE_M3: Dict[str, Any] = {
@@ -94,7 +94,9 @@ def _evaluate_configs(
         size = exp["chunk_size"]
         overlap = exp["overlap"]
         label = "token-safe <= 512" if enforce_token_limit else "hierarkis natural"
-        print(f"\n--- Menguji {name} ({label}): Size={size} kata, Overlap={overlap} kata ---")
+        print(
+            f"\n--- Menguji {name} ({label}): Size={size} kata, Overlap={overlap} kata ---"
+        )
 
         chunker = RecursiveWordChunker(
             chunk_size=size,
@@ -132,7 +134,11 @@ def _evaluate_configs(
                 "min_tokens": min_tokens_found,
                 "max_allowed": MAX_TOKEN_LENGTH,
                 "truncated_chunks_count": truncated_count,
-                "truncation_risk_percent": round((truncated_count / len(chunks)) * 100, 2) if chunks else 0.0,
+                "truncation_risk_percent": round(
+                    (truncated_count / len(chunks)) * 100, 2
+                )
+                if chunks
+                else 0.0,
             },
         }
         results[name] = exp_data
@@ -144,7 +150,9 @@ def _evaluate_configs(
         # Simpan chunk eksperimen ke nama file terpisah yang sesuai pola .gitignore (chunks_*.json)
         # agar tidak menimpa indeks produksi chunks_300_50.json
         prefix = "chunks_tokensafe" if enforce_token_limit else "chunks_natural"
-        with open(CHUNKS_DIR / f"{prefix}_{size}_{overlap}.json", "w", encoding="utf-8") as f:
+        with open(
+            CHUNKS_DIR / f"{prefix}_{size}_{overlap}.json", "w", encoding="utf-8"
+        ) as f:
             json.dump(chunks, f, ensure_ascii=False, indent=2)
 
     return results
@@ -171,8 +179,12 @@ def run_chunking_experiments() -> Dict[str, Any]:
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
     CHUNKS_DIR.mkdir(parents=True, exist_ok=True)
 
-    natural_results = _evaluate_configs(cleaned_corpus, embedding_pipeline, enforce_token_limit=False)
-    token_safe_results = _evaluate_configs(cleaned_corpus, embedding_pipeline, enforce_token_limit=True)
+    natural_results = _evaluate_configs(
+        cleaned_corpus, embedding_pipeline, enforce_token_limit=False
+    )
+    token_safe_results = _evaluate_configs(
+        cleaned_corpus, embedding_pipeline, enforce_token_limit=True
+    )
 
     report = {
         "notes": (

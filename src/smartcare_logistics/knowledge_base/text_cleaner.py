@@ -5,7 +5,6 @@ rentang suhu cold chain, istilah regulasi, dan struktur tabel teknis.
 """
 
 import re
-from typing import Optional
 
 
 class TextCleaner:
@@ -15,11 +14,15 @@ class TextCleaner:
 
     def __init__(self):
         # Pola deteksi header/footer berulang (misal nomor halaman terisolasi atau garis pemisah)
-        self.isolated_page_num_pattern = re.compile(r"^\s*[-—–]?\s*\d+\s*[-—–]?\s*$", re.MULTILINE)
-        
+        self.isolated_page_num_pattern = re.compile(
+            r"^\s*[-—–]?\s*\d+\s*[-—–]?\s*$", re.MULTILINE
+        )
+
         # Pola kata terpotong tanda hubung di akhir baris (hyphenation fix)
         # Contoh: "penye-\ndiaan" atau "penye- \ndiaan" -> "penyediaan"
-        self.hyphen_newline_pattern = re.compile(r"([a-zA-Z가-힣])\s*-\s*[\r\n]+\s*([a-zA-Z가-힣])")
+        self.hyphen_newline_pattern = re.compile(
+            r"([a-zA-Z가-힣])\s*-\s*[\r\n]+\s*([a-zA-Z가-힣])"
+        )
 
         # Pola baris baru di tengah kalimat yang bukan merupakan awal paragraf baru / daftar / pasal
         # Jika baris berakhir dengan huruf kecil atau tanda koma, dan baris berikutnya dimulai huruf kecil
@@ -27,7 +30,9 @@ class TextCleaner:
 
         # Pola perlindungan satuan suhu dan rentang suhu
         # Menstandardisasi format derajat celcius (C, °C, s/d)
-        self.temp_cleanup_pattern = re.compile(r"(\b[-+]?\d+)\s*°?\s*[Cc]\s*(?:-|–|s/?d|sampai|to)\s*(\b[-+]?\d+)\s*°?\s*[Cc]\b")
+        self.temp_cleanup_pattern = re.compile(
+            r"(\b[-+]?\d+)\s*°?\s*[Cc]\s*(?:-|–|s/?d|sampai|to)\s*(\b[-+]?\d+)\s*°?\s*[Cc]\b"
+        )
 
         # Pola dot-leader daftar isi (misal "........" atau ". . . .") yang memboroskan token
         self.dot_leader_pattern = re.compile(r"(?:\.\s*){4,}")

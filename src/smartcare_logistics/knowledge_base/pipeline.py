@@ -4,26 +4,25 @@ Mengorkestrasikan ekstraksi dokumen PDF, pembersihan teks, chunking,
 pembuatan dense embedding, penyimpanan di ChromaDB, dan indeks BM25 leksikal.
 """
 
-from pathlib import Path
-from typing import Dict, Any, List, Optional
 import json
 import time
+from typing import Any, Dict, List, Optional
 
+from .chunker import RecursiveWordChunker
 from .config import (
-    DOCUMENTS_DIR,
-    PROCESSED_DIR,
     CHUNKS_DIR,
-    DEFAULT_CHUNK_SIZE,
     DEFAULT_CHUNK_OVERLAP,
+    DEFAULT_CHUNK_SIZE,
+    DOCUMENTS_DIR,
     MAX_TOKEN_LENGTH,
     PASSAGE_PREFIX,
+    PROCESSED_DIR,
 )
+from .embedding import EmbeddingPipeline
+from .lexical_search import BM25SearchEngine
 from .pdf_extractor import PDFExtractor
 from .text_cleaner import TextCleaner
-from .chunker import RecursiveWordChunker
-from .embedding import EmbeddingPipeline
 from .vector_store import ChromaVectorStore
-from .lexical_search import BM25SearchEngine
 
 
 class KnowledgeBasePipeline:
@@ -41,8 +40,10 @@ class KnowledgeBasePipeline:
 
         self.extractor = PDFExtractor(DOCUMENTS_DIR)
         self.cleaner = TextCleaner()
-        self.chunker = RecursiveWordChunker(chunk_size=chunk_size, chunk_overlap=chunk_overlap)
-        
+        self.chunker = RecursiveWordChunker(
+            chunk_size=chunk_size, chunk_overlap=chunk_overlap
+        )
+
         # Inisialisasi lazy/on-demand untuk embedding & vector store
         self._embedding_pipeline: Optional[EmbeddingPipeline] = None
         self._vector_store: Optional[ChromaVectorStore] = None
@@ -93,36 +94,50 @@ class KnowledgeBasePipeline:
             with open(doc_summary_file, "w", encoding="utf-8") as f:
                 json.dump(cleaned_pages, f, ensure_ascii=False, indent=2)
 
-        print(f"[1/5] Selesai ekstraksi dan pembersihan: {len(cleaned_corpus)} dokumen, {total_pages} total halaman.")
+        print(
+            f"[1/5] Selesai ekstraksi dan pembersihan: {len(cleaned_corpus)} dokumen, {total_pages} total halaman."
+        )
         return cleaned_corpus
 
-    def run_chunking(self, cleaned_corpus: Dict[str, List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
+    def run_chunking(
+        self, cleaned_corpus: Dict[str, List[Dict[str, Any]]]
+    ) -> List[Dict[str, Any]]:
         """
         Tahap 2: Pemotongan teks secara hierarkis (Recursive Word Chunking) dan token safety check.
         """
-        print(f"[2/5] Memulai chunking teks (size={self.chunk_size} kata, overlap={self.chunk_overlap} kata, max_tokens={MAX_TOKEN_LENGTH})...")
+        print(
+            f"[2/5] Memulai chunking teks (size={self.chunk_size} kata, overlap={self.chunk_overlap} kata, max_tokens={MAX_TOKEN_LENGTH})..."
+        )
         # Aktifkan penjagaan batas token aktual termasuk prefix 'passage: ' agar tidak ada silent truncation
         self.chunker.max_tokens = MAX_TOKEN_LENGTH
-        self.chunker.token_counter = lambda txt: self.embedding_pipeline.count_tokens(f"{PASSAGE_PREFIX}{txt}")
+        self.chunker.token_counter = lambda txt: self.embedding_pipeline.count_tokens(
+            f"{PASSAGE_PREFIX}{txt}"
+        )
         all_chunks = self.chunker.chunk_corpus(cleaned_corpus)
 
         CHUNKS_DIR.mkdir(parents=True, exist_ok=True)
         chunks_file = CHUNKS_DIR / f"chunks_{self.chunk_size}_{self.chunk_overlap}.json"
 
         # Validasi token count pada setiap chunk menggunakan tokenizer (termasuk prefix passage:)
-        print("[2/5] Memvalidasi batas token pada setiap chunk untuk mencegah silent truncation...")
+        print(
+            "[2/5] Memvalidasi batas token pada setiap chunk untuk mencegah silent truncation..."
+        )
         max_tokens_found = 0
         truncated_count = 0
 
         for chunk in all_chunks:
-            token_count = self.embedding_pipeline.count_tokens(f"{PASSAGE_PREFIX}{chunk['text']}")
+            token_count = self.embedding_pipeline.count_tokens(
+                f"{PASSAGE_PREFIX}{chunk['text']}"
+            )
             chunk["metadata"]["token_count"] = token_count
             if token_count > max_tokens_found:
                 max_tokens_found = token_count
             if token_count > MAX_TOKEN_LENGTH:
                 truncated_count += 1
 
-        print(f"[2/5] Total chunk dihasilkan: {len(all_chunks)}. Token maksimum: {max_tokens_found} (Batas model: {MAX_TOKEN_LENGTH}). Chunk melebihi batas: {truncated_count}.")
+        print(
+            f"[2/5] Total chunk dihasilkan: {len(all_chunks)}. Token maksimum: {max_tokens_found} (Batas model: {MAX_TOKEN_LENGTH}). Chunk melebihi batas: {truncated_count}."
+        )
 
         with open(chunks_file, "w", encoding="utf-8") as f:
             json.dump(all_chunks, f, ensure_ascii=False, indent=2)
@@ -133,21 +148,25 @@ class KnowledgeBasePipeline:
         """
         Tahap 3 & 4: Pembuatan Dense Embeddings, Simpan ke ChromaDB, dan Bangun Indeks BM25.
         """
-        print(f"[3/5] Menghasilkan dense embeddings untuk {len(chunks)} chunks dengan model E5...")
+        print(
+            f"[3/5] Menghasilkan dense embeddings untuk {len(chunks)} chunks dengan model E5..."
+        )
         texts = [c["text"] for c in chunks]
         t0 = time.time()
-        embeddings = self.embedding_pipeline.embed_passages(texts, batch_size=32, show_progress=True)
+        embeddings = self.embedding_pipeline.embed_passages(
+            texts, batch_size=32, show_progress=True
+        )
         embed_time = time.time() - t0
         print(f"[3/5] Pembuatan embeddings selesai dalam {embed_time:.2f} detik.")
 
-        print(f"[4/5] Menyimpan vektor ke persistent ChromaDB...")
+        print("[4/5] Menyimpan vektor ke persistent ChromaDB...")
         self.vector_store.reset()
         stored_count = self.vector_store.add_chunks(chunks, embeddings)
         print(f"[4/5] {stored_count} chunk berhasil tersimpan di ChromaDB.")
 
-        print(f"[5/5] Membangun dan menyimpan indeks leksikal BM25...")
+        print("[5/5] Membangun dan menyimpan indeks leksikal BM25...")
         self.bm25_engine.build_index(chunks)
-        print(f"[5/5] Indeks BM25 berhasil dibangun.")
+        print("[5/5] Indeks BM25 berhasil dibangun.")
 
         return {
             "total_chunks": len(chunks),

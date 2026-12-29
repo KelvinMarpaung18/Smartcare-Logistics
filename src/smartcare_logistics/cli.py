@@ -12,14 +12,14 @@ import argparse
 import asyncio
 import json
 import os
-from pathlib import Path
 import sys
+from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, TextIO
 
 from smartcare_logistics.agent_config import (
-    AgentConfig,
     DEFAULT_GEMINI_MODEL,
     DEFAULT_MAX_ITERATIONS,
+    AgentConfig,
     GeminiConfigurationError,
     sanitize_error_text,
 )
@@ -83,7 +83,9 @@ def load_dotenv_file(
     return merged
 
 
-def _sanitize_args_for_display(args: Optional[Dict[str, Any]], api_key: Optional[str]) -> str:
+def _sanitize_args_for_display(
+    args: Optional[Dict[str, Any]], api_key: Optional[str]
+) -> str:
     if not args:
         return "{}"
     safe: Dict[str, Any] = {}
@@ -94,7 +96,9 @@ def _sanitize_args_for_display(args: Optional[Dict[str, Any]], api_key: Optional
             safe[k] = sanitize_error_text(v, api_key)
         else:
             safe[k] = v
-    return sanitize_error_text(json.dumps(safe, ensure_ascii=False, default=str), api_key)
+    return sanitize_error_text(
+        json.dumps(safe, ensure_ascii=False, default=str), api_key
+    )
 
 
 def format_agent_trace(trace: AgentTrace, *, api_key: Optional[str] = None) -> str:
@@ -117,7 +121,9 @@ def format_agent_trace(trace: AgentTrace, *, api_key: Optional[str] = None) -> s
             + (f" | Grounding={step.grounding_status}" if step.grounding_status else "")
         )
         if step.tool_args is not None:
-            lines.append(f"    Args       : {_sanitize_args_for_display(step.tool_args, api_key)}")
+            lines.append(
+                f"    Args       : {_sanitize_args_for_display(step.tool_args, api_key)}"
+            )
         if step.observation_summary:
             lines.append(
                 f"    Observasi  : {sanitize_error_text(step.observation_summary, api_key)}"
@@ -161,8 +167,7 @@ def format_agent_response(
 
     if response.simulation_labels:
         missing_in_answer = [
-            lbl for lbl in response.simulation_labels
-            if lbl not in response.answer
+            lbl for lbl in response.simulation_labels if lbl not in response.answer
         ]
         if missing_in_answer:
             lines.append("")
@@ -261,7 +266,9 @@ async def run_cli_session(
     # API key wajib tersedia saat menggunakan Gemini API nyata (llm_client is None)
     require_key = llm_client is None
     try:
-        config = _build_runtime_config(parsed, resolved_env, require_api_key=require_key)
+        config = _build_runtime_config(
+            parsed, resolved_env, require_api_key=require_key
+        )
     except GeminiConfigurationError as exc:
         print(f"[Konfigurasi Error] {exc}", file=err)
         return 1
@@ -311,7 +318,10 @@ async def run_cli_session(
                 print("\nKeluar dari SmartCare Agent CLI.", file=out)
                 break
             except KeyboardInterrupt:
-                print("\nSesi dihentikan oleh pengguna (Ctrl+C). Menutup koneksi...", file=out)
+                print(
+                    "\nSesi dihentikan oleh pengguna (Ctrl+C). Menutup koneksi...",
+                    file=out,
+                )
                 break
 
             q_clean = (raw_query or "").strip()

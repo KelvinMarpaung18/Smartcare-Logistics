@@ -4,20 +4,19 @@ Mengelola pembuatan embedding teks 768 dimensi dengan prefix wajib (passage: dan
 serta validasi jumlah token untuk mencegah silent truncation.
 """
 
-from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
 import os
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
 import torch
 from sentence_transformers import SentenceTransformer
 from transformers import AutoTokenizer
 
 from .config import (
+    BASE_DIR,
     EMBEDDING_MODEL_NAME,
-    EMBEDDING_DIMENSION,
-    MAX_TOKEN_LENGTH,
     PASSAGE_PREFIX,
     QUERY_PREFIX,
-    BASE_DIR,
 )
 
 
@@ -42,14 +41,18 @@ def _find_hf_cached_snapshot(model_name: str = EMBEDDING_MODEL_NAME) -> Optional
         for snap in sorted(snapshots_dir.iterdir(), reverse=True):
             if not snap.is_dir():
                 continue
-            has_weights = (snap / "model.safetensors").exists() or (snap / "pytorch_model.bin").exists()
+            has_weights = (snap / "model.safetensors").exists() or (
+                snap / "pytorch_model.bin"
+            ).exists()
             has_cfg = (snap / "config.json").exists()
             if has_weights and has_cfg:
                 return snap
     return None
 
 
-def check_embedding_model_availability(model_path_or_name: Optional[str] = None) -> Dict[str, Any]:
+def check_embedding_model_availability(
+    model_path_or_name: Optional[str] = None,
+) -> Dict[str, Any]:
     """
     Memeriksa apakah model embedding `intfloat/multilingual-e5-base` sudah tersedia di cache lokal.
     Tidak mengunduh model atau melakukan permintaan jaringan.
@@ -57,7 +60,9 @@ def check_embedding_model_availability(model_path_or_name: Optional[str] = None)
     if model_path_or_name is not None:
         p = Path(model_path_or_name)
         if p.exists():
-            has_weights = (p / "model.safetensors").exists() or (p / "pytorch_model.bin").exists()
+            has_weights = (p / "model.safetensors").exists() or (
+                p / "pytorch_model.bin"
+            ).exists()
             return {
                 "available": has_weights,
                 "source": "explicit_path",
@@ -77,10 +82,13 @@ def check_embedding_model_availability(model_path_or_name: Optional[str] = None)
             "message": f"Model '{model_path_or_name}' tidak ditemukan secara lokal.",
         }
 
-    local_model_dir = BASE_DIR / "knowledge_base" / "model_cache" / "intfloat_multilingual-e5-base"
-    if ((local_model_dir / "model.safetensors").exists() or (local_model_dir / "pytorch_model.bin").exists()) and (
-        local_model_dir / "config.json"
-    ).exists():
+    local_model_dir = (
+        BASE_DIR / "knowledge_base" / "model_cache" / "intfloat_multilingual-e5-base"
+    )
+    if (
+        (local_model_dir / "model.safetensors").exists()
+        or (local_model_dir / "pytorch_model.bin").exists()
+    ) and (local_model_dir / "config.json").exists():
         return {
             "available": True,
             "source": "knowledge_base_model_cache",
@@ -117,10 +125,21 @@ class EmbeddingPipeline:
     Pipeline pembuatan representasi vektor dense berdimensi 768 menggunakan multilingual-e5-base.
     """
 
-    def __init__(self, model_path_or_name: Optional[str] = None, *, local_files_only: Optional[bool] = None):
+    def __init__(
+        self,
+        model_path_or_name: Optional[str] = None,
+        *,
+        local_files_only: Optional[bool] = None,
+    ):
         status = check_embedding_model_availability(model_path_or_name)
-        offline_env = str(os.environ.get("HF_HUB_OFFLINE", "")).strip().lower() in ("1", "true", "yes")
-        effective_local_only = offline_env if local_files_only is None else bool(local_files_only)
+        offline_env = str(os.environ.get("HF_HUB_OFFLINE", "")).strip().lower() in (
+            "1",
+            "true",
+            "yes",
+        )
+        effective_local_only = (
+            offline_env if local_files_only is None else bool(local_files_only)
+        )
 
         if model_path_or_name is None:
             if status["available"] and status["resolved_path"]:
@@ -157,7 +176,9 @@ class EmbeddingPipeline:
         tokens = self.tokenizer.encode(text, add_special_tokens=True, truncation=False)
         return len(tokens)
 
-    def embed_passages(self, texts: List[str], batch_size: int = 32, show_progress: bool = False) -> List[List[float]]:
+    def embed_passages(
+        self, texts: List[str], batch_size: int = 32, show_progress: bool = False
+    ) -> List[List[float]]:
         """
         Menghasilkan dense embedding untuk teks dokumen/passage.
         Secara otomatis menambahkan prefix 'passage: ' sesuai spesifikasi model E5.

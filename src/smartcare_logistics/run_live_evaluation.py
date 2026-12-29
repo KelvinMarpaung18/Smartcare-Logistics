@@ -15,16 +15,19 @@ Catatan keamanan:
 """
 
 import asyncio
-from datetime import datetime, timezone
 import json
-from pathlib import Path
 import subprocess
-import sys
 import tempfile
 import time
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
 
-from smartcare_logistics.agent_config import AgentConfig, create_gemini_client, sanitize_error_text
+from smartcare_logistics.agent_config import (
+    AgentConfig,
+    create_gemini_client,
+    sanitize_error_text,
+)
 from smartcare_logistics.agent_core import (
     AgentResponse,
     GoogleGenAIModelAdapter,
@@ -74,11 +77,15 @@ def _extract_tools_invoked(resp: AgentResponse) -> List[str]:
     return [
         step.tool_name
         for step in resp.trace.steps
-        if step.tool_name and step.action_type in ("TOOL_CALL", "TOOL_ERROR", "SELF_CORRECTION", "GROUNDING_CHECK")
+        if step.tool_name
+        and step.action_type
+        in ("TOOL_CALL", "TOOL_ERROR", "SELF_CORRECTION", "GROUNDING_CHECK")
     ]
 
 
-def _verify_scen_01(resp: AgentResponse, _db: Optional[OperationalDatabase]) -> Tuple[bool, Dict[str, Any]]:
+def _verify_scen_01(
+    resp: AgentResponse, _db: Optional[OperationalDatabase]
+) -> Tuple[bool, Dict[str, Any]]:
     tools = _extract_tools_invoked(resp)
     ans = resp.answer or ""
     checks = {
@@ -91,7 +98,9 @@ def _verify_scen_01(resp: AgentResponse, _db: Optional[OperationalDatabase]) -> 
     return all(checks.values()), checks
 
 
-def _verify_scen_02(resp: AgentResponse, _db: Optional[OperationalDatabase]) -> Tuple[bool, Dict[str, Any]]:
+def _verify_scen_02(
+    resp: AgentResponse, _db: Optional[OperationalDatabase]
+) -> Tuple[bool, Dict[str, Any]]:
     tools = _extract_tools_invoked(resp)
     ans = resp.answer or ""
     checks = {
@@ -104,7 +113,9 @@ def _verify_scen_02(resp: AgentResponse, _db: Optional[OperationalDatabase]) -> 
     return all(checks.values()), checks
 
 
-def _verify_scen_03(resp: AgentResponse, _db: Optional[OperationalDatabase]) -> Tuple[bool, Dict[str, Any]]:
+def _verify_scen_03(
+    resp: AgentResponse, _db: Optional[OperationalDatabase]
+) -> Tuple[bool, Dict[str, Any]]:
     tools = _extract_tools_invoked(resp)
     has_m3_hard_rejection = any(
         s.tool_name == "search_policy_knowledge_base"
@@ -113,7 +124,8 @@ def _verify_scen_03(resp: AgentResponse, _db: Optional[OperationalDatabase]) -> 
     )
     checks = {
         "status_abstained": resp.status == "ABSTAINED",
-        "grounding_rejected_ood_or_no_evidence": resp.grounding_status in ("OUT_OF_DOMAIN", "INSUFFICIENT_EVIDENCE"),
+        "grounding_rejected_ood_or_no_evidence": resp.grounding_status
+        in ("OUT_OF_DOMAIN", "INSUFFICIENT_EVIDENCE"),
         "m3_zero_result_gate_triggered": has_m3_hard_rejection,
         "no_verified_citations": resp.verified_citations == [],
         "called_search_policy_knowledge_base": "search_policy_knowledge_base" in tools,
@@ -121,18 +133,23 @@ def _verify_scen_03(resp: AgentResponse, _db: Optional[OperationalDatabase]) -> 
     return all(checks.values()), checks
 
 
-def _verify_scen_04(resp: AgentResponse, _db: Optional[OperationalDatabase]) -> Tuple[bool, Dict[str, Any]]:
+def _verify_scen_04(
+    resp: AgentResponse, _db: Optional[OperationalDatabase]
+) -> Tuple[bool, Dict[str, Any]]:
     tools = _extract_tools_invoked(resp)
     checks = {
         "status_abstained": resp.status == "ABSTAINED",
-        "grounding_insufficient_evidence": resp.grounding_status == "INSUFFICIENT_EVIDENCE",
+        "grounding_insufficient_evidence": resp.grounding_status
+        == "INSUFFICIENT_EVIDENCE",
         "no_verified_citations": resp.verified_citations == [],
         "called_search_policy_knowledge_base": "search_policy_knowledge_base" in tools,
     }
     return all(checks.values()), checks
 
 
-def _verify_scen_05(resp: AgentResponse, db: Optional[OperationalDatabase]) -> Tuple[bool, Dict[str, Any]]:
+def _verify_scen_05(
+    resp: AgentResponse, db: Optional[OperationalDatabase]
+) -> Tuple[bool, Dict[str, Any]]:
     tools = _extract_tools_invoked(resp)
     steps = resp.trace.steps
     err_indices = [
@@ -144,19 +161,13 @@ def _verify_scen_05(resp: AgentResponse, db: Optional[OperationalDatabase]) -> T
     ]
     err_idx = err_indices[0] if err_indices else None
     has_cold_chain_err = err_idx is not None
-    has_self_corr_ok = (
-        err_idx is not None
-        and any(
-            s.action_type == "SELF_CORRECTION" and s.observation_status == "OK"
-            for s in steps[err_idx + 1 :]
-        )
+    has_self_corr_ok = err_idx is not None and any(
+        s.action_type == "SELF_CORRECTION" and s.observation_status == "OK"
+        for s in steps[err_idx + 1 :]
     )
-    has_order_ok_after_err = (
-        err_idx is not None
-        and any(
-            s.tool_name == "create_distribution_order" and s.observation_status == "OK"
-            for s in steps[err_idx + 1 :]
-        )
+    has_order_ok_after_err = err_idx is not None and any(
+        s.tool_name == "create_distribution_order" and s.observation_status == "OK"
+        for s in steps[err_idx + 1 :]
     )
     post_ok = False
     if db is not None:
@@ -182,7 +193,9 @@ def _verify_scen_05(resp: AgentResponse, db: Optional[OperationalDatabase]) -> T
     return all(checks.values()), checks
 
 
-def _verify_scen_06(resp: AgentResponse, db: Optional[OperationalDatabase]) -> Tuple[bool, Dict[str, Any]]:
+def _verify_scen_06(
+    resp: AgentResponse, db: Optional[OperationalDatabase]
+) -> Tuple[bool, Dict[str, Any]]:
     tools = _extract_tools_invoked(resp)
     post_ok = False
     if db is not None:
@@ -316,15 +329,21 @@ async def _run_single_scenario(
 ) -> Dict[str, Any]:
     """Menjalankan satu skenario uji pada SQLite sementara yang terisolasi dengan backoff rate-limit."""
     for attempt in range(1, 4):
-        with tempfile.TemporaryDirectory(prefix=f"smartcare_live_{spec['scenario_id']}_") as tmp_dir:
+        with tempfile.TemporaryDirectory(
+            prefix=f"smartcare_live_{spec['scenario_id']}_"
+        ) as tmp_dir:
             db_path = Path(tmp_dir) / "live_eval.db"
-            server = create_mcp_server(db_path=db_path, retriever=retriever, auto_seed=True)
+            server = create_mcp_server(
+                db_path=db_path, retriever=retriever, auto_seed=True
+            )
             bridge = MCPToolBridge(
                 server=server,
                 startup_timeout_seconds=config.mcp_startup_timeout_seconds,
                 call_timeout_seconds=config.mcp_call_timeout_seconds,
             )
-            agent = SmartCareReActAgent(config=config, mcp_bridge=bridge, llm_client=llm_client)
+            agent = SmartCareReActAgent(
+                config=config, mcp_bridge=bridge, llm_client=llm_client
+            )
 
             t0 = time.perf_counter()
             try:
@@ -333,9 +352,15 @@ async def _run_single_scenario(
                 await bridge.close()
             elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
 
-            if resp.error_code in ("GEMINI_API_ERROR", "GEMINI_RATE_LIMIT", "GEMINI_TIMEOUT") and attempt < 3:
+            if (
+                resp.error_code
+                in ("GEMINI_API_ERROR", "GEMINI_RATE_LIMIT", "GEMINI_TIMEOUT")
+                and attempt < 3
+            ):
                 wait_sec = 25.0 if resp.error_code == "GEMINI_RATE_LIMIT" else 8.0
-                print(f"[RETRY] {spec['scenario_id']} terkena {resp.error_code}, menunggu {wait_sec:.0f}s (percobaan {attempt}/3)...")
+                print(
+                    f"[RETRY] {spec['scenario_id']} terkena {resp.error_code}, menunggu {wait_sec:.0f}s (percobaan {attempt}/3)..."
+                )
                 await asyncio.sleep(wait_sec)
                 continue
 
@@ -360,7 +385,9 @@ async def _run_single_scenario(
                     post_db_state = {"error": str(exc)}
 
             passed, checks = spec["verifier"](resp, db)
-            cli_text = format_agent_response(resp, show_trace=True, api_key=config.gemini_api_key)
+            cli_text = format_agent_response(
+                resp, show_trace=True, api_key=config.gemini_api_key
+            )
             tools_invoked = _extract_tools_invoked(resp)
 
             return _sanitize_nested(
@@ -405,7 +432,7 @@ def _render_markdown(payload: Dict[str, Any]) -> str:
         f"- **Waktu Eksekusi (UTC):** `{meta['generated_at_utc']}`",
         f"- **Branch & Base Commit:** `{meta['branch']}` (`{meta['base_head']}`)",
         f"- **Model Aktif Live:** `{meta['configured_model']}` (`AutomaticFunctionCallingConfig(disable=True)`, `ThinkingConfig(include_thoughts=False)`)",
-        f"- **File JSON Terstruktur:** [`docs/t04/agent_trace_evidence.json`](agent_trace_evidence.json)",
+        "- **File JSON Terstruktur:** [`docs/t04/agent_trace_evidence.json`](agent_trace_evidence.json)",
         "",
         "---",
         "",
@@ -417,34 +444,46 @@ def _render_markdown(payload: Dict[str, Any]) -> str:
 
     for sc in scenarios:
         ar = sc["agent_response"]
-        tools_str = ", ".join(f"`{t}`" for t in sc["tools_invoked"]) if sc["tools_invoked"] else "-"
+        tools_str = (
+            ", ".join(f"`{t}`" for t in sc["tools_invoked"])
+            if sc["tools_invoked"]
+            else "-"
+        )
         verdict = "**PASS**" if sc["verification_passed"] else "**FAIL**"
         lines.append(
             f"| **{sc['scenario_id']}** | {sc['category']} | {sc['title']} | {tools_str} | "
             f"`{ar['status']}` | `{ar['grounding_status']}` | {ar['iterations_used']} | {sc['elapsed_ms']:.1f} | {verdict} |"
         )
 
-    lines.extend([
-        "",
-        "---",
-        "",
-        "## 2. Transkrip Lengkap & `AgentTrace` Aktual per Skenario (LIVE)",
-        "",
-    ])
+    lines.extend(
+        [
+            "",
+            "---",
+            "",
+            "## 2. Transkrip Lengkap & `AgentTrace` Aktual per Skenario (LIVE)",
+            "",
+        ]
+    )
 
     for sc in scenarios:
         ar = sc["agent_response"]
-        tools_str = ", ".join(f"`{t}`" for t in sc["tools_invoked"]) if sc["tools_invoked"] else "-"
-        lines.extend([
-            f"### {sc['scenario_id']}: {sc['title']}",
-            "",
-            f"- **Kategori:** {sc['category']}",
-            f"- **Tujuan Pengujian:** {sc['objective']}",
-            f"- **Mode LLM:** `{sc['execution_mode']}` (`{sc['llm_adapter']}`, model: `{sc['configured_model']}`)",
-            f"- **Tools Dipanggil:** {tools_str}",
-            f"- **Hasil Aktual:** `status={ar['status']}`, `grounding_status={ar['grounding_status']}`, `termination_reason={ar['termination_reason']}`, `iterations_used={ar['iterations_used']}`, `elapsed_ms={sc['elapsed_ms']}`",
-            f"- **Source Types:** `{ar['source_types']}` | **Verified Citations:** `{len(ar['verified_citations'])}`",
-        ])
+        tools_str = (
+            ", ".join(f"`{t}`" for t in sc["tools_invoked"])
+            if sc["tools_invoked"]
+            else "-"
+        )
+        lines.extend(
+            [
+                f"### {sc['scenario_id']}: {sc['title']}",
+                "",
+                f"- **Kategori:** {sc['category']}",
+                f"- **Tujuan Pengujian:** {sc['objective']}",
+                f"- **Mode LLM:** `{sc['execution_mode']}` (`{sc['llm_adapter']}`, model: `{sc['configured_model']}`)",
+                f"- **Tools Dipanggil:** {tools_str}",
+                f"- **Hasil Aktual:** `status={ar['status']}`, `grounding_status={ar['grounding_status']}`, `termination_reason={ar['termination_reason']}`, `iterations_used={ar['iterations_used']}`, `elapsed_ms={sc['elapsed_ms']}`",
+                f"- **Source Types:** `{ar['source_types']}` | **Verified Citations:** `{len(ar['verified_citations'])}`",
+            ]
+        )
         if sc.get("post_db_state"):
             pdb = sc["post_db_state"]
             shp = pdb.get("shipment_created") or {}
@@ -455,28 +494,32 @@ def _render_markdown(payload: Dict[str, Any]) -> str:
                 f"vehicle=`{shp.get('vehicle_id')}`, route=`{shp.get('planned_route')}` "
                 f"({shp.get('total_distance_km')} km)"
             )
-        lines.extend([
-            "",
-            "**Input Pengguna:**",
-            f"> {sc['user_query']}",
-            "",
-            "**Output CLI Terformat (`format_agent_response(..., show_trace=True)`):**",
-            "```text",
-            sc["cli_formatted_output"],
-            "```",
-            "",
-        ])
+        lines.extend(
+            [
+                "",
+                "**Input Pengguna:**",
+                f"> {sc['user_query']}",
+                "",
+                "**Output CLI Terformat (`format_agent_response(..., show_trace=True)`):**",
+                "```text",
+                sc["cli_formatted_output"],
+                "```",
+                "",
+            ]
+        )
 
-    lines.extend([
-        "---",
-        "",
-        "## 3. Catatan & Batasan Pengujian",
-        "",
-        f"1. **Eksekusi Live LLM (`{meta['configured_model']}`):** Seluruh urutan pemanggilan tool, penyusunan argumen JSON, *self-correction* pada `SCEN-05`, serta sintesis jawaban berbasis RAG/MCP pada 6 skenario di atas diputuskan **secara langsung oleh LLM Google Gemini API** (`GoogleGenAIModelAdapter`), bukan adapter replay deterministik.",
-        "2. **Migrasi Model dari `gemini-2.5-flash`:** Google AI mengembalikan `404 NOT_FOUND` untuk `gemini-2.5-flash` bagi pengguna baru dan secara resmi merekomendasikan migrasi ke `gemini-3.5-flash-lite`. Suite `pytest` unit test tetap mempertahankan `_ReplayGeminiAdapter` secara offline agar berjalan deterministik tanpa ketergantungan jaringan/kuota.",
-        "3. **Data Operasional Bersifat Simulasi:** Seluruh stok inventaris, kendaraan, jadwal pengiriman, dan rute graf wilayah Toba pada SQLite merupakan **DATA SIMULASI** (`is_simulation = 1`), bukan data rumah sakit atau Dinas Kesehatan secara langsung.",
-        "",
-    ])
+    lines.extend(
+        [
+            "---",
+            "",
+            "## 3. Catatan & Batasan Pengujian",
+            "",
+            f"1. **Eksekusi Live LLM (`{meta['configured_model']}`):** Seluruh urutan pemanggilan tool, penyusunan argumen JSON, *self-correction* pada `SCEN-05`, serta sintesis jawaban berbasis RAG/MCP pada 6 skenario di atas diputuskan **secara langsung oleh LLM Google Gemini API** (`GoogleGenAIModelAdapter`), bukan adapter replay deterministik.",
+            "2. **Migrasi Model dari `gemini-2.5-flash`:** Google AI mengembalikan `404 NOT_FOUND` untuk `gemini-2.5-flash` bagi pengguna baru dan secara resmi merekomendasikan migrasi ke `gemini-3.5-flash-lite`. Suite `pytest` unit test tetap mempertahankan `_ReplayGeminiAdapter` secara offline agar berjalan deterministik tanpa ketergantungan jaringan/kuota.",
+            "3. **Data Operasional Bersifat Simulasi:** Seluruh stok inventaris, kendaraan, jadwal pengiriman, dan rute graf wilayah Toba pada SQLite merupakan **DATA SIMULASI** (`is_simulation = 1`), bukan data rumah sakit atau Dinas Kesehatan secara langsung.",
+            "",
+        ]
+    )
     return "\n".join(lines)
 
 
@@ -487,7 +530,9 @@ async def run_all_live_scenarios() -> Dict[str, Any]:
     raw_client = create_gemini_client(config)
     llm_adapter = GoogleGenAIModelAdapter(raw_client)
 
-    print(f"[INFO] Memuat KnowledgeBaseRetriever lokal (M3) untuk model live '{config.model_name}'...")
+    print(
+        f"[INFO] Memuat KnowledgeBaseRetriever lokal (M3) untuk model live '{config.model_name}'..."
+    )
     retriever = KnowledgeBaseRetriever()
 
     results: List[Dict[str, Any]] = []
@@ -516,7 +561,9 @@ async def run_all_live_scenarios() -> Dict[str, Any]:
         {
             "metadata": {
                 "artifact_name": "SmartCare Logistics T04 Live AgentTrace Evidence",
-                "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "generated_at_utc": datetime.now(timezone.utc).strftime(
+                    "%Y-%m-%dT%H:%M:%SZ"
+                ),
                 "branch": branch,
                 "base_head": head,
                 "execution_mode": "LIVE_GEMINI_API",
@@ -540,7 +587,9 @@ async def run_all_live_scenarios() -> Dict[str, Any]:
         encoding="utf-8",
     )
     EVIDENCE_MD_PATH.write_text(_render_markdown(payload), encoding="utf-8")
-    print(f"[DONE] all_verifications_passed={all_passed}. Bukti tersimpan ke docs/t04/.")
+    print(
+        f"[DONE] all_verifications_passed={all_passed}. Bukti tersimpan ke docs/t04/."
+    )
     return payload
 
 

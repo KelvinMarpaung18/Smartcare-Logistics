@@ -10,6 +10,7 @@ Memverifikasi:
 """
 
 import json
+
 import pytest
 from google.genai import types
 
@@ -29,7 +30,9 @@ from smartcare_logistics.observability import (
 
 
 class _StubRetriever:
-    def search(self, query: str, mode: str = "hybrid", top_k: int = 5, where_filter=None):
+    def search(
+        self, query: str, mode: str = "hybrid", top_k: int = 5, where_filter=None
+    ):
         return {
             "query": query,
             "mode": mode,
@@ -77,7 +80,9 @@ class _StreamingWithUsageAdapter:
         self.calls = 0
 
     async def generate_content(self, *, model, contents, config):
-        raise AssertionError("generate_content tidak semestinya dipanggil saat stream_tokens=True")
+        raise AssertionError(
+            "generate_content tidak semestinya dipanggil saat stream_tokens=True"
+        )
 
     async def generate_content_stream(self, *, model, contents, config):
         batch = self._batches[self.calls]
@@ -130,11 +135,15 @@ def test_session_telemetry_tracker_separates_retrieval_and_mcp_overhead():
         output_cost_per_1m_usd=0.40,
         environ={},
     )
-    tracker.record_tool_call(wall_ms=30.0, retrieval_ms=22.0)  # retrieval=22, overhead mcp=8
+    tracker.record_tool_call(
+        wall_ms=30.0, retrieval_ms=22.0
+    )  # retrieval=22, overhead mcp=8
     tracker.record_tool_call(wall_ms=10.0, retrieval_ms=None)  # non-KB mcp=10
     tracker.record_llm_call(
         150.0,
-        extract_usage_metadata({"usage_metadata": {"input_tokens": 500, "output_tokens": 100}}),
+        extract_usage_metadata(
+            {"usage_metadata": {"input_tokens": 500, "output_tokens": 100}}
+        ),
     )
     summary = tracker.summarize(total_ms=200.0)
     assert summary["retrieval_ms"] == 22.0
@@ -158,9 +167,42 @@ def test_percentile_and_latency_cost_summary():
     assert percentile([10.0, 20.0, 30.0, 40.0, 100.0], 95) == 88.0
 
     records = [
-        {"telemetry": {"retrieval_ms": 10.0, "mcp_tool_ms": 5.0, "llm_ms": 100.0, "total_ms": 120.0, "input_tokens": 100, "output_tokens": 20, "total_tokens": 120, "estimated_cost_usd": 0.0001}},
-        {"telemetry": {"retrieval_ms": 20.0, "mcp_tool_ms": 15.0, "llm_ms": 200.0, "total_ms": 250.0, "input_tokens": 200, "output_tokens": 40, "total_tokens": 240, "estimated_cost_usd": 0.0002}},
-        {"telemetry": {"retrieval_ms": 30.0, "mcp_tool_ms": 25.0, "llm_ms": 300.0, "total_ms": 360.0, "input_tokens": 300, "output_tokens": 60, "total_tokens": 360, "estimated_cost_usd": 0.0003}},
+        {
+            "telemetry": {
+                "retrieval_ms": 10.0,
+                "mcp_tool_ms": 5.0,
+                "llm_ms": 100.0,
+                "total_ms": 120.0,
+                "input_tokens": 100,
+                "output_tokens": 20,
+                "total_tokens": 120,
+                "estimated_cost_usd": 0.0001,
+            }
+        },
+        {
+            "telemetry": {
+                "retrieval_ms": 20.0,
+                "mcp_tool_ms": 15.0,
+                "llm_ms": 200.0,
+                "total_ms": 250.0,
+                "input_tokens": 200,
+                "output_tokens": 40,
+                "total_tokens": 240,
+                "estimated_cost_usd": 0.0002,
+            }
+        },
+        {
+            "telemetry": {
+                "retrieval_ms": 30.0,
+                "mcp_tool_ms": 25.0,
+                "llm_ms": 300.0,
+                "total_ms": 360.0,
+                "input_tokens": 300,
+                "output_tokens": 60,
+                "total_tokens": 360,
+                "estimated_cost_usd": 0.0003,
+            }
+        },
     ]
     agg = compute_latency_cost_summary(records)
     assert agg["total_queries"] == 3
@@ -180,50 +222,54 @@ async def test_agent_records_component_latency_usage_and_sanitized_jsonl_log(tmp
     secret_cot = "PRIVATE_THOUGHT_MUST_NOT_IN_LOG"
     log_file = tmp_path / "logs" / "trace.jsonl"
 
-    server = create_mcp_server(db_path=tmp_path / "obs.db", retriever=_StubRetriever(), auto_seed=True)
+    server = create_mcp_server(
+        db_path=tmp_path / "obs.db", retriever=_StubRetriever(), auto_seed=True
+    )
     bridge = MCPToolBridge(server=server)
-    adapter = _ReplayWithUsageAdapter([
-        types.GenerateContentResponse(
-            candidates=[
-                types.Candidate(
-                    content=types.Content(
-                        role="model",
-                        parts=[
-                            types.Part(text=secret_cot, thought=True),
-                            types.Part.from_function_call(
-                                name="search_policy_knowledge_base",
-                                args={"query": "suhu cold room vaksin"},
-                            ),
-                        ],
+    adapter = _ReplayWithUsageAdapter(
+        [
+            types.GenerateContentResponse(
+                candidates=[
+                    types.Candidate(
+                        content=types.Content(
+                            role="model",
+                            parts=[
+                                types.Part(text=secret_cot, thought=True),
+                                types.Part.from_function_call(
+                                    name="search_policy_knowledge_base",
+                                    args={"query": "suhu cold room vaksin"},
+                                ),
+                            ],
+                        )
                     )
-                )
-            ],
-            usage_metadata=types.GenerateContentResponseUsageMetadata(
-                prompt_token_count=210,
-                candidates_token_count=25,
-                total_token_count=235,
+                ],
+                usage_metadata=types.GenerateContentResponseUsageMetadata(
+                    prompt_token_count=210,
+                    candidates_token_count=25,
+                    total_token_count=235,
+                ),
             ),
-        ),
-        types.GenerateContentResponse(
-            candidates=[
-                types.Candidate(
-                    content=types.Content(
-                        role="model",
-                        parts=[
-                            types.Part.from_text(
-                                text=f"Suhu cold room 2°C s.d. 8°C [CIT:DOC06_P112_C001|DOC06|112] (ref={secret_key})."
-                            )
-                        ],
+            types.GenerateContentResponse(
+                candidates=[
+                    types.Candidate(
+                        content=types.Content(
+                            role="model",
+                            parts=[
+                                types.Part.from_text(
+                                    text=f"Suhu cold room 2°C s.d. 8°C [CIT:DOC06_P112_C001|DOC06|112] (ref={secret_key})."
+                                )
+                            ],
+                        )
                     )
-                )
-            ],
-            usage_metadata=types.GenerateContentResponseUsageMetadata(
-                prompt_token_count=340,
-                candidates_token_count=35,
-                total_token_count=375,
+                ],
+                usage_metadata=types.GenerateContentResponseUsageMetadata(
+                    prompt_token_count=340,
+                    candidates_token_count=35,
+                    total_token_count=375,
+                ),
             ),
-        ),
-    ])
+        ]
+    )
 
     cfg = AgentConfig(model_name="gemini-3.5-flash-lite", gemini_api_key=secret_key)
     trace_logger = StructuredTraceLogger(log_path=log_file, emit_python_log=False)
@@ -251,10 +297,15 @@ async def test_agent_records_component_latency_usage_and_sanitized_jsonl_log(tmp
     assert res.telemetry["retrieval_ms"] >= 0.0
 
     # Langkah tool dan final answer memiliki latency_ms terisi
-    tool_steps = [s for s in res.trace.steps if s.tool_name == "search_policy_knowledge_base"]
+    tool_steps = [
+        s for s in res.trace.steps if s.tool_name == "search_policy_knowledge_base"
+    ]
     assert len(tool_steps) == 1
     assert tool_steps[0].latency_ms is not None and tool_steps[0].latency_ms >= 0.0
-    assert res.trace.steps[-1].latency_ms is not None and res.trace.steps[-1].latency_ms >= 0.0
+    assert (
+        res.trace.steps[-1].latency_ms is not None
+        and res.trace.steps[-1].latency_ms >= 0.0
+    )
 
     # Log JSONL tersimpan rapi dan bebas API key / private CoT
     loaded = load_jsonl_trace_records(log_file)
@@ -268,38 +319,46 @@ async def test_agent_records_component_latency_usage_and_sanitized_jsonl_log(tmp
 @pytest.mark.anyio
 async def test_agent_streaming_preserves_usage_metadata_in_telemetry(tmp_path):
     """Mode streaming tetap meneruskan usage_metadata dari chunk terakhir ke telemetry sesi."""
-    server = create_mcp_server(db_path=tmp_path / "obs_stream.db", retriever=_StubRetriever(), auto_seed=True)
+    server = create_mcp_server(
+        db_path=tmp_path / "obs_stream.db", retriever=_StubRetriever(), auto_seed=True
+    )
     bridge = MCPToolBridge(server=server)
-    adapter = _StreamingWithUsageAdapter([
+    adapter = _StreamingWithUsageAdapter(
         [
-            types.GenerateContentResponse(
-                candidates=[
-                    types.Candidate(
-                        content=types.Content(
-                            role="model",
-                            parts=[types.Part.from_text(text="Halo, ")],
+            [
+                types.GenerateContentResponse(
+                    candidates=[
+                        types.Candidate(
+                            content=types.Content(
+                                role="model",
+                                parts=[types.Part.from_text(text="Halo, ")],
+                            )
                         )
-                    )
-                ]
-            ),
-            types.GenerateContentResponse(
-                candidates=[
-                    types.Candidate(
-                        content=types.Content(
-                            role="model",
-                            parts=[types.Part.from_text(text="saya siap membantu.")],
-                        )
-                    )
-                ],
-                usage_metadata=types.GenerateContentResponseUsageMetadata(
-                    prompt_token_count=90,
-                    candidates_token_count=15,
-                    total_token_count=105,
+                    ]
                 ),
-            ),
+                types.GenerateContentResponse(
+                    candidates=[
+                        types.Candidate(
+                            content=types.Content(
+                                role="model",
+                                parts=[
+                                    types.Part.from_text(text="saya siap membantu.")
+                                ],
+                            )
+                        )
+                    ],
+                    usage_metadata=types.GenerateContentResponseUsageMetadata(
+                        prompt_token_count=90,
+                        candidates_token_count=15,
+                        total_token_count=105,
+                    ),
+                ),
+            ]
         ]
-    ])
-    cfg = AgentConfig(model_name="gemini-3.5-flash-lite", gemini_api_key="dummy_stream_key_obs")
+    )
+    cfg = AgentConfig(
+        model_name="gemini-3.5-flash-lite", gemini_api_key="dummy_stream_key_obs"
+    )
     trace_logger = StructuredTraceLogger(log_path=None, emit_python_log=False)
     agent = SmartCareReActAgent(
         config=cfg,
@@ -331,23 +390,25 @@ async def test_web_ui_runtime_writes_latency_trace_to_jsonl(tmp_path):
     assert DEFAULT_TRACE_LOG_PATH.parent.name == "logs"
     assert DEFAULT_TRACE_LOG_PATH.name == "trace.jsonl"
 
-    adapter = _ReplayWithUsageAdapter([
-        types.GenerateContentResponse(
-            candidates=[
-                types.Candidate(
-                    content=types.Content(
-                        role="model",
-                        parts=[types.Part.from_text(text="Halo dari Web UI.")],
+    adapter = _ReplayWithUsageAdapter(
+        [
+            types.GenerateContentResponse(
+                candidates=[
+                    types.Candidate(
+                        content=types.Content(
+                            role="model",
+                            parts=[types.Part.from_text(text="Halo dari Web UI.")],
+                        )
                     )
-                )
-            ],
-            usage_metadata=types.GenerateContentResponseUsageMetadata(
-                prompt_token_count=40,
-                candidates_token_count=10,
-                total_token_count=50,
-            ),
-        )
-    ])
+                ],
+                usage_metadata=types.GenerateContentResponseUsageMetadata(
+                    prompt_token_count=40,
+                    candidates_token_count=10,
+                    total_token_count=50,
+                ),
+            )
+        ]
+    )
     custom_log = tmp_path / "logs" / "trace.jsonl"
     runtime = SmartCareWebRuntime(
         db_path=tmp_path / "web_obs.db",
@@ -358,7 +419,9 @@ async def test_web_ui_runtime_writes_latency_trace_to_jsonl(tmp_path):
         trace_log_path=custom_log,
     )
     frames = []
-    async for frame in stream_chat_turn(runtime, "Halo SmartCare", [], create_initial_session_state()):
+    async for frame in stream_chat_turn(
+        runtime, "Halo SmartCare", [], create_initial_session_state()
+    ):
         frames.append(frame)
 
     assert len(frames) >= 1

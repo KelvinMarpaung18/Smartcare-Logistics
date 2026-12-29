@@ -4,10 +4,10 @@ Menggabungkan keunggulan Dense Vector Retrieval (semantic understanding)
 dan BM25 Lexical Retrieval (exact keyword & regulation clause matching).
 """
 
-from typing import List, Dict, Any, Optional
 from collections import defaultdict
+from typing import Any, Dict, List
 
-from .config import RRF_K, WEIGHT_DENSE, WEIGHT_BM25
+from .config import RRF_K, WEIGHT_BM25, WEIGHT_DENSE
 
 
 class HybridSearchEngine:
@@ -80,27 +80,37 @@ class HybridSearchEngine:
                 chunk_map[cid]["bm25_score"] = res.get("bm25_score", 0.0)
 
         # 3. Urutkan berdasarkan skor RRF tertinggi
-        sorted_cids = sorted(rrf_scores.keys(), key=lambda c: rrf_scores[c], reverse=True)[:top_k]
+        sorted_cids = sorted(
+            rrf_scores.keys(), key=lambda c: rrf_scores[c], reverse=True
+        )[:top_k]
 
-        max_possible_rrf = (self.weight_dense / (self.rrf_k + 1)) + (self.weight_bm25 / (self.rrf_k + 1))
+        max_possible_rrf = (self.weight_dense / (self.rrf_k + 1)) + (
+            self.weight_bm25 / (self.rrf_k + 1)
+        )
 
         fused_results: List[Dict[str, Any]] = []
         for rank, cid in enumerate(sorted_cids, start=1):
             item = chunk_map[cid]
             raw_rrf = rrf_scores[cid]
-            norm_rrf = min(1.0, raw_rrf / max_possible_rrf) if max_possible_rrf > 0 else raw_rrf
+            norm_rrf = (
+                min(1.0, raw_rrf / max_possible_rrf)
+                if max_possible_rrf > 0
+                else raw_rrf
+            )
 
-            fused_results.append({
-                "rank": rank,
-                "chunk_id": cid,
-                "text": item["text"],
-                "metadata": item["metadata"],
-                "rrf_score": float(norm_rrf),
-                "raw_rrf_score": float(raw_rrf),
-                "dense_rank": dense_ranks.get(cid, None),
-                "bm25_rank": bm25_ranks.get(cid, None),
-                "dense_similarity": item.get("dense_similarity", 0.0),
-                "bm25_score": item.get("bm25_score", 0.0),
-            })
+            fused_results.append(
+                {
+                    "rank": rank,
+                    "chunk_id": cid,
+                    "text": item["text"],
+                    "metadata": item["metadata"],
+                    "rrf_score": float(norm_rrf),
+                    "raw_rrf_score": float(raw_rrf),
+                    "dense_rank": dense_ranks.get(cid, None),
+                    "bm25_rank": bm25_ranks.get(cid, None),
+                    "dense_similarity": item.get("dense_similarity", 0.0),
+                    "bm25_score": item.get("bm25_score", 0.0),
+                }
+            )
 
         return fused_results

@@ -14,22 +14,26 @@ def _build_summary_rows(results):
     rows = []
     for mode in ["dense", "bm25", "hybrid"]:
         s = results[mode]["summary"]
-        rows.append([
-            mode.upper(),
-            f"{s['mean_precision_at_5']:.4f}",
-            f"{s['mean_recall_at_5']:.4f}",
-            f"{s['mean_mrr']:.4f}",
-            f"{s['average_latency_ms']:.2f} ms",
-            f"{s['ood_rejection_rate_percent']:.1f}%",
-            f"{s['safe_rejection_rate_percent']:.1f}%",
-            f"{s['status_accuracy_percent']:.1f}%",
-            str(s["zero_leakage_verified"]),
-        ])
+        rows.append(
+            [
+                mode.upper(),
+                f"{s['mean_precision_at_5']:.4f}",
+                f"{s['mean_recall_at_5']:.4f}",
+                f"{s['mean_mrr']:.4f}",
+                f"{s['average_latency_ms']:.2f} ms",
+                f"{s['ood_rejection_rate_percent']:.1f}%",
+                f"{s['safe_rejection_rate_percent']:.1f}%",
+                f"{s['status_accuracy_percent']:.1f}%",
+                str(s["zero_leakage_verified"]),
+            ]
+        )
     return rows
 
 
 def main():
-    print(f"=== MEMULAI BENCHMARK EVALUASI RETRIEVAL ({len(BENCHMARK_QUERIES)} QUERIES) ===")
+    print(
+        f"=== MEMULAI BENCHMARK EVALUASI RETRIEVAL ({len(BENCHMARK_QUERIES)} QUERIES) ==="
+    )
     retriever = KnowledgeBaseRetriever()
     benchmark = RetrievalBenchmark(retriever=retriever)
 
@@ -58,7 +62,11 @@ def main():
         "Zero Leakage",
     ]
     print("\n--- RINGKASAN SEBELUM FASE 3 (TANPA SUBSTANCE GATE M3) ---")
-    print(tabulate(_build_summary_rows(results_before), headers=headers, tablefmt="github"))
+    print(
+        tabulate(
+            _build_summary_rows(results_before), headers=headers, tablefmt="github"
+        )
+    )
 
     print("\n--- RINGKASAN SESUDAH FASE 3 (DENGAN SUBSTANCE GATE M3) ---")
     print(tabulate(_build_summary_rows(results), headers=headers, tablefmt="github"))
