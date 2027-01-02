@@ -332,7 +332,7 @@ async def run_cli_session(
                 break
 
             response = await agent.run(q_clean)
-            print("", file=out)
+            print(file=out)
             print(
                 format_agent_response(
                     response,

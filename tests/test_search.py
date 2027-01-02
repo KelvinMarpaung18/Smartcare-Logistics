@@ -82,7 +82,7 @@ def test_edge_case_unreachable_node():
         "Node_B": {"Node_A": 10.0},
         "Isolated_Node": {},
     }
-    path, cost, explored = uniform_cost_search(
+    path, cost, _explored = uniform_cost_search(
         disconnected_graph, "Node_A", "Isolated_Node"
     )
     assert path is None

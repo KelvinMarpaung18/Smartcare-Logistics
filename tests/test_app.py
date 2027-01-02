@@ -937,7 +937,7 @@ async def test_web_ui_two_sessions_chat_and_sources_isolated(tmp_path):
         state_a,
     ):
         frames_a.append(frame)
-    _, chat_a, state_a, sources_a, trace_a, _ = frames_a[-1]
+    _, chat_a, state_a, sources_a, _trace_a, _ = frames_a[-1]
 
     assert "TOKEN_SESI_A_RAHASIA" in chat_a[-1]["content"]
     assert "(DOC06, Hal. 112)" in chat_a[-1]["content"]
@@ -988,7 +988,7 @@ async def test_web_ui_two_sessions_chat_and_sources_isolated(tmp_path):
         state_b,
     ):
         frames_b2.append(frame)
-    _, chat_b2, state_b2, sources_b2, trace_b2, _ = frames_b2[-1]
+    _, chat_b2, _state_b2, sources_b2, trace_b2, _ = frames_b2[-1]
     assert "DOC06" not in sources_b2
     assert "INVALID_CITATION" in trace_b2
 

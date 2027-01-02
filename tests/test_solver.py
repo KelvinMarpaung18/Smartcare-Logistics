@@ -437,7 +437,7 @@ def test_all_different_large_scale_validity():
     # Seluruh RS mendapatkan kendaraan yang berbeda
     allocated_vehicles = list(solution.values())
     assert len(set(allocated_vehicles)) == 7
-    for hosp, veh in solution.items():
+    for veh in solution.values():
         assert veh in vehicles
 
 

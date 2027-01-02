@@ -141,7 +141,7 @@ def a_star_search(
     nodes_explored = 0
 
     while pq:
-        f_score, g_score, current, path = heapq.heappop(pq)
+        _f_score, g_score, current, path = heapq.heappop(pq)
 
         if current in visited and visited[current] <= g_score:
             continue

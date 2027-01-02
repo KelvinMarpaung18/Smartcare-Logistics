@@ -977,7 +977,7 @@ class SmartCareReActAgent:
         Selalu membuang `part.thought == True` dan menjaga agar delta teks tidak dipancarkan bila
         pada giliran tersebut sudah terdeteksi `function_call`.
         """
-        stream_fn = getattr(llm_client, "generate_content_stream")
+        stream_fn = llm_client.generate_content_stream
 
         async def _consume() -> types.GenerateContentResponse:
             stream_obj = stream_fn(

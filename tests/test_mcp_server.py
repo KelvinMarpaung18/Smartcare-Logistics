@@ -912,7 +912,7 @@ heavy_modules = (
 loaded_after_import = [m for m in heavy_modules if m in sys.modules]
 
 async def check_discovery():
-    srv = ms.create_mcp_server(db_path={repr(str(tmp_path / "lazy_sub.db"))}, auto_seed=True)
+    srv = ms.create_mcp_server(db_path={str(tmp_path / "lazy_sub.db")!r}, auto_seed=True)
     async with Client(srv) as client:
         tools = await client.list_tools()
         return sorted(t.name for t in tools)

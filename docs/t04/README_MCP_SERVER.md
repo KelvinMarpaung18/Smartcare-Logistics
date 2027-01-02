@@ -167,7 +167,11 @@ from fastmcp.client.transports import PythonStdioTransport
 transport = PythonStdioTransport(
     script_path="src/smartcare_logistics/mcp_server.py",
     python_cmd=r"D:\.smartcare_env\venv\Scripts\python.exe",
-    env={"PYTHONPATH": "src", "HF_HOME": r"D:\.smartcare_env\hf_cache", "HF_HUB_OFFLINE": "1"},
+    env={
+        "PYTHONPATH": "src",
+        "HF_HOME": r"D:\.smartcare_env\hf_cache",
+        "HF_HUB_OFFLINE": "1",
+    },
 )
 async with Client(transport) as client:
     tools = await client.list_tools()

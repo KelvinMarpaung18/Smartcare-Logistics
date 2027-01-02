@@ -921,7 +921,7 @@ def _load_db_snapshot(db_path: Path) -> Dict[str, Any]:
     if std_cold:
         min_t = min(float(it["required_min_temp_c"]) for it in std_cold)
         max_t = max(float(it["required_max_temp_c"]) for it in std_cold)
-        temp_label = f"{int(round(min_t))}–{int(round(max_t))}°C"
+        temp_label = f"{round(min_t)}–{round(max_t)}°C"
     else:
         temp_label = "2–8°C"
 

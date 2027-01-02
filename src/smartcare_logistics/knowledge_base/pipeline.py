@@ -130,8 +130,7 @@ class KnowledgeBasePipeline:
                 f"{PASSAGE_PREFIX}{chunk['text']}"
             )
             chunk["metadata"]["token_count"] = token_count
-            if token_count > max_tokens_found:
-                max_tokens_found = token_count
+            max_tokens_found = max(max_tokens_found, token_count)
             if token_count > MAX_TOKEN_LENGTH:
                 truncated_count += 1
 

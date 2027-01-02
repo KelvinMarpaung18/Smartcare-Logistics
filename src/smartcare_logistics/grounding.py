@@ -107,7 +107,6 @@ _STOPWORDS = frozenset(
         "bagi",
         "para",
         "antara",
-        "atau",
         "dapat",
         "harus",
         "wajib",

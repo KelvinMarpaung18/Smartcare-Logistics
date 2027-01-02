@@ -336,13 +336,12 @@ def test_transaction_rollback_on_mid_operation_failure(seeded_db):
     assert seeded_db.get_vehicle("VEH_A1")["status"] == "AVAILABLE"
 
     # Uji rollback eksplisit saat exception terjadi di dalam blok `with db.transaction()`
-    with pytest.raises(RuntimeError):
-        with seeded_db.transaction() as conn:
-            conn.execute(
-                "UPDATE medical_inventory SET quantity_available = 1 WHERE item_id = ?",
-                ("INV_VAC_DPT_01",),
-            )
-            raise RuntimeError("Simulasi kegagalan di tengah transaksi")
+    with pytest.raises(RuntimeError), seeded_db.transaction() as conn:
+        conn.execute(
+            "UPDATE medical_inventory SET quantity_available = 1 WHERE item_id = ?",
+            ("INV_VAC_DPT_01",),
+        )
+        raise RuntimeError("Simulasi kegagalan di tengah transaksi")
 
     assert (
         seeded_db.get_inventory_item("INV_VAC_DPT_01")["quantity_available"]
